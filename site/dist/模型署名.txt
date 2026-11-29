@@ -1,0 +1,64 @@
+Bugatti Veyron 16.4
+Original 3D model by Abdul.Hannan (2021)
+https://sketchfab.com/Abdul.Hannan
+https://sketchfab.com/3d-models/bugatti-veyron-164-f5e9b76a11604276aacd468c8332f4ea
+
+The original mesh and this adapted mesh are available under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+The offline racing adaptation uses the original body, optics, grilles, wheels and engine geometry. Modifications include static pose baking, removal of hidden parts, mesh reduction, material regrouping and replacement, coordinate conversion, quantisation, interactive paint, a deployable rear wing and a rally lamp accessory.
+来源模型经减面、材质重组及尺寸和坐标转换用于离线渲染，并增加换漆和配件交互。
+
+Public archive supplied through Objaverse by the Allen Institute for AI.
+https://huggingface.co/datasets/allenai/objaverse
+https://huggingface.co/datasets/allenai/objaverse/blob/main/glbs/000-040/f5e9b76a11604276aacd468c8332f4ea.glb
+Lamborghini Aventador
+Created by Arion Digital (https://sketchfab.com/andrewswihart).
+Original: https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441
+Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Source distribution: https://github.com/immx2/showcase-01/blob/HEAD/public/models/lamborghini.glb
+Game adaptation: converted and quantized mesh and image atlas; rotated to game coordinates, recolorable body finish, adjusted glass and PBR materials, added original accessories. The original model author does not endorse this adaptation.
+
+赛力斯 SF5（2021 华为智选版）
+游戏原创网格。依据实车外观和比例重建，参照来源仅用于核对造型。
+华为发布资料 https://consumer.huawei.com/en/about-us/
+华为 2021 年 4 月发布图片 https://consumer.huawei.com/dam/content/dam/huawei-cbg-site/en/mkt/about-us/milestones/2021/april.jpg
+潮汐体感俱乐部 · 跑车模型署名
+
+Ferrari 458 Italia
+原作 vicent091036
+作品页 https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
+three.js 展示和署名 https://threejs.org/examples/webgl_materials_car.html
+网格发行版本 https://github.com/mrdoob/three.js/blob/r159/examples/models/gltf/ferrari.glb
+模型许可记录 https://github.com/mrdoob/three.js/issues/23089
+许可 Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Porsche 918 Free
+原作 Black Snow (BlackSnow02)
+作品页 https://sketchfab.com/3d-models/porsche-918-free-ec8eebcdbf534bbba151375b9992f6d7
+作者 https://sketchfab.com/BlackSnow02
+公开许可信息 https://api.sketchfab.com/v3/models/ec8eebcdbf534bbba151375b9992f6d7
+网格发行来源 https://github.com/pedrosoandre/carros/blob/main/assets/porsche-918.glb
+许可 Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+本游戏改编包括三角形减面、顶点合并、法线与坐标量化、车身朝向和尺寸调整、可重涂漆面、
+玻璃及车灯材质重设、零件分组和可选车顶灯、尾翼。保时捷的原始贴图及对应 UV 随包保留。
+两部车辆网格的本次改编继续按 CC BY 4.0 提供。车型名和品牌标识归各自权利人。
+
+棚内环境光
+Studio Small 09 · Poly Haven
+https://polyhaven.com/a/studio_small_09
+CC0 1.0 Universal · https://creativecommons.org/publicdomain/zero/1.0/
+本项目将 HDR 采样到 256 × 128 像素用于离线渲染。
+
+灯塔海岸赛道
+Asphalt 04 · Poly Haven · 路面扫描
+https://polyhaven.com/a/asphalt_04
+Kloofendal 48d Partly Cloudy · Greg Zaal、Jarod Guest · 天空摄影
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Alps Field · Andreas Mischok · 岩壁与林带摄影
+https://polyhaven.com/a/alps_field
+许可 CC0 1.0 Universal，https://creativecommons.org/publicdomain/zero/1.0/
+本游戏对摄影纹理进行了降采样、调色和游戏内重投影。港镇、灯塔、帆船、拱廊、看台、地形、植被和水面为本作的游戏场景。赛段预览图片直接来自同一赛车渲染器。

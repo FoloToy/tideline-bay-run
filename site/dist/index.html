@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101d29"><title>海湾竞速 · 潮汐体感俱乐部</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="race.css">
+</head>
+<body>
+<header class="mast">
+ <div class="brand"><i class="mark" aria-hidden="true"></i><b>TIDELINE</b><span>体感俱乐部</span></div>
+ <nav aria-label="游戏切换"><a href="index.html" aria-current="page">海湾竞速</a><a href="badminton/index.html">潮汐羽球</a></nav>
+ <div class="pad-actions"><button id="connect" class="connect"><i class="radio"></i><span>连接手柄</span></button><button id="test-pad" class="pad-test-link">测试手柄</button></div>
+</header>
+<main id="garage">
+ <div class="garage-title"><div><span class="atelier-label"><i class="stripes"></i> BAY RUN</span><h1>发车车库</h1></div><div class="garage-tools"><button class="guide-link" id="sound-settings">声音设置</button><button class="guide-link" id="help">驾驶指南</button></div></div>
+ <div class="garage-grid">
+  <section class="studio" aria-label="选中车型展示">
+   <div class="studio-name"><span id="maker"></span><h2 id="model-en"></h2></div>
+   <div class="studio-stage"><canvas id="display-car" tabindex="0" aria-label="车辆三维预览，左右拖动或按方向键旋转"></canvas></div>
+   <div class="studio-base"><div><strong id="car-name"></strong><span id="class-tag"></span></div>
+    <div class="view-tabs" role="group" aria-label="车辆观察角度"><button data-angle="front" aria-pressed="true">前视</button><button data-angle="side" aria-pressed="false">侧视</button><button data-angle="rear" aria-pressed="false">后视</button></div></div>
+  </section>
+  <section class="build-pane" aria-label="发车配置">
+   <button type="button" id="track-preview" class="course-card" aria-label="预览灯塔海岸赛道"><span><small>赛道预览</small><b class="course-name">灯塔海岸</b><span>3 圈 <i>/</i> 6 车同场</span></span><canvas id="route" width="180" height="96" aria-label="灯塔海岸赛道轮廓"></canvas></button>
+   <div class="custom"><div class="custom-head"><h2>外观改装</h2></div>
+    <div class="paint-row"><span id="paint-label">车漆</span><strong id="paint-name"></strong></div>
+    <div class="swatches" id="paints" role="group" aria-labelledby="paint-label"></div>
+    <div class="paint-row"><span id="kit-label">配件</span></div>
+    <div id="kits" class="kits" role="group" aria-labelledby="kit-label"></div>
+    <div class="driver-row"><label for="driver-list">车手</label><select id="driver-list"></select><button id="driving-school" type="button">练习与调校</button></div>
+    <div class="driver-row"><label for="race-pace">对手节奏</label><select id="race-pace"><option value="pack">贴身竞速</option><option value="relaxed">休闲赛</option><option value="sport">标准赛</option></select></div>
+    <div id="garage-pad" hidden><nav aria-label="手柄车库项目"></nav><div><output aria-live="polite"></output><small></small></div></div>
+    <button class="go" id="go"><i class="flag"></i> 开始比赛</button>
+    <div class="controller-line"><span class="dot" id="dot"></span><span id="controller-status" aria-live="polite">键盘 / 触屏可直接出发</span></div>
+   </div>
+  </section>
+ </div>
+ <section class="collection" aria-label="选择车型"><div class="collection-head"><h2>车型收藏</h2><span id="count-cars"></span></div><div id="model-cards"></div></section>
+</main>
+<footer id="lobby-footer"><b>FOLOTOY <span>/</span> AI PASSPORT</b><div class="footer-actions"><button id="credits">模型署名</button><button id="controls">操作指南</button></div></footer>
+<section id="race" hidden aria-label="海湾竞速比赛">
+ <canvas id="world" aria-label="赛车赛道"></canvas>
+ <div class="racebar"><div class="race-label"><i class="stripes"></i> BAY RUN</div><div class="laps"><span id="lap-label">圈数</span> <strong id="laps">1 / 3</strong></div><div class="timer" id="timer">0:00.00</div><button id="pause" aria-label="暂停比赛">Ⅱ</button></div>
+ <div class="place"><b id="place">6</b><span>/ 6 <small id="race-gap">名次</small></span></div>
+ <canvas id="map" width="240" height="164" aria-label="赛道位置"></canvas>
+ <div id="announce" aria-live="polite"></div>
+ <div class="telemetry"><div class="gear"><strong id="speed">0</strong> KM/H</div><button id="item">道具空槽</button></div>
+ <div class="touch"><button data-steer="-1" aria-label="左转">◀</button><button data-steer="1" aria-label="右转">▶</button></div>
+ <div class="drive-feedback"><small id="input-source"></small><span id="drive-feedback"></span></div>
+ <div id="practice-tools" hidden><span id="practice-prompt"></span><button type="button" id="finish-practice">结束练习</button></div>
+ <div class="touch-speed"><button data-speed="1" aria-label="加速">加速</button><button data-speed="-1" aria-label="减速">减速</button></div>
+ <div id="signal" aria-live="polite"></div>
+</section>
+<dialog id="sheet"><div class="dialog-head"><span class="kicker">TIDELINE / BAY RUN</span><button id="close" aria-label="关闭">×</button></div><div id="sheet-body"></div></dialog>
+<script src="badminton/assets/three.min.js"></script><script src="badminton/pad.js"></script>
+<script src="models/studio.js"></script>
+<script src="models/credits.js"></script>
+<script src="models/retained-kits.js"></script>
+<script src="models/aventador.js"></script>
+<script src="models/sf5.js"></script>
+<script src="models/sport-data.js"></script>
+<script src="models/sport-models.js"></script>
+<script src="models/veyron-data.js"></script>
+<script src="models/veyron.js"></script>
+<script src="cars.js"></script><script src="circuit.js"></script>
+<script src="scenery/materials.js"></script>
+<script src="scenery/road.js"></script>
+<script src="scenery/atmosphere.js"></script>
+<script src="scenery/terrain.js"></script>
+<script src="scenery/landmarks.js"></script><script src="race-model.js"></script><script src="race-view.js"></script><script src="pad-check.js"></script><script src="drive-tuning.js"></script><script src="drivers.js"></script><script src="drive-run.js"></script><script src="pose-guide.js"></script><script src="driving-school.js"></script><script src="race-audio.js"></script><script src="garage-pad.js"></script><script src="race.js"></script>
+</body></html>

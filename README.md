@@ -1,0 +1,68 @@
+# 海湾竞速 · Tideline Bay Run
+
+海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。游戏与[潮汐羽球](https://github.com/FoloToy/tideline-club)共用 QMI8658A 版 AI Passport 和 1.5.0-drive.1 固件。
+
+## 试玩和开发
+
+克隆后可以直接启动本地静态服务器。
+
+```sh
+git clone https://github.com/FoloToy/tideline-bay-run.git
+cd tideline-bay-run
+python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
+```
+
+在桌面 Chrome 或 Edge 打开 [本地车库](http://localhost:8000/)。用方向键转向和控速，空格使用道具。使用手柄时从「连接手柄」配对，在「练习与调校」里跟随动画校准。修改 `site/dist/` 后刷新即可看到效果。固件文件和配套刷机说明都在仓库内。[上手与刷机](上手与刷机.txt)
+
+用桌面 Chrome 或 Edge 打开 `site/dist/index.html`。便携试玩包中的两个 HTML 可离线运行。车库、车型卡和赛道共用同一套三维资产。选择车漆、配件或观察角度后，网页重新渲染该车型的缩略图。所有性能按游戏平衡设定。
+
+- `site/dist/cars.js` 定义车型、车漆与配件，调用 models/ 中相应的几何和材质。
+- 车库顶栏的「连接手柄」用于蓝牙配对，「测试手柄」可单独验证持续倾角、三键按下与松开，以及小屏测试码。
+- `site/dist/circuit.js` 建立海湾赛道及按距离、横向偏移采样的位置和朝向。
+- `site/dist/race-model.js` 处理自动加速、路肩减速、碰撞、AI、道具、圈数与名次。
+- `site/dist/race-view.js` 渲染车库和追尾视角，`race.js` 连接网页、手柄和游戏状态。
+- `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。
+- `firmware/` 为 ESP-IDF 5.5.3 完整工程，通过 dependencies.lock 锁定依赖。
+
+在本目录执行以下命令生成便携页面、验证两种比赛与体感数据。浏览器回归使用 Playwright，可用 CHROME_BIN 指定 Chrome 可执行文件。iPad球场.command 应与生成的 Tideline-Club.html 同目录。
+
+```sh
+python3 build_offline.py
+node tests/race-physics.cjs
+node tests/rival-visibility.cjs
+node tests/garage-pad-browser.cjs playtest/Bay-Run.html
+node tests/tuning-test.cjs
+node tests/handling-test.cjs
+node tests/driving-school-browser.cjs playtest/Bay-Run.html
+node court-tests/match.cjs
+node court-tests/duel.cjs
+node court-tests/balance.cjs
+python3.10 evaluation/verify_onboard.py
+node tests/race-browser.cjs playtest/Bay-Run.html
+node court-tests/browser-duel.cjs playtest/Tideline-Club.html
+```
+
+## 手柄协议
+
+UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响应输出写入分别以 `97c10001`、`97c10002`、`97c10003` 开头。GATT 使用加密连接。下表字节为十六进制。
+
+|方向|消息|用途|
+|---|---|---|
+|网页到手柄|`01 01 slot`|羽球认领或能力探测。slot 为 1 或 2。|
+|网页到手柄|`01 01 slot 01`|赛车认领。每 2.5 秒使用相同模式续约。|
+|手柄到网页|`01 01 slot flags`|位 0 有 IMU，位 1 羽球校准完成，位 2 挥拍采集，位 3 支持赛车，位 4 当前赛车模式，位 5 支持双轴扩展。|
+|网页到手柄|`01 01 slot 02`|认领双轴赛车模式，仅在能力位 5 为真时发送。|
+|手柄到网页|`05 roll_lo roll_hi pitch_lo pitch_hi keys valid`|25Hz 双轴有符号百分之一度、按键掩码及有效位。|
+|手柄到网页|`04 lo hi keys valid`|赛车转向角，小端有符号百分之一度。keys 的低三位依次为实际的上、中、下键，对应 BSP_UP、BSP_DOWN、BSP_OK。valid 为零时按键仍有效。通常 25 Hz，另在按下时立即发帧。|
+|手柄到网页|`02 lo hi aim`，`03 key`|羽球继续上报已识别的挥拍与点击。|
+|网页到手柄|`10 rev text`，`11 rev text`，`12 rev text`|每行 18 个 UTF-8 字节，同一修订的完整三行一起上屏。|
+
+赛车先探测能力，再认领赛车。旧羽球页面继续发送三字节认领，手柄即选羽球模式。双轴赛车手柄竖起，屏幕朝玩家，三键在底边，USB-C 在上，挂绳孔在右。玩家左端或右端下沉对应左转或右转。USB-C 上边朝赛道前压加速，往玩家回拉刹车。车库中底边左、中、右键分别对应上一项、确认、下一项。引导会用五个实际姿势学习两轴方向、回中和舒适幅度。浏览器按本机车手、手柄和握法版本保存校准与首次引导状态。已校准时加载自然握姿和四向舒适幅度；双轴无校准时采用竖直中位，单轴采用首次有效输入为中心。旧单轴设备只校准三个姿势。断开、取消通知或续约过期会清除模式和远程屏幕。设备在本次开机中记住最近连接的游戏，并在断线后提示从相应网页重连。
+
+## 构建固件
+
+在激活 ESP-IDF 5.5.3 的终端中，从 firmware 目录执行 `bash tools/validate.sh --all`。源码以压缩包交付时，可先在本地工程目录执行 `git init`，供上游仓库检查枚举文件。构建后执行 `python3 tools/archive_firmware.py verify build/firmware/<sha256>`，再在项目根目录执行 `python3 package_capture.py firmware/build/firmware/<sha256> release`。试玩包随附已验证的三段式升级包和操作说明。
+
+## 视觉资源
+
+威龙 16.4、Aventador、458 Spider 和 918 Spyder 由署名作者的授权模型改编，赛力斯 SF5 为参考 2021 款实车外观制作的游戏模型。棚内反射使用 Poly Haven 的 Studio Small 09。详细作者、原作链接、许可和改编记录见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。

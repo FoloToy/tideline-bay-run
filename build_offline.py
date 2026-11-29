@@ -1,0 +1,49 @@
+"""Bundle both static games so a user can double-click either page offline."""
+import argparse
+import base64
+import json
+from pathlib import Path
+import re
+import shutil
+
+def embed(path, mime):
+    return 'data:'+mime+';base64,'+base64.b64encode(path.read_bytes()).decode('ascii')
+
+def bundle(folder, root):
+    html=(folder/'index.html').read_text()
+    def script(m):
+        source=(folder/m[1]).read_text()
+        return '<script>'+re.sub(r'</script',r'<\\/script',source,flags=re.I)+'</script>'
+    def css(m):
+        source=(folder/m[1]).read_text()
+        if 'url("coast.jpg")' in source:
+            source=source.replace('url("coast.jpg")','url("'+embed(folder/'coast.jpg','image/jpeg')+'")')
+        return '<style>'+source+'</style>'
+    html=re.sub(r'<script src="([^"]+)"></script>',script,html)
+    html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',css,html)
+    if 'src="assets/keyart.webp"' in html:
+        html=html.replace('src="assets/keyart.webp"', 'src="'+embed(folder/'assets/keyart.webp','image/webp')+'"')
+    html=html.replace('href="../index.html"','href="Bay-Run.html"').replace('href="badminton/index.html"','href="Tideline-Club.html"').replace('href="index.html"','href="Bay-Run.html"')
+    if folder==root:
+        thumbnails={p.stem:embed(p,'image/webp') for p in (root/'thumbnails').glob('*.webp')}
+        html=html.replace('</head>','<script>window.BayThumbnails='+json.dumps(thumbnails)+';</script></head>')
+        views={p.stem:embed(p,'image/jpeg') for p in (root/'scenery/views').glob('*.jpg')}
+        html=html.replace('</head>','<script>window.BayVenueImages='+json.dumps(views)+';</script></head>')
+    license=(root/'badminton/assets/THREE-LICENSE.txt').read_text()
+    return html.replace('</head>','<!-- '+license+' -->\n</head>')
+
+if __name__=='__main__':
+    folder=Path(__file__).resolve().parent
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--web',type=Path,default=folder/'site/dist')
+    parser.add_argument('--out',type=Path,default=folder/'playtest')
+    args=parser.parse_args()
+    args.out.mkdir(parents=True,exist_ok=True)
+    for web,name in [(args.web,'Bay-Run.html'),(args.web/'badminton','Tideline-Club.html')]:
+        (args.out/name).write_text(bundle(web,args.web),encoding='utf-8')
+    for package in [*args.web.glob('Tideline-*-partitions.zip'),*args.web.glob('Tideline-*-full.bin'),args.web/'上手与刷机.txt']:
+        target=args.out/package.name
+        if package.resolve()!=target.resolve():
+            shutil.copy2(package,target)
+    shutil.copy2(args.web/'模型署名.txt',args.out/'模型署名.txt')
+    shutil.copy2(folder/'iPad球场.command',args.out/'iPad球场.command')
