@@ -1,8 +1,10 @@
 # 海湾竞速 · Tideline Bay Run
 
-海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。游戏与[潮汐羽球](https://github.com/FoloToy/tideline-club)共用 QMI8658A 版 AI Passport 和 1.5.0-drive.1 固件。
+海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。游戏与[潮汐羽球](https://github.com/FoloToy/tideline-club)共用 QMI8658A 版 AI Passport 和 1.5.1-party.1 固件。
 
 ## 试玩和开发
+
+在[下载页](https://github.com/FoloToy/tideline-bay-run/releases)获取离线试玩包，解压后用桌面 Chrome 或 Edge 打开 `Bay-Run.html`（赛车）或 `Tideline-Club.html`（羽球）。两款游戏都可在本机运行，手柄也在本机配对。用 iPad 玩羽球时，先在同一局域网的 Mac 运行包内的 `iPad球场.command`，再到 iPad 球场选择一至四人。
 
 克隆后可以直接启动本地静态服务器。
 
@@ -12,7 +14,7 @@ cd tideline-bay-run
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 ```
 
-在桌面 Chrome 或 Edge 打开 [本地车库](http://localhost:8000/)。用方向键转向和控速，空格使用道具。使用手柄时从「连接手柄」配对，在「练习与调校」里跟随动画校准。修改 `site/dist/` 后刷新即可看到效果。固件文件和配套刷机说明都在仓库内。[上手与刷机](上手与刷机.txt)
+在桌面 Chrome 或 Edge 打开 [本地车库](http://localhost:8000/)。用方向键转向和控速，空格使用道具。使用手柄时从「连接手柄」配对，在「练习与调校」里跟随动画校准。在车库点「再加入一只手柄」可让最多四位玩家同场。两人左右分屏，三人或四人用四宫格。每位玩家有独立车标、视角、道具和小屏。羽球支持单打和本地双打，三人场由电脑补位。修改 `site/dist/` 后刷新即可看到效果。固件文件和配套刷机说明都在仓库内。[上手与刷机](上手与刷机.txt)
 
 用桌面 Chrome 或 Edge 打开 `site/dist/index.html`。便携试玩包中的两个 HTML 可离线运行。车库、车型卡和赛道共用同一套三维资产。选择车漆、配件或观察角度后，网页重新渲染该车型的缩略图。所有性能按游戏平衡设定。
 
@@ -29,6 +31,10 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 ```sh
 python3 build_offline.py
 node tests/race-physics.cjs
+node tests/local-multiplayer-physics.cjs
+node tests/race-party-browser.cjs playtest/Bay-Run.html
+node tests/race-split-browser.cjs
+node tests/race-audio.cjs
 node tests/rival-visibility.cjs
 node tests/garage-pad-browser.cjs playtest/Bay-Run.html
 node tests/tuning-test.cjs
@@ -36,6 +42,9 @@ node tests/handling-test.cjs
 node tests/driving-school-browser.cjs playtest/Bay-Run.html
 node court-tests/match.cjs
 node court-tests/duel.cjs
+node court-tests/doubles.cjs
+node court-tests/lcd.cjs
+node court-tests/browser-doubles.cjs playtest/Tideline-Club.html
 node court-tests/balance.cjs
 python3.10 evaluation/verify_onboard.py
 node tests/race-browser.cjs playtest/Bay-Run.html

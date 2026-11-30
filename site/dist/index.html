@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101d29"><title>海湾竞速 · 潮汐体感俱乐部</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="race.css">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="race.css"><link rel="stylesheet" href="race-party.css"><link rel="stylesheet" href="race-split.css">
 </head>
 <body>
 <header class="mast">
@@ -13,6 +13,10 @@
 </header>
 <main id="garage">
  <div class="garage-title"><div><span class="atelier-label"><i class="stripes"></i> BAY RUN</span><h1>发车车库</h1></div><div class="garage-tools"><button class="guide-link" id="sound-settings">声音设置</button><button class="guide-link" id="tutorial-link">新手教学</button><button class="guide-link" id="help">驾驶指南</button></div></div>
+ <section id="crew" aria-label="本地玩家">
+  <div class="crew-heading"><div><h2>一起上场</h2><span id="crew-count">0 / 4 手柄</span></div><button type="button" id="crew-join">连接第 1 只手柄</button></div>
+  <div id="crew-seats" aria-label="玩家席位"></div>
+ </section>
  <div class="garage-grid">
   <section class="studio" aria-label="选中车型展示">
    <div class="studio-name"><span id="maker"></span><h2 id="model-en"></h2></div>
@@ -68,5 +72,5 @@
 <script src="scenery/road.js"></script>
 <script src="scenery/atmosphere.js"></script>
 <script src="scenery/terrain.js"></script>
-<script src="scenery/landmarks.js"></script><script src="race-model.js"></script><script src="race-view.js"></script><script src="pad-check.js"></script><script src="drive-tuning.js"></script><script src="drivers.js"></script><script src="drive-run.js"></script><script src="pose-guide.js"></script><script src="driving-school.js"></script><script src="tutorial.js"></script><script src="race-audio.js"></script><script src="garage-pad.js"></script><script src="race.js"></script>
+<script src="scenery/landmarks.js"></script><script src="race-model.js"></script><script src="race-view.js"></script><script src="pad-check.js"></script><script src="drive-tuning.js"></script><script src="drivers.js"></script><script src="drive-run.js"></script><script src="pose-guide.js"></script><script src="driving-school.js"></script><script src="tutorial.js"></script><script src="race-audio.js"></script><script src="race-split.js"></script><script src="garage-pad.js"></script><script src="race.js"></script>
 </body></html>

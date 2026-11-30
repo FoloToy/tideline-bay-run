@@ -10,6 +10,8 @@ const mock=require('./race-pad-mock.cjs');
   const button=name=>p.getByRole('button',{name,exact:true}),heading=name=>p.getByRole('heading',{name,exact:true});
   p.on('pageerror',e=>errors.push(e.message));await p.context().setOffline(true);await p.addInitScript(mock);
   await p.goto(pathToFileURL(resolve(process.argv[2])).href);await p.locator('#go').click();
+  await p.getByRole('heading',{name:'准备发车'}).waitFor();
+  await p.getByRole('button',{name:'使用键盘 / 触屏',exact:true}).click();
   await heading('第一次发车').waitFor();
   for(const [name,pose] of [['握法','center'],['左转','left'],['右转','right'],['加速','up'],['刹车','down']]){
     await button(name).click();assert.equal(await p.locator('.pose-art').getAttribute('data-pose'),pose);

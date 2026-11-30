@@ -31,7 +31,8 @@ for (const [side,duel] of [[0,false],[0,true],[1,true]]) {
   const late=incoming(side,duel);
   until(late,()=>late.ready); until(late,()=>!late.ready);
   const last=late.clock; until(late,()=>late.clock>last+.05);
-  assert.ok(late.swing(.6,0,side));
+  const before={...late.ball};assert.equal(late.swing(.6,0,side),false);
+  assert.deepEqual(late.ball,before,"a late swing must never rewind the flight");
   const missed=incoming(side,duel);
   until(missed,()=>missed.phase==="point");
   assert.equal(missed.swing(.6,0,side),false);
@@ -59,4 +60,4 @@ for(let n=0;n<14;n++) {
   assert.ok(rally.swing(.75,n%2?1:-1,receiver));
 }
 assert.equal(rally.hits,14);
-console.log("Solo/P1/P2: 50/150/240 ms early and 50 ms late accepted; 330 ms early expires, valid retry succeeds. Both servers, both winners and 14 alternating returns passed.");
+console.log("Solo/P1/P2: 50/150/240 ms early buffered, late after reach rejected; 330 ms early expires, valid retry succeeds. Both servers, both winners and 14 alternating returns passed.");

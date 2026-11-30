@@ -45,7 +45,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await waitKeys('ITEM|R >|< L');
     assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('KM/H'));
     await p.waitForFunction(()=>rig.values[2]>60);
-    assert(await p.evaluate(()=>rig.frames.some(f=>f==='BAY RUN  LAP 1/3')));
+    assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P LAP 1/3 POS '))));
 
     // Pause: the screen keeps the landscape grip and shows only the menu keys.
     await p.keyboard.press('Escape');await p.getByRole('heading',{name:'比赛暂停'}).waitFor();

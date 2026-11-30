@@ -19,6 +19,7 @@
       this.generation=0; this.phase="idle"; this.name=""; this.flags=0;
       this.message="待配对"; this.revision=0;
     }
+    get wireSlot() { return (this.slot % 2) + 1; }
     get ready() { return this.phase==="paired" && !(this.flags&4) && (!(this.flags&1)||!!(this.flags&2)); }
     changed(phase,message) {
       this.phase=phase; this.message=message; this.onState(this);
@@ -37,7 +38,11 @@
         if (gen!==this.generation) return;
         await this.attach(device,gen,30000);
       } catch(e) {
-        if(gen===this.generation)this.close(e.name==="NotFoundError"?"尚未选择手柄。列表里找不到？手柄同时只能连一台设备，请先在原来的电脑或网页点「断开手柄」，或重启手柄后再配对":e.message);
+        if(gen!==this.generation)return;
+        let message=e.message;
+        if(e.name==="NotFoundError")message="尚未选择手柄。若列表里找不到它，请先断开与其他网页或电脑的连接。";
+        if(e.name==="SecurityError"&&!navigator.userActivation?.isActive)message="请在电脑上点配对按钮，打开系统蓝牙列表。";
+        this.close(message);
       }
     }
     // Devices this browser already has permission for (Chrome with the Web Bluetooth
@@ -57,7 +62,7 @@
     }
     // Open GATT on a chosen device. Shared by first pairing, quick resume and auto-reconnect.
     async attach(device,gen,timeout,timeoutMessage="连接超时，请确认手柄已开机并重试") {
-      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选第二只。");
+      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选择另一只。");
       this.device=device; this.name=device.name || "AI Passport";
       this.lost=()=>{if(gen===this.generation)this.dropped("手柄已断开，请重新连接");};
       device.addEventListener("gattserverdisconnected",this.lost);
@@ -129,9 +134,9 @@
       }).catch(()=>{if(gen===this.generation)this.dropped("写入手柄失败，请重新连接");});
       return this.queue;
     }
-    ping() { return this.write([1,1,this.slot+1]); }
+    ping() { return this.write([1,1,this.wireSlot]); }
     packet(v) {
-      if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.slot+1) {
+      if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.wireSlot) {
         clearTimeout(this.deadline); this.lastAck=performance.now();
         const flags=v.getUint8(3), first=this.phase!=="paired";
         if(first || this.flags!==flags) {
@@ -142,7 +147,7 @@
         const speed=v.getUint16(1,true);
         this.onStroke(this.slot,powerFromSpeed(speed),Math.max(-1,Math.min(1,(v.getUint8(3)-127)/127)),speed,false);
       } else if(this.ready && v.byteLength===2 && v.getUint8(0)===3 && v.getUint8(1)<3) {
-        const key=v.getUint8(1); this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true);
+        const key=v.getUint8(1); this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true,key);
       }
     }
     display(lines) {

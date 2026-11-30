@@ -21,6 +21,8 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     // A first-time keyboard player is offered the tutorial as the primary choice.
     await p.locator('#go').click();
+  await p.getByRole('heading',{name:'准备发车'}).waitFor();
+  await p.getByRole('button',{name:'使用键盘 / 触屏',exact:true}).click();
     await p.getByRole('heading',{name:'第一次发车'}).waitFor();
     await p.getByRole('button',{name:'新手教学（约 1 分钟）'}).click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
