@@ -61,3 +61,22 @@ static inline bool drive_pose_sample(drive_pose_t *s, uint32_t ms,
     if (yz > 0.045f) s->pitch = atan2f(-s->up[1], s->up[2]) / rad;
     return true;
 }
+
+/* The player's view of the racing grip, matching DriveTuning.horizontalPose() on the
+ * page: roll is the wheel angle (right hand down positive), pitch the push or pull of
+ * the USB-C edge. Returns false when the grip is not upright enough to tell, for
+ * example with the keys pointing up. */
+static inline bool drive_pose_screen(float sensor_roll, float sensor_pitch, float *roll, float *pitch) {
+    const float rad = 0.017453292519943295f;
+    if (!isfinite(sensor_roll) || !isfinite(sensor_pitch) || fabsf(sensor_roll) > 90.001f ||
+        fabsf(sensor_pitch) > 180.001f) return false;
+    const float unreliable = asinf(0.045f) / rad, radius = 90.0f - sensor_roll;
+    const float stable = radius < 6.0f ? 6.0f * fmaxf(0.0f, radius - unreliable) / (6.0f - unreliable) : radius;
+    const float radial = sinf(stable * rad), top_up = cosf(stable * rad);
+    const float right_down = radial * sinf(sensor_pitch * rad), face_up = radial * cosf(sensor_pitch * rad);
+    const float plane = hypotf(right_down, top_up);
+    if (top_up <= 0.0f || plane < 0.08f) return false;
+    *roll = atan2f(right_down, top_up) / rad;
+    *pitch = atan2f(face_up, plane) / rad;
+    return true;
+}

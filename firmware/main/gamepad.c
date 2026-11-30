@@ -32,9 +32,17 @@ static int game;
 static uint32_t refreshed;
 static pad_screen_writer_t writer;
 static pad_screen_t screen;
+static pad_layout_writer_t layout_writer;
+static pad_layout_t layout;
+static int16_t values[PAD_VALUE_SLOTS];
+static bool layout_dirty, values_dirty;
 static void reset_session(void) {
     slot=0; game=PAD_COURT; has_screen=false; dirty=false; ack=false;
     memset(&writer,0,sizeof(writer)); memset(&screen,0,sizeof(screen));
+    /* A dropped page must not leave its widgets (or rotation) on the panel. */
+    layout_dirty=layout.count!=0;
+    memset(&layout_writer,0,sizeof(layout_writer)); memset(&layout,0,sizeof(layout));
+    memset(values,0,sizeof(values)); values_dirty=false;
 }
 
 bool gamepad_gatts(esp_gatts_cb_event_t ev, esp_gatt_if_t iface, esp_ble_gatts_cb_param_t *p) {
@@ -76,6 +84,8 @@ bool gamepad_gatts(esp_gatts_cb_event_t ev, esp_gatt_if_t iface, esp_ble_gatts_c
                 game=mode;
                 slot=v[2]; refreshed=now; ack=true;
             } else if (slot && pad_screen_write(&writer,v,n,&screen)) { has_screen=true; dirty=true; }
+            else if (slot && pad_layout_write(&layout_writer,v,n,&layout)==2) layout_dirty=true;
+            else if (slot && pad_values_write(v,n,values)) values_dirty=true;
         }
         portEXIT_CRITICAL(&lock);
         break;
@@ -128,4 +138,13 @@ void gamepad_drive(int mode, float roll, float pitch, uint8_t keys, bool valid) 
 }
 void gamepad_button(unsigned key) {
     uint8_t data[]={PAD_BUTTON,(uint8_t)key}; notify(PAD_COURT,data,sizeof(data));
+}
+unsigned gamepad_widgets(pad_layout_t *out_layout, int16_t out_values[PAD_VALUE_SLOTS]) {
+    portENTER_CRITICAL(&lock);
+    unsigned changed=(layout_dirty ? GAMEPAD_LAYOUT_CHANGED : 0) | (values_dirty ? GAMEPAD_VALUES_CHANGED : 0);
+    if (layout_dirty) *out_layout=layout;
+    if (values_dirty) memcpy(out_values,values,sizeof(values));
+    layout_dirty=values_dirty=false;
+    portEXIT_CRITICAL(&lock);
+    return changed;
 }

@@ -66,5 +66,17 @@ int main(void) {
     /* At a gravity singularity keep a finite, steady pitch output. */
     sample_at(&s,200,90,45);
     assert(isfinite(s.roll) && isfinite(s.pitch));
+    /* Screen pose matches DriveTuning.horizontalPose() on the page (reference values from Node). */
+    const float ref[][4]={{90,0,0,0},{70,90,20,0},{66,-90,-24,0},{70,0,0,20},{70,180,0,-20},
+                          {30,45,50.7685f,37.7612f},{89,30,0,0}};
+    for (unsigned i=0;i<sizeof(ref)/sizeof(ref[0]);i++) {
+        float r=99,p=99;
+        assert(drive_pose_screen(ref[i][0],ref[i][1],&r,&p));
+        assert(fabsf(r-ref[i][2])<0.01f && fabsf(p-ref[i][3])<0.01f);
+    }
+    float r=0,p=0;
+    assert(!drive_pose_screen(95,10,&r,&p));      /* outside the wire range */
+    assert(!drive_pose_screen(-60,0,&r,&p));      /* keys up: USB-C edge below horizontal */
+    assert(!drive_pose_screen(NAN,0,&r,&p));
     return 0;
 }

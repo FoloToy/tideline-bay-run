@@ -4,6 +4,7 @@
 #include "stroke.h"
 #include "steering.h"
 #include "drive_pose.h"
+#include "widget_ui.h"
 #include <stdio.h>
 #include <math.h>
 #include "bsp_button.h"
@@ -43,6 +44,8 @@ void app_main(void) {
     uint8_t held=0;
     steering_t wheel={0};
     drive_pose_t pose={0};
+    pad_layout_t layout={0};
+    int16_t page_values[PAD_VALUE_SLOTS]={0};
     unsigned misses = 0;
     uint32_t seq = 0;
     TickType_t last = xTaskGetTickCount();
@@ -85,6 +88,9 @@ void app_main(void) {
         } else if (!imu) detector = (stroke_detector_t){0};
         if (mode!=PAD_RACE || !valid) wheel.initialized=false;
         if (mode!=PAD_RACE_AXES) pose.initialized=false;
+        /* The grip as the player sees it, for widgets bound to the device's own sensors. */
+        float local_roll=0, local_pitch=0;
+        int local=WIDGET_LOCAL_NONE;
         if (racing && !capture_active()) {
             float roll=0, pitch=0;
             bool sample_ok=valid;
@@ -97,16 +103,30 @@ void app_main(void) {
             }
             if ((seq & 1u)==0 || pressed_mask)
                 gamepad_drive(mode,roll,pitch,held | pressed_mask,sample_ok);
+            if (mode==PAD_RACE_AXES && sample_ok)
+                local=drive_pose_screen(roll,pitch,&local_roll,&local_pitch) ? WIDGET_LOCAL_OK : WIDGET_LOCAL_BAD_GRIP;
+            else if (mode==PAD_RACE && valid) { local=WIDGET_LOCAL_OK; local_roll=roll; }
         }
         int state = imu;
         bool capturing=capture_active();
+        bool redraw=was_capturing || web_slot!=last_web_slot || racing!=was_racing;
+        const bool layout_changed=gamepad_widgets(&layout,page_values) & GAMEPAD_LAYOUT_CHANGED;
+        /* Capture mode and the home screen always draw upright without widgets. */
+        const bool want_widgets=!capturing && web_slot && layout.count;
+        if (want_widgets!=widget_ui_active() || (want_widgets && layout_changed)) {
+            widget_ui_layout(want_widgets ? &layout : NULL,racing);
+            redraw=true;
+        }
         if (!capturing && web_slot) {
             pad_screen_t view;
-            if (gamepad_screen(&view,was_capturing || web_slot!=last_web_slot || racing!=was_racing)) {
-                controller_ui_remote(view.line[0],view.line[1],view.line[2],racing);
-            } else if (web_slot!=last_web_slot || was_capturing || racing!=was_racing) {
-                controller_ui_remote("已连接",name,"等待网页",racing);
+            if (gamepad_screen(&view,redraw)) {
+                if (widget_ui_active()) widget_ui_header(view.line[0],view.line[1],view.line[2]);
+                else controller_ui_remote(view.line[0],view.line[1],view.line[2],racing);
+            } else if (redraw) {
+                if (widget_ui_active()) widget_ui_header("已连接",name,"等待网页");
+                else controller_ui_remote("已连接",name,"等待网页",racing);
             }
+            widget_ui_tick(page_values,local_roll,local_pitch,local,held | pressed_mask);
         } else if (!capturing && (state!=previous_state || web_slot!=last_web_slot || was_capturing)) {
             controller_ui_home(game_seen,last_game_race);
             controller_ui_update(name,radio_ok ? "在游戏网页选此名称" : "蓝牙启动失败", !imu ? "按键可用" : "开启电脑蓝牙");

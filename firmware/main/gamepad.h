@@ -10,3 +10,6 @@ void gamepad_drive(int mode, float roll, float pitch, uint8_t keys, bool valid);
 bool gamepad_screen(pad_screen_t *out, bool force);
 void gamepad_shot(float speed, float aim);
 void gamepad_button(unsigned key);
+enum { GAMEPAD_LAYOUT_CHANGED = 1, GAMEPAD_VALUES_CHANGED = 2 };
+/* Latest widget layout and page values since the previous call. */
+unsigned gamepad_widgets(pad_layout_t *layout, int16_t values[PAD_VALUE_SLOTS]);
