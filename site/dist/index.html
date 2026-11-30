@@ -12,7 +12,7 @@
  <div class="pad-actions"><button id="connect" class="connect"><i class="radio"></i><span>连接手柄</span></button><button id="test-pad" class="pad-test-link">测试手柄</button></div>
 </header>
 <main id="garage">
- <div class="garage-title"><div><span class="atelier-label"><i class="stripes"></i> BAY RUN</span><h1>发车车库</h1></div><div class="garage-tools"><button class="guide-link" id="sound-settings">声音设置</button><button class="guide-link" id="help">驾驶指南</button></div></div>
+ <div class="garage-title"><div><span class="atelier-label"><i class="stripes"></i> BAY RUN</span><h1>发车车库</h1></div><div class="garage-tools"><button class="guide-link" id="sound-settings">声音设置</button><button class="guide-link" id="tutorial-link">新手教学</button><button class="guide-link" id="help">驾驶指南</button></div></div>
  <div class="garage-grid">
   <section class="studio" aria-label="选中车型展示">
    <div class="studio-name"><span id="maker"></span><h2 id="model-en"></h2></div>
@@ -47,6 +47,7 @@
  <div class="telemetry"><div class="gear"><strong id="speed">0</strong> KM/H</div><button id="item">道具空槽</button></div>
  <div class="touch"><button data-steer="-1" aria-label="左转">◀</button><button data-steer="1" aria-label="右转">▶</button></div>
  <div class="drive-feedback"><small id="input-source"></small><span id="drive-feedback"></span></div>
+ <div id="coach" hidden role="status" aria-live="polite"></div>
  <div id="practice-tools" hidden><span id="practice-prompt"></span><button type="button" id="finish-practice">结束练习</button></div>
  <div class="touch-speed"><button data-speed="1" aria-label="加速">加速</button><button data-speed="-1" aria-label="减速">减速</button></div>
  <div id="signal" aria-live="polite"></div>
@@ -67,5 +68,5 @@
 <script src="scenery/road.js"></script>
 <script src="scenery/atmosphere.js"></script>
 <script src="scenery/terrain.js"></script>
-<script src="scenery/landmarks.js"></script><script src="race-model.js"></script><script src="race-view.js"></script><script src="pad-check.js"></script><script src="drive-tuning.js"></script><script src="drivers.js"></script><script src="drive-run.js"></script><script src="pose-guide.js"></script><script src="driving-school.js"></script><script src="race-audio.js"></script><script src="garage-pad.js"></script><script src="race.js"></script>
+<script src="scenery/landmarks.js"></script><script src="race-model.js"></script><script src="race-view.js"></script><script src="pad-check.js"></script><script src="drive-tuning.js"></script><script src="drivers.js"></script><script src="drive-run.js"></script><script src="pose-guide.js"></script><script src="driving-school.js"></script><script src="tutorial.js"></script><script src="race-audio.js"></script><script src="garage-pad.js"></script><script src="race.js"></script>
 </body></html>
