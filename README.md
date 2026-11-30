@@ -39,6 +39,9 @@ node court-tests/duel.cjs
 node court-tests/balance.cjs
 python3.10 evaluation/verify_onboard.py
 node tests/race-browser.cjs playtest/Bay-Run.html
+node tests/pad-reconnect-browser.cjs playtest/Bay-Run.html
+node tests/tutorial-browser.cjs playtest/Bay-Run.html
+node tests/pad-widgets-browser.cjs playtest/Bay-Run.html
 node court-tests/browser-duel.cjs playtest/Tideline-Club.html
 ```
 
@@ -50,12 +53,15 @@ UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响�
 |---|---|---|
 |网页到手柄|`01 01 slot`|羽球认领或能力探测。slot 为 1 或 2。|
 |网页到手柄|`01 01 slot 01`|赛车认领。每 2.5 秒使用相同模式续约。|
-|手柄到网页|`01 01 slot flags`|位 0 有 IMU，位 1 羽球校准完成，位 2 挥拍采集，位 3 支持赛车，位 4 当前赛车模式，位 5 支持双轴扩展。|
+|手柄到网页|`01 01 slot flags`|位 0 有 IMU，位 1 羽球校准完成，位 2 挥拍采集，位 3 支持赛车，位 4 当前赛车模式，位 5 支持双轴扩展，位 6 支持控件屏。|
 |网页到手柄|`01 01 slot 02`|认领双轴赛车模式，仅在能力位 5 为真时发送。|
 |手柄到网页|`05 roll_lo roll_hi pitch_lo pitch_hi keys valid`|25Hz 双轴有符号百分之一度、按键掩码及有效位。|
 |手柄到网页|`04 lo hi keys valid`|赛车转向角，小端有符号百分之一度。keys 的低三位依次为实际的上、中、下键，对应 BSP_UP、BSP_DOWN、BSP_OK。valid 为零时按键仍有效。通常 25 Hz，另在按下时立即发帧。|
 |手柄到网页|`02 lo hi aim`，`03 key`|羽球继续上报已识别的挥拍与点击。|
 |网页到手柄|`10 rev text`，`11 rev text`，`12 rev text`|每行 18 个 UTF-8 字节，同一修订的完整三行一起上屏。|
+|网页到手柄|`20 rev idx type src range label`|控件屏：定义第 idx 个控件（0–5）。type 1 文字、2 数字、3 居中条、4 进度条、5 三键说明（`左\|中\|右`）、6 握姿警告。src 0–7 读网页数值，`10`/`11` 读手柄本地横滚/俯仰角。label 最多 14 字节，建议 ASCII。|
+|网页到手柄|`21 rev count rotation`|发布同一修订的前 count 个控件，rotation 0–3 对应 0/90/180/270°；count 为 0 时回到三行文字。|
+|网页到手柄|`22 v0 v1 …`|最多 8 个小端 int16 数值，供 src 0–7 的控件实时显示。|
 
 赛车先探测能力，再认领赛车。旧羽球页面继续发送三字节认领，手柄即选羽球模式。双轴赛车手柄竖起，屏幕朝玩家，三键在底边，USB-C 在上，挂绳孔在右。玩家左端或右端下沉对应左转或右转。USB-C 上边朝赛道前压加速，往玩家回拉刹车。车库中底边左、中、右键分别对应上一项、确认、下一项。引导会用五个实际姿势学习两轴方向、回中和舒适幅度。浏览器按本机车手、手柄和握法版本保存校准与首次引导状态。已校准时加载自然握姿和四向舒适幅度；双轴无校准时采用竖直中位，单轴采用首次有效输入为中心。旧单轴设备只校准三个姿势。断开、取消通知或续约过期会清除模式和远程屏幕。设备在本次开机中记住最近连接的游戏，并在断线后提示从相应网页重连。
 

@@ -1,0 +1,68 @@
+// Pad widget screen: a widget-capable 1.5 pad gets a landscape layout per scene (garage,
+// race, menu), live steer/gas/speed values, and a persistent rotation flip. Every write
+// must fit the 20-byte ATT payload (the mock throws otherwise).
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {resolve}=require('node:path');
+const {pathToFileURL}=require('node:url');
+const gamepadMock=require('./race-pad-mock.cjs');
+
+(async()=>{
+  const html=resolve(process.argv[2]||'playtest/Bay-Run.html');
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
+  const errors=[];
+  try{
+    const p=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+    p.on('pageerror',e=>errors.push(e.message));
+    p.on('console',m=>{if(m.type()==='warning'&&/truncated/.test(m.text()))errors.push(m.text());});
+    await p.addInitScript(gamepadMock);
+    await p.goto(pathToFileURL(html).href);
+    await p.waitForFunction(()=>document.querySelectorAll('.car-card img').length===5);
+    const keys=()=>p.evaluate(()=>rig.layout?.widgets.find(w=>w.type===5)?.label);
+    const waitKeys=label=>p.waitForFunction(l=>rig.layout?.widgets.find(w=>w.type===5)?.label===l,label);
+
+    await p.evaluate(()=>{rig.dual=true;rig.widgets=true;rig.angle=90;rig.pitch=0;});
+    await p.locator('#connect').click();await p.getByRole('button',{name:'配对手柄',exact:true}).click();
+    await p.waitForFunction(()=>rig.mode===2&&rig.frames.includes('CONNECTED'));
+    await p.evaluate(()=>{rig.drive();window.t=setInterval(rig.drive,40);});
+    await p.locator('#close').click();
+
+    // Garage: landscape, live tilt bars, menu keys, local grip guard on the pad's own roll.
+    await waitKeys('PREV|OK|NEXT');
+    const garage=await p.evaluate(()=>rig.layout);
+    assert.equal(garage.rotation,1);
+    assert.deepEqual(garage.widgets.map(w=>w.type),[3,3,5,6]);
+    assert.deepEqual([garage.widgets[3].src,garage.widgets[3].range,garage.widgets[3].label],[0x10,70,'KEYS DOWN!']);
+    await p.evaluate(()=>{rig.angle=70;rig.pitch=90;});           // right hand down 20 degrees
+    await p.waitForFunction(()=>rig.values[0]>30);
+    await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});
+    await p.waitForFunction(()=>rig.values[0]===0);
+
+    // Race: item / right / left keys, speed readout from the page.
+    await p.locator('#go').click();
+    await p.getByRole('button',{name:'跳过引导，直接比赛'}).click();
+    await p.waitForFunction(()=>rig.state?.phase==='running');
+    await waitKeys('ITEM|R >|< L');
+    assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('KM/H'));
+    await p.waitForFunction(()=>rig.values[2]>60);
+    assert(await p.evaluate(()=>rig.frames.some(f=>f==='BAY RUN  LAP 1/3')));
+
+    // Pause: the screen keeps the landscape grip and shows only the menu keys.
+    await p.keyboard.press('Escape');await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
+    await waitKeys('PREV|OK|NEXT');
+    assert.equal(await p.evaluate(()=>rig.layout.widgets.length),1);
+    await p.getByRole('button',{name:'返回车库'}).click();
+
+    // Rotation flip in the pad test sheet persists across reloads.
+    await p.locator('#test-pad').click();
+    await waitKeys('1|2|3');
+    await p.getByRole('button',{name:'小屏画面倒了？翻转方向'}).click();
+    await p.waitForFunction(()=>rig.layout.rotation===3);
+    assert.equal(await p.evaluate(()=>localStorage.getItem('tideline.pad.rotation')),'3');
+    assert(await p.evaluate(()=>rig.packets.every(b=>b.length<=20)));
+    await p.evaluate(()=>clearInterval(window.t));
+
+    assert.deepEqual(errors,[]);
+    console.log('PASS: widget capability, garage/race/menu/test layouts, live values, local grip guard, rotation flip, MTU-sized writes.');
+  }finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

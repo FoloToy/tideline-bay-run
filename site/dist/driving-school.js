@@ -158,9 +158,14 @@ window.DrivingSchool=class DrivingSchool{
       if(first)btn(bar,'跳过引导，直接比赛',()=>this.ui.start(),true,'START RACE');
       if(pad.flags&1)btn(bar,'开始姿势校准',()=>this.calibrate(),!first,'CALIBRATE');
       btn(bar,'单车练习',()=>this.ui.practice(),!first&&!(pad.flags&1),'PRACTICE');
+      btn(bar,'新手教学',()=>this.ui.tutorial(),false,'TUTORIAL');
     }else{
       if(pad.phase==='connecting')btn(bar,'取消连接',()=>pad.close('已取消连接'));
-      else btn(bar,'连接手柄并校准',()=>{this.pairing=true;this.ui.pair();},true);
+      else{
+        // No pad yet: the guided drive teaches keyboard / touch controls first.
+        btn(bar,'新手教学（约 1 分钟）',()=>this.ui.tutorial(),true,'TUTORIAL');
+        btn(bar,'连接手柄并校准',()=>{this.pairing=true;this.ui.pair();});
+      }
       btn(bar,'键盘 / 触屏单车练习',()=>this.ui.practice());
     }
     btn(bar,'调整灵敏度',()=>this.tune(),false,'TUNING');
@@ -255,6 +260,7 @@ window.DrivingSchool=class DrivingSchool{
     const bar=buttons();
     if(!this.ui.isPaused())btn(bar,'开始正式比赛',()=>this.ui.start(),true,'START RACE');
     btn(bar,'单车练习 20 秒',()=>this.ui.practice(),false,'PRACTICE');
+    if(!this.ui.isPaused())btn(bar,'新手教学',()=>this.ui.tutorial(),false,'TUTORIAL');
     if(pad.ready&&(pad.flags&1))btn(bar,'重新校准姿势',()=>this.calibrate(),false,'CALIBRATE');
     if(this.ui.isPaused())btn(bar,'返回',()=>this.ui.back(),true,'BACK');
     this.lastReport();

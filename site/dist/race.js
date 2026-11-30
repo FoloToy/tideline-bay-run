@@ -18,10 +18,22 @@
   function save(){try{localStorage.setItem('tideline.garage.v1',JSON.stringify({...config,builds,meshVersion}));}catch(e){}}
   await catalog.ready;
   const stand=new BayView.Stand($('display-car')),course=new BayView.Course($('world'));
-  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0;
+  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0;
+  // Build the race scene while the player browses the garage, so 开始比赛 responds instantly.
+  const idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
+  idle(()=>{if(!race)course.prepare();},{timeout:4000});
+  // Opening an AudioContext costs ~100 ms; do it after the first garage gesture, not on 开始比赛.
+  const warmAudio=()=>{removeEventListener('pointerdown',warmAudio,true);removeEventListener('keydown',warmAudio,true);idle(()=>audio.unlock(),{timeout:1500});};
+  addEventListener('pointerdown',warmAudio,true);addEventListener('keydown',warmAudio,true);
   let sheetKind='', resumeReason='', padState='', ignoreHeld=false;
   const keys=new Set(), fingers=new Map(), pedals=new Map();
   let practice=false,practiceComplete=false,stats=null;
+  // tutorial: guided first drive. tips: one-shot coaching lines for a driver's first races.
+  let tutorialMode=false,tutorialDone=false,tips=null,lastInput='';
+  const coach=new BayTutorial($('coach'));
+  coach.onSkip=()=>tutorialEnd(false);
+  coach.onStep=()=>audio.tone(880,.09);
+  const TIPS_KEY='tideline.tips.v1';
   const sheet=$('sheet'), body=$('sheet-body');
   const timeText=t=>{
     const hundredths=Math.round(t*100);
@@ -105,7 +117,7 @@
     $('close').hidden=['pause','finish','practice-end'].includes(kind);
     if(!sheet.open)sheet.showModal();
     // The caller appends its buttons after opening the dialog.
-    queueMicrotask(()=>{if(h.isConnected&&sheet.open)selectPadAction();});
+    queueMicrotask(()=>{if(h.isConnected&&sheet.open)selectPadAction();syncWidgets();});
   }
   const para=text=>{const p=document.createElement('p');p.textContent=text;body.append(p);return p;};
   const actions=()=>{const wrap=document.createElement('div');wrap.className='dialog-actions';body.append(wrap);return wrap;};
@@ -123,11 +135,13 @@
     para('1.5 手柄像方向盘一样竖起，屏幕朝自己，三键底边朝地面。压低左手或右手即可向那侧转弯。USB-C 上边往赛道前压加速，往自己回拉刹车，回到直立中位自动巡航。车库用左右键选择、中键确认。比赛时三键从左到右是道具、右转、左转。');
     para('电脑用 ← → 或 A / D 转向，↑ ↓ 或 W / S 控速，空格放道具，Esc 暂停。触屏可按赛道两侧的转向和道具按钮。');
     para('穿过金色问号补给箱补充道具。飞盘追击前车，浮标留给后车，涡轮让你冲刺。压上路肩会减速。');
-    button(actions(),'回到车库',closeDialog,true);
+    para('怎么赢：跑完 3 圈，第一个冲线。贴着路中开，入弯前减速、出弯加速，拿到道具就用。');
+    const row=actions();button(row,'新手教学（约 1 分钟）',()=>start('tutorial'),true,'TUTORIAL');button(row,'回到车库',closeDialog);
   }
-  $('help').onclick=help;$('controls').onclick=help;
+  $('help').onclick=help;$('tutorial-link').onclick=()=>start('tutorial');$('controls').onclick=help;
   class RacePad extends PassportPad {
-    constructor(){super(0,()=>padChanged(),()=>{},()=>false);this.clearDrive();this.claim=0;}
+    constructor(){super(0,()=>padChanged(),()=>{},()=>false);this.clearDrive();this.claim=0;this.autoReconnect=true;}
+    resetLink(){this.clearDrive();this.claim=0;}
     clearDrive(){this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
     get ready(){return this.phase==='paired'&&!!(this.flags&16)&&!(this.flags&4);}
     get sample(){return {roll:this.angle,pitch:this.dual?this.pitch:null,valid:this.valid,at:this.sampleAt};}
@@ -177,6 +191,7 @@
       }
       if(!this.held)this.menuArmed=true;
       const edge=this.menuArmed&&old===0?this.held:0;
+      if(!race)syncValues();
       if(document.hidden)return;
       if(sheetKind==='test'){tester.sample(this,old);return;}
       if(sheetKind==='school'&&school.mode==='capture'){school.captureFrame(this.sample,edge===(dual?2:4));return;}
@@ -200,7 +215,6 @@
       if(!this.dual&&config.reverse&&!this.savedProfile){s.steer=-s.steer;s.steerDegrees=-s.steerDegrees;}
       return s;
     }
-    close(message){this.clearDrive();this.claim=0;super.close(message);}
   }
   let padAction=null;
   function hasPadMenu(){
@@ -241,7 +255,7 @@
   const pad=new RacePad();
   const tester=new PadCheck();
   const school=new DrivingSchool({pad,body,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
-    practice:()=>start('practice'),start:()=>start('race'),pauseSheet,isPaused:()=>paused,
+    practice:()=>start('practice'),tutorial:()=>start('tutorial'),start:()=>start('race'),pauseSheet,isPaused:()=>paused,
     onAssist:()=>{if(race)race.assist=BayDrivers.current().assist;},
     back:()=>{if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();},
     setProfile:profile=>{
@@ -271,13 +285,17 @@
   $('driving-school').onclick=()=>school.intro(false);
   function padChanged(){
     const wasReady=padState==='paired';padState=pad.phase;
+    if(paused&&pad.ready&&resumeReason.includes('中断'))resumeReason='手柄已重新连接，按中键「继续比赛」回到赛道。';
     if(!wasReady&&pad.ready)pad.recall();
     $('garage-pad').hidden=!pad.ready;
     if(wasReady&&!pad.ready){garagePad.cancel();garagePad.index=0;garagePad.draw();}
     $('dot').classList.toggle('on',pad.ready);
+    $('dot').classList.toggle('wait',pad.phase==='connecting'||pad.phase==='reconnecting');
+    $('connect').dataset.phase=pad.phase;
     setText('controller-status',pad.message==='待配对'?'键盘 / 触屏可直接出发':pad.message);
-    $('connect').querySelector('span').textContent=pad.phase==='paired'?'手柄已连接':pad.phase==='connecting'?'正在连接':'连接手柄';
-    if(wasReady&&!pad.ready&&race&&race.phase!=='finished'&&!paused)pause('手柄连接中断，可重新配对或用键盘继续。');
+    $('connect').querySelector('span').textContent=pad.phase==='paired'?'手柄已连接':pad.phase==='connecting'?'正在连接':pad.phase==='reconnecting'?'正在重连':'连接手柄';
+    if(wasReady&&!pad.ready&&race&&race.phase!=='finished'&&!paused)
+      pause(pad.phase==='reconnecting'?'手柄连接中断，正在自动重连。连上后按中键继续，也可以直接用键盘继续。':'手柄连接中断，可重新配对或用键盘继续。');
     else if(sheetKind==='school')school.connectionChanged();
     else if(sheetKind==='test'){if(!pad.ready)tester.reset();testSheet();}
     else if(sheetKind==='pad')pairSheet();
@@ -294,10 +312,12 @@
     if(race) {
       if(race.phase==='finished')lines=['BAY RUN / FINISH','P'+race.rank+' / 6',timeText(race.time)];
       else if(paused)lines=['BAY RUN / PAUSE','PAUSED','RESUME ON WEB'];
-      else if(race.phase==='countdown')lines=['BAY RUN / GRID',String(Math.ceil(race.countdown)),'TILT TO STEER'];
+      else if(race.phase==='countdown')lines=['BAY RUN / GRID',String(Math.ceil(race.countdown)),'KEYS DOWN USB-C UP'];
+      else if(pad.canWidgets&&pad.dual)lines=['BAY RUN  LAP '+race.lap+'/3',race.rank+'/6',race.item?'ITEM: '+race.item.toUpperCase():'FIND ITEM BOX'];
       else lines=['LAP '+race.lap+'/3  POS '+race.rank+'/6',Math.round(race.player.speed*3.6)+' KM/H',race.item?'USE: '+race.item.toUpperCase():'FIND ITEM BOX'];
     }
-    if(practice&&race&&!paused)lines=['PRACTICE',Math.max(0,20-Math.floor(race.time))+' SEC','TILT TO DRIVE'];
+    if(tutorialMode&&race&&!paused&&!practiceComplete)lines=coach.lcd();
+    else if(practice&&race&&!paused)lines=['PRACTICE',Math.max(0,20-Math.floor(race.time))+' SEC','TILT TO DRIVE'];
     if(practiceComplete)lines=['PRACTICE DONE','CHECK ON WEB','READY'];
     if(sheetKind==='school'&&school.mode==='capture')lines=['CALIBRATION',school.lcd||'HOLD CENTER','HOLD STILL'];
     if(sheet.open&&hasPadMenu()&&padAction?.isConnected){
@@ -306,6 +326,32 @@
     }
     if(sheetKind==='test'&&tester.code)lines=['PAD / LCD TEST',tester.code,'MATCH ON WEB'];
     pad.display(lines);
+    syncWidgets();
+  }
+  // Pad widget screen (firmware with flag bit 6). The page only describes the scene;
+  // the pad draws it landscape for the wheel grip and checks the grip locally.
+  const W=PassportPad.W;
+  let padRotation=1,valuesAt=0;
+  try{if(localStorage.getItem('tideline.pad.rotation')==='3')padRotation=3;}catch(e){}
+  function widgetScene(){
+    if(!pad.dual)return [];
+    const bars=[{type:W.BAR,src:0,range:100,label:'STEER'},{type:W.BAR,src:1,range:100,label:'GAS'}];
+    const guard={type:W.GUARD,src:PassportPad.SRC_ROLL,range:70,label:'KEYS DOWN!'};
+    const menu={type:W.KEYS,label:'PREV|OK|NEXT'};
+    if(sheetKind==='school'&&school.mode==='capture')return [{type:W.KEYS,label:'-|SAVE|-'}];
+    if(sheetKind==='test')return [...bars,{type:W.KEYS,label:'1|2|3'}];
+    if(race&&!paused&&!sheet.open)return [...bars,{type:W.NUMBER,src:2,label:'KM/H'},{type:W.KEYS,label:'ITEM|R >|< L'},guard];
+    if(sheet.open)return [menu];
+    return [...bars,menu,guard];
+  }
+  function syncWidgets(){if(pad.canWidgets)pad.widgets(widgetScene(),padRotation);}
+  function syncValues(now=performance.now()){
+    if(!pad.canWidgets||!pad.dual||now-valuesAt<90)return;
+    valuesAt=now;
+    let steer,gas,speed=0;
+    if(race&&!paused){const c=race.player;steer=c.steer;gas=c.throttle;speed=c.speed*3.6;}
+    else{const s=pad.signals();steer=s.steer;gas=s.throttle;}
+    pad.values([steer*100,gas*100,speed]);
   }
   function firmwareLinks(){
     const links=document.createElement('div');links.className='firmware-links';
@@ -318,8 +364,21 @@
   function pairSheet(){
     dialog('pad','赛车手柄');
     para('打开电脑蓝牙，在桌面 Chrome 或 Edge 点「配对手柄」，选择与小屏同名的 Tideline 设备。1.5 手柄请竖起，屏幕正对自己，三键朝地面，USB-C 在上。');
+    if(pad.phase==='connecting'||pad.phase==='paired'){
+      // Show where the link is so a slow system pairing prompt does not look like a hang.
+      const stage=pad.phase==='paired'?4:pad.step==='choose'?0:pad.step==='handshake'?2:1;
+      const steps=document.createElement('ol');steps.className='pair-steps';
+      ['在列表中选择 Tideline 手柄','建立蓝牙连接，系统询问时点「配对」','确认固件与体感模式','连接完成'].forEach((label,i)=>{
+        const li=document.createElement('li');li.textContent=label;
+        li.dataset.state=i<stage||stage===4?'done':i===stage?'active':'todo';steps.append(li);
+      });
+      body.append(steps);
+    }
     const status=para(pad.phase==='idle'&&pad.message==='待配对'?'等待配对 · 1.5 共用固件支持双轴':pad.message);
     status.setAttribute('role','status');
+    // The firmware serves one host and stops advertising while connected.
+    para(pad.phase==='paired'?'一只手柄同一时间只连一台设备。换到别的电脑或网页前，先在这里点「断开手柄」。':
+      '列表里找不到手柄时：它可能还连着另一台电脑或另一个网页，请先在那边断开或关掉页面，也可以重启手柄。').className='pair-note';
     const wrap=actions();
     if(pad.phase==='paired'){
       para('等待手柄输入').id='pad-reading';
@@ -329,7 +388,17 @@
       button(wrap,'测试手柄',openTest);
       button(wrap,'断开手柄',()=>pad.close('手柄已断开'));
     }else if(pad.phase==='connecting')button(wrap,'取消连接',()=>pad.close('已取消配对'));
-    else button(wrap,'配对手柄',pairNow,true);
+    else{
+      const pick=button(wrap,'配对手柄',pairNow,true);
+      if(pad.phase==='reconnecting')button(wrap,'停止重连',()=>pad.close('已停止自动重连'));
+      else PassportPad.known().then(list=>{
+        // Chrome remembers permitted devices; offer a one-click reconnect without the chooser.
+        if(!list.length||sheetKind!=='pad'||!wrap.isConnected||pad.phase==='paired'||pad.phase==='connecting')return;
+        const d=list[0];
+        const quick=button(wrap,'重连 '+(d.name||'上次的手柄'),()=>{audio.unlock();pad.resume(d);},true);
+        wrap.prepend(quick);pick.className='neutral';
+      });
+    }
     firmwareLinks();
     const label=document.createElement('label');label.className='settings-line';
     const check=document.createElement('input');check.type='checkbox';check.checked=config.reverse;
@@ -359,6 +428,10 @@
       });
     }
     if(pad.ready&&(pad.flags&1))button(actions(),'校准手柄方向',()=>school.calibrate());
+    if(pad.canWidgets&&pad.dual)button(actions(),'小屏画面倒了？翻转方向',()=>{
+      padRotation=padRotation===1?3:1;try{localStorage.setItem('tideline.pad.rotation',String(padRotation));}catch(e){}
+      syncWidgets();
+    });
     firmwareLinks();
     if(paused)button(actions(),'返回暂停菜单',()=>{pauseSheet();syncPad();});
   }
@@ -441,7 +514,7 @@
   function clearInput(){keys.clear();fingers.clear();pedals.clear();ignoreHeld=!!pad.held;}
   function useItem(){if(race&&!paused&&race.use()){if(stats)stats.tried.item=true;audio.tone(525,.08);hud();syncPad();}}
   function hud(){
-    setText('laps',practice?Math.max(0,20-Math.floor(race.time))+' 秒':race.lap+' / 3');setText('timer',timeText(race.time));setText('place',String(race.rank));
+    setText('laps',tutorialMode?'教学':practice?Math.max(0,20-Math.floor(race.time))+' 秒':race.lap+' / 3');setText('timer',timeText(race.time));setText('place',String(race.rank));
     if(!practice){
       const opponents=race.cars.slice(1),lead=Math.max(...opponents.map(car=>car.d));
       const gap=Math.round(Math.abs(lead-race.player.d));
@@ -450,14 +523,19 @@
     }
     setText('speed', String(Math.round(race.player.speed*3.6)));setText('item',race.item?BayRace.items[race.item]+' · 使用':'道具空槽');
     $('item').classList.toggle('loaded',!!race.item);$('item').disabled=!race.item||race.phase!=='running';
-    setText('signal',race.phase==='countdown'?String(Math.max(1,Math.ceil(race.countdown))):'');
-    setText('announce',race.phase==='running'?race.message:'');
-    if(practice&&stats){
+    const count=race.phase==='countdown'?String(Math.max(1,Math.ceil(race.countdown))):performance.now()<goUntil?'GO!':'';
+    if($('signal').textContent!==count){
+      // Restart the pop animation on every new number.
+      const s=$('signal');s.textContent=count;s.classList.remove('pop');void s.offsetWidth;if(count)s.classList.add('pop');
+      s.classList.toggle('is-go',count==='GO!');
+    }
+    setText('announce',race.phase==='running'&&performance.now()>=goUntil?race.message:'');
+    if(practice&&!tutorialMode&&stats){
       const t=stats.tried;
       const guide=!t.left||!t.right?'先左转，再右转，回到路中。':(!pad.ready||pad.dual)&&(!t.up||!t.down)?'试加速、减速，回正后巡航。':!t.item?'试着使用一次道具。':'自由试驾，留意过弯时的手感。';
       setText('practice-prompt',guide);
     }
-    BayView.map($('map'),course.track,race);
+    BayView.map($('map'),course.track,race,course.rivalColors);
   }
   function lobbyInert(value){
     for(const el of document.querySelectorAll('.mast,#garage,#lobby-footer'))el.inert=value;
@@ -471,11 +549,20 @@
     if(typeof kind!=='string')kind='race';
     if(kind==='race'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
     closeDialog();clearInput();audio.unlock();audio.start();cancelAnimationFrame(frame);
-    practice=kind==='practice';practiceComplete=false;paused=false;lobbyInert(true);
+    tutorialMode=kind==='tutorial';practice=kind==='practice'||tutorialMode;tutorialDone=false;practiceComplete=false;paused=false;lobbyInert(true);prevCars=null;goUntil=0;
+    if(kind==='race'||kind==='tutorial'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
+    $('race').classList.remove('boosting','pad-stale');
     race=new BayRace.Race(course.track,{assist:BayDrivers.current().assist,pace:BayDrivers.current().pace});stats=new DriveRun();
     if(practice){race.cars.splice(1);race.countdown=1;}
-    $('race').hidden=false;document.body.style.overflow='hidden';$('practice-tools').hidden=!practice;
-    document.querySelector('.place').hidden=practice;setText('lap-label',practice?'单车练习':'圈数');
+    if(tutorialMode){race.item=null;coach.begin(race,inputSource());}
+    tips=null;
+    if(kind==='race'){
+      // Coach the first three races with short, one-time lines.
+      let n=0;try{n=Number(localStorage.getItem(TIPS_KEY))||0;localStorage.setItem(TIPS_KEY,String(n+1));}catch(e){}
+      if(n<3)tips={};
+    }
+    $('race').hidden=false;document.body.style.overflow='hidden';$('practice-tools').hidden=!practice||tutorialMode;$('coach').hidden=!tutorialMode;
+    document.querySelector('.place').hidden=practice;setText('lap-label',tutorialMode?'新手':practice?'单车练习':'圈数');
     $('pause').focus();course.start(race,config);hud();syncPad();
     accumulator=0;lastTime=performance.now();lastHud=screenTime=0;frame=requestAnimationFrame(loop);audio.tone(360,.08);
   }
@@ -487,8 +574,34 @@
     if(!practice)driver.results=[...driver.results,value].slice(-3);
     stats.report=driver.report=value;BayDrivers.save();return value;
   }
+  function inputSource(){
+    if(pad.ready&&performance.now()-pad.sampleAt<1000)return pad.dual?'dual':'single';
+    if(lastInput)return lastInput;
+    return matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
+  }
+  function useHint(){
+    return {keyboard:'按空格使用',touch:'点右下角道具按钮',dual:'按底边最左边的键使用',single:'按下键使用'}[inputSource()];
+  }
+  function tutorialEnd(completed){
+    if(!race)return;
+    if(completed!==undefined)tutorialDone=completed;
+    audio.stop();practiceComplete=true;paused=true;cancelAnimationFrame(frame);clearInput();$('coach').hidden=true;
+    dialog('practice-end',tutorialDone?'教学完成 🏁':'新手教学');syncPad();
+    if(tutorialDone)para('转向、控速、道具你都试过了。');
+    para('怎么赢：跑完 3 圈，第一个冲线。');
+    const dl=document.createElement('dl');dl.className='drive-gestures';
+    for(const [k,v] of [['走线','贴着路中开。压上红白路肩会明显减速。'],['控速','入弯前轻刹，出弯加速；不操作时自动巡航。'],
+      ['道具','穿过金色「?」箱子拿道具，拿到就用：涡轮冲刺，飞盘追前车，浮标挡后车。'],['对手','贴身竞速模式下对手会咬得很紧，最后一圈也有机会反超。']]){
+      const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;dl.append(dt,dd);
+    }
+    body.append(dl);
+    const row=actions();button(row,'开始正式比赛',()=>start('race'),true,'START RACE');
+    button(row,'再学一遍',()=>start('tutorial'),false,'TUTORIAL');button(row,'自由练习 20 秒',()=>start('practice'),false,'PRACTICE');
+    button(row,'返回车库',leave,false,'GARAGE');
+  }
   function practiceEnd(){
     if(!practice||!race)return;
+    if(tutorialMode){tutorialEnd();return;}
     audio.stop();practiceComplete=true;paused=true;cancelAnimationFrame(frame);clearInput();BayDrivers.control(pad).seen=true;BayDrivers.save();dialog('practice-end','练习小结');syncPad();
     const report=saveReport();
     const t=stats.tried;
@@ -526,23 +639,43 @@
     const keySpeed=Number(keys.has('arrowup')||keys.has('w'))-Number(keys.has('arrowdown')||keys.has('s'));
     const fingerSpeed=[...pedals.values()].reduce((a,b)=>a+b,0);
     const gas=keySpeed||fingerSpeed||(fresh?sig.throttle:0);
-    const oldCount=Math.ceil(race.countdown),oldItem=race.item;
+    const oldCount=Math.ceil(race.countdown),oldItem=race.item,oldPhase=race.phase;
+    let simulated=0;
     while(accumulator>=1/60){
       const running=race.phase==='running';
-      race.step(1/60,input,gas);accumulator-=1/60;
+      prevCars=race.cars.map(c=>({d:c.d,lane:c.lane,steer:c.steer}));
+      race.step(1/60,input,gas);accumulator-=1/60;simulated+=1/60;
       if(running)stats.sample(1/60,race,input,gas,sig,pad.ready);
     }
     if(oldCount!==Math.ceil(race.countdown))audio.tone(race.countdown?430:740,.1);
+    if(oldPhase==='countdown'&&race.phase==='running')goUntil=now+750;
     if(!oldItem&&race.item)audio.tone(900,.1);
+    if(tutorialMode&&race.phase==='running'&&simulated&&coach.update(simulated,race,{steer:input,gas,source:inputSource()})==='finished'){tutorialEnd(true);return;}
+    if(tips&&race.phase==='running'){
+      const p=race.player;
+      if(!tips.start&&race.time>1.4&&race.item){tips.start=true;race.say('你有「'+BayRace.items[race.item]+'」：'+useHint(),3.4);}
+      else if(!tips.item&&!oldItem&&race.item&&race.time>2){tips.item=true;race.say('拿到「'+BayRace.items[race.item]+'」，'+useHint(),3);}
+      if(tips.kerb!==-1){
+        tips.kerb=p.edgeLoad>.35?(tips.kerb||0)+simulated:0;
+        if(tips.kerb>.5){tips.kerb=-1;race.say('压到路肩会减速，回到灰色路面',2.6);}
+      }
+      if(!tips.last&&race.lap===3){tips.last=true;race.say('最后一圈！',1.8);}
+    }
     const car=race.player;
     audio.update({speed:car.speed,steer:car.steer,throttle:car.throttle,boost:car.boost>0,running:race.phase==='running'});
-    course.draw(race);
+    $('race').classList.toggle('boosting',car.boost>0);
+    course.draw(race,Math.min(1,accumulator*60),prevCars);
     if(now-lastHud>=70||race.phase==='finished'){
       hud();
-      setText('input-source',pad.ready?(pad.dual?'双轴手柄':'单轴手柄')+(sig.valid?'':' · 等待体感'):'手柄未连接 · 键盘 / 触屏');
+      // A connected pad that stops streaming for >1 s is called out loudly; the car is coasting straight.
+      const stale=pad.ready&&race.phase==='running'&&performance.now()-pad.sampleAt>1000;
+      $('race').classList.toggle('pad-stale',stale);
+      $('race').classList.toggle('pad-off',!pad.ready&&!practice);
+      setText('input-source',stale?'手柄信号中断 · 靠近电脑或检查电量':pad.ready?(pad.dual?'双轴手柄':'单轴手柄')+(sig.valid?'':' · 等待体感'):'手柄未连接 · 键盘 / 触屏');
       setText('drive-feedback',describe(car.steer,car.throttle,true)+(car.edgeLoad>.2?' · 路肩减速':''));lastHud=now;}
     if(now-screenTime>=650){syncPad();screenTime=now;}
-    if(practice&&race.time>=20){practiceEnd();return;}
+    syncValues(now);
+    if(practice&&!tutorialMode&&race.time>=20){practiceEnd();return;}
     if(race.phase==='finished'){done();return;}
     frame=requestAnimationFrame(loop);
   }
@@ -552,30 +685,31 @@
   }
   function pauseSheet(){
     dialog('pause','比赛暂停');syncPad();para(resumeReason||'回到赛道后从当前位置继续。');
-    const row=actions();button(row,'继续比赛',resume,true,'RESUME');button(row,'声音设置',soundSettings,false,'SOUND');button(row,'驾驶调校',()=>school.tune(),false,'TUNING');button(row,'手柄设置',pairSheet,false,'CONTROLLER');if(practice)button(row,'结束练习',practiceEnd,false,'END PRACTICE');button(row,'返回车库',leave,false,'GARAGE');
+    if(pad.phase==='reconnecting')para(pad.message).setAttribute('role','status');
+    const row=actions();button(row,'继续比赛',resume,true,'RESUME');button(row,'声音设置',soundSettings,false,'SOUND');button(row,'驾驶调校',()=>school.tune(),false,'TUNING');button(row,'手柄设置',pairSheet,false,'CONTROLLER');if(practice)button(row,tutorialMode?'结束教学':'结束练习',practiceEnd,false,'END PRACTICE');button(row,'返回车库',leave,false,'GARAGE');
   }
   function resume(){
     audio.unlock();audio.start();closeDialog();clearInput();paused=false;lastTime=performance.now();accumulator=0;
     frame=requestAnimationFrame(loop);syncPad();$('pause').focus();
   }
   function leave(){
-    audio.stop();cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;lobbyInert(false);$('race').hidden=true;
+    audio.stop();cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
     document.body.style.overflow='';syncPad();stand.draw();$('go').focus();
   }
   $('go').onclick=askStart;$('pause').onclick=()=>pause();$('item').onclick=useItem;
   document.querySelectorAll('[data-steer]').forEach(b=>{
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);fingers.set(e.pointerId,Number(b.dataset.steer));e.preventDefault();};
+    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);lastInput='touch';fingers.set(e.pointerId,Number(b.dataset.steer));e.preventDefault();};
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>fingers.delete(e.pointerId);
   });
   document.querySelectorAll('[data-speed]').forEach(b=>{
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);pedals.set(e.pointerId,Number(b.dataset.speed));e.preventDefault();};
+    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);lastInput='touch';pedals.set(e.pointerId,Number(b.dataset.speed));e.preventDefault();};
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>pedals.delete(e.pointerId);
   });
   document.addEventListener('keydown',e=>{
     if(!race||race.phase==='finished'||sheet.open)return;
     const key=e.key.toLowerCase();
     if(!['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s',' ','escape','p'].includes(key))return;
-    e.preventDefault();
+    e.preventDefault();lastInput='keyboard';
     if(key==='escape'||key==='p'){if(!e.repeat)pause();return;}
     if(key===' '){if(!e.repeat)useItem();}else keys.add(key);
   });

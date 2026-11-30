@@ -3,11 +3,11 @@
   "use strict";
   const uuid = n => "97c1000"+n+"-46f9-4b71-b6df-0c6cde4117a0";
   const encoder = new TextEncoder();
-  function fieldBytes(text) {
+  function fieldBytes(text, limit=18) {
     const bytes=[];
-    for (const letter of text) {
+    for (const letter of String(text)) {
       const next=encoder.encode(letter);
-      if (bytes.length+next.length>18) break;
+      if (bytes.length+next.length>limit) break;
       bytes.push(...next);
     }
     return bytes;
@@ -28,44 +28,105 @@
       if (!navigator.bluetooth || !window.isSecureContext) {
         this.changed("error","请在电脑 Chrome / Edge 打开此文件；iPad 请用随包的球场启动器。"); return;
       }
+      this.stopRetry();
       const gen=++this.generation;
+      this.step="choose";
       this.changed("connecting","请在蓝牙列表中选择手柄");
       try {
         const device=await navigator.bluetooth.requestDevice({filters:[{services:[uuid(1)]}]});
         if (gen!==this.generation) return;
-        if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选第二只。");
-        this.device=device; this.name=device.name || "AI Passport";
-        this.lost=()=>{if(gen===this.generation)this.close("手柄已断开，请重新连接");};
-        device.addEventListener("gattserverdisconnected",this.lost);
-        this.changed("connecting","正在配对；如系统弹窗，请点「配对」");
-        this.deadline=setTimeout(()=>{if(gen===this.generation)this.close("连接超时，请确认手柄已开机并重试");},30000);
-        const server=await device.gatt.connect();
-        if(gen!==this.generation) { if(!this.device || this.device!==device)device.gatt.disconnect(); return; }
-        const service=await server.getPrimaryService(uuid(1));
-        const input=await service.getCharacteristic(uuid(2));
-        const output=await service.getCharacteristic(uuid(3));
-        if(gen!==this.generation)return;
-        this.out=output; this.input=input;
-        this.received=e=>{if(gen===this.generation)this.packet(e.target.value);};
-        input.addEventListener("characteristicvaluechanged",this.received);
-        await input.startNotifications();
-        if(gen!==this.generation)return;
-        this.queue=Promise.resolve(); this.lastAck=performance.now(); this.lastPing=0;
-        this.ping();
-        this.timer=setInterval(()=>{
-          if(performance.now()-this.lastAck>8500) {this.close("手柄响应超时，请重新连接");return;}
-          this.ping();
-        },2500);
+        await this.attach(device,gen,30000);
       } catch(e) {
-        if(gen===this.generation)this.close(e.name==="NotFoundError"?"尚未选择手柄，可再次配对":e.message);
+        if(gen===this.generation)this.close(e.name==="NotFoundError"?"尚未选择手柄。列表里找不到？手柄同时只能连一台设备，请先在原来的电脑或网页点「断开手柄」，或重启手柄后再配对":e.message);
       }
     }
+    // Devices this browser already has permission for (Chrome with the Web Bluetooth
+    // permissions backend). Reconnecting to one skips the device chooser entirely.
+    static async known() {
+      try { return navigator.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : []; }
+      catch(e) { return []; }
+    }
+    async resume(device) {
+      if (this.phase==="connecting" || this.phase==="paired") return;
+      this.stopRetry();
+      const gen=++this.generation;
+      this.step="link";
+      this.changed("connecting","正在连接 "+(device.name||"手柄")+"…");
+      try { await this.attach(device,gen,9000,"未找到上次的手柄，请确认已开机，或点「配对手柄」重新选择"); }
+      catch(e) { if(gen===this.generation)this.close("未找到上次的手柄，请确认已开机，或点「配对手柄」重新选择"); }
+    }
+    // Open GATT on a chosen device. Shared by first pairing, quick resume and auto-reconnect.
+    async attach(device,gen,timeout,timeoutMessage="连接超时，请确认手柄已开机并重试") {
+      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选第二只。");
+      this.device=device; this.name=device.name || "AI Passport";
+      this.lost=()=>{if(gen===this.generation)this.dropped("手柄已断开，请重新连接");};
+      device.addEventListener("gattserverdisconnected",this.lost);
+      this.step="link";
+      if(this.phase!=="reconnecting")this.changed("connecting","正在配对；如系统弹窗，请点「配对」");
+      this.deadline=setTimeout(()=>{if(gen===this.generation)this.attemptFailed(timeoutMessage);},timeout);
+      const server=await device.gatt.connect();
+      if(gen!==this.generation) { if(!this.device || this.device!==device)device.gatt.disconnect(); return; }
+      const service=await server.getPrimaryService(uuid(1));
+      const input=await service.getCharacteristic(uuid(2));
+      const output=await service.getCharacteristic(uuid(3));
+      if(gen!==this.generation)return;
+      this.out=output; this.input=input;
+      this.received=e=>{if(gen===this.generation)this.packet(e.target.value);};
+      input.addEventListener("characteristicvaluechanged",this.received);
+      await input.startNotifications();
+      if(gen!==this.generation)return;
+      this.step="handshake";
+      if(this.phase==="connecting")this.changed("connecting","已连上，正在确认手柄模式…");
+      this.queue=Promise.resolve(); this.lastAck=performance.now(); this.lastPing=0;
+      this.ping();
+      this.timer=setInterval(()=>{
+        if(performance.now()-this.lastAck>8500) {this.dropped("手柄响应超时，请重新连接");return;}
+        this.ping();
+      },2500);
+    }
+    // An established link went away. Racing opts into silent retries with the same
+    // device object, which needs no chooser; others fall back to a manual re-pair.
+    dropped(message) {
+      if(this.phase==="reconnecting") { this.attemptFailed(); return; }
+      const device=this.device;
+      if(!this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
+      this.teardown(false);
+      this.retryDevice=device; this.retryCount=0; this.retryMessage=message;
+      this.retryLater();
+    }
+    retryLater() {
+      // Kept short (~9 s): the pad accepts only one host, and a long retry window would
+      // grab it back while the player is moving it to another computer.
+      const waits=[700,1500,2500,4000];
+      if(this.retryCount>=waits.length) { const m=this.retryMessage; this.stopRetry(); this.close(m+"（自动重连未成功）"); return; }
+      const n=++this.retryCount;
+      this.changed("reconnecting","手柄连接中断，正在自动重连（第 "+n+" 次）…");
+      this.retryTimer=setTimeout(async()=>{
+        const device=this.retryDevice; if(!device || this.phase!=="reconnecting")return;
+        const gen=++this.generation;
+        try { await this.attach(device,gen,6000); }
+        catch(e) { if(gen===this.generation)this.attemptFailed(); }
+      },waits[n-1]);
+    }
+    attemptFailed(message) {
+      if(this.phase==="reconnecting") { this.teardown(false); this.retryLater(); }
+      else this.close(message);
+    }
+    stopRetry() { clearTimeout(this.retryTimer); this.retryTimer=null; this.retryDevice=null; this.retryCount=0; }
     write(data) {
       const gen=this.generation, output=this.out;
       if(!output)return Promise.resolve();
+      const send=()=>output.writeValueWithResponse(Uint8Array.from(data));
       this.queue=this.queue.then(async()=>{
-        if(gen===this.generation)await output.writeValueWithResponse(Uint8Array.from(data));
-      }).catch(()=>{if(gen===this.generation)this.close("写入手柄失败，请重新连接");});
+        if(gen!==this.generation)return;
+        // One busy-radio failure should not drop a race; retry once before giving up.
+        try { await send(); }
+        catch(e) {
+          await new Promise(r=>setTimeout(r,150));
+          if(gen!==this.generation || !this.device?.gatt?.connected)return;
+          await send();
+        }
+      }).catch(()=>{if(gen===this.generation)this.dropped("写入手柄失败，请重新连接");});
       return this.queue;
     }
     ping() { return this.write([1,1,this.slot+1]); }
@@ -102,7 +163,8 @@
       };
       drain();
     }
-    close(message="待配对") {
+    // Release the GATT link and per-connection state. forget=false keeps the device label during retries.
+    teardown(forget=true) {
       ++this.generation; clearInterval(this.timer); clearTimeout(this.deadline);
       if(this.input)this.input.removeEventListener("characteristicvaluechanged",this.received);
       if(this.device) {
@@ -110,9 +172,55 @@
         if(this.device.gatt.connected)this.device.gatt.disconnect();
       }
       this.input=this.out=this.device=this.pending=null; this.screenKey=""; this.drawing=false;
-      this.flags=0; this.name="";
+      this.layoutKey=this.valuesKey=""; this.valuesBusy=false; this.valuesNext=null;
+      this.flags=0; this.step="";
+      if(forget)this.name="";
+      this.resetLink?.();
+    }
+    // Widget screen (flag bit 6). The page describes widgets; the pad draws them.
+    // widgets: [{type, src, range, label}] with type from PadLink.W, src 0-7 for
+    // values() slots or PadLink.SRC_* for the pad's own sensors. Labels: ASCII.
+    get canWidgets() { return this.phase==="paired" && !!(this.flags&64); }
+    widgets(list, rotation=0) {
+      if(!this.canWidgets) return false;
+      list=list.slice(0,6);
+      const key=JSON.stringify([list,rotation]);
+      if(this.layoutKey===key) return true;
+      this.layoutKey=key;
+      const rev=this.layoutRev=((this.layoutRev||0)+1)&255;
+      list.forEach((w,i)=>{
+        const label=fieldBytes(w.label||"",14);
+        if(label.length<encoder.encode(w.label||"").length)console.warn("Pad widget label truncated to 14 bytes:",w.label);
+        this.write([0x20,rev,i,w.type,w.src||0,Math.max(0,Math.min(255,Math.round(w.range||0))),...label]);
+      });
+      this.write([0x21,rev,list.length,rotation&3]);
+      return true;
+    }
+    // Live values for src 0-7. Only the latest set is sent; a busy link drops stale ones.
+    values(list) {
+      if(!this.canWidgets) return;
+      const v=list.slice(0,8).map(n=>Math.max(-32768,Math.min(32767,Math.round(Number(n)||0))));
+      const key=v.join();
+      if(this.valuesKey===key) return;
+      this.valuesKey=key; this.valuesNext=v;
+      if(this.valuesBusy) return;
+      this.valuesBusy=true;
+      const gen=this.generation;
+      const pump=()=>{
+        if(gen!==this.generation) return;
+        const next=this.valuesNext; this.valuesNext=null;
+        if(!next) { this.valuesBusy=false; return; }
+        const bytes=[0x22]; for(const n of next) bytes.push(n&255,(n>>8)&255);
+        this.write(bytes).then(pump);
+      };
+      pump();
+    }
+    close(message="待配对") {
+      this.stopRetry(); this.teardown(true);
       this.changed("idle",message);
     }
   }
+  PadLink.W=Object.freeze({TEXT:1,NUMBER:2,BAR:3,METER:4,KEYS:5,GUARD:6});
+  PadLink.SRC_ROLL=0x10; PadLink.SRC_PITCH=0x11;
   window.PassportPad=PadLink;
 })();

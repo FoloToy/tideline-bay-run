@@ -329,11 +329,20 @@ window.BayView = (() => {
       if(this.weather.environment)this.weather.environment(r);
       this.shadowDirty=true;
     }
+    // Build the coast ahead of time so pressing start does not freeze the page.
+    prepare(){
+      if(this.r!==undefined)return;
+      this.r=renderer(this.canvas);
+      if(!this.r)return;
+      this.buildLandscape();
+      // One hidden render bakes the static shadow map and compiles the scenery shaders.
+      try{
+        const s=this.track.sample(0);this.camera.position.set(s.x,s.y+4,s.z);this.camera.lookAt(this.track.sample(20).x,s.y,this.track.sample(20).z);
+        this.r.shadowMap.needsUpdate=true;this.r.render(this.scene,this.camera);this.shadowDirty=false;
+      }catch(e){}
+    }
     start(race,config){
-      if(this.r===undefined){
-        this.r=renderer(this.canvas);
-        if(this.r)this.buildLandscape();
-      }
+      this.prepare();
       for(const v of this.vehicles)release(v);
       for(const m of [...this.crates,...this.objects.values()])m.removeFromParent();
       this.objects.clear();this.crates=[];
@@ -349,13 +358,81 @@ window.BayView = (() => {
         const mesh=this.pool.box.clone();this.scene.add(mesh);place(mesh,this.track.sample(b.d,b.lane));return mesh;
       });
       this.playerColor=cars.paints.find(p=>p.id===config.paint).color;
+      this.rivalColors=paintIds.map(id=>cars.paints.find(t=>t.id===id).color);
+      // Warm up item shaders now; the first flying disc would otherwise compile mid-race.
+      if(this.r&&!this.warmed){
+        const probe=new T.Group();for(const m of Object.values(this.pool))probe.add(m.clone());
+        probe.position.set(0,-500,0);this.scene.add(probe);
+        try{this.r.compile(this.scene,this.camera);}catch(e){}
+        probe.removeFromParent();this.warmed=true;
+      }
+      this.rig=null;this.lastDraw=0;this.lastSim=undefined;
       this.draw(race);
     }
-    draw(race) {
+    // Slow GPUs (older iPads, integrated laptops) drop render resolution in steps
+    // instead of stuttering. It never steps back up within a session to avoid oscillation.
+    adapt(dt,now){
+      if(!this.r?.setPixelRatio)return;
+      const s=this.perf||(this.perf={sum:0,n:0,since:now});
+      s.sum+=dt;s.n++;
+      if(now-s.since<2000)return;
+      const avg=s.sum/s.n,ratio=this.r.getPixelRatio();
+      this.perf={sum:0,n:0,since:now};
+      if(avg>.024&&ratio>1){this.r.setPixelRatio(Math.max(1,ratio-.3));sizeCanvas(this.r,this.canvas,this.camera);}
+    }
+    // Chase camera: locked to the track distance, but lateral offset, pull-back,
+    // field of view and roll ease toward targets so speed and steering read on screen.
+    chase(p,d,lane,dt,cars=[]){
+      const fast=Math.min(1,p.speed/52),boost=p.boost>0?1:0;
+      const aspect=this.camera.aspect||1.6;
+      const portrait=aspect<1;
+      const back=7.9+fast*.45+boost*.55+(portrait?1.1:0);
+      // Crane up when a rival tucks in between the camera and the player's car.
+      const blocked=cars.some(c=>c!==p&&c.d<d-.8&&c.d>d-back+1.2&&Math.abs(c.lane-lane)<2.7);
+      const target={
+        lane:lane*.82,
+        back,
+        rise:3.65+(portrait?.8:0)+(blocked?1.5:0),
+        fov:57.5+fast*4.5+boost*5,
+        roll:-p.steer*(.012+.03*fast),
+        shake:p.edgeLoad>.15?p.edgeLoad*fast:0
+      };
+      // Narrow screens keep at least ~62° horizontally so the road ahead stays in view.
+      const minH=portrait?58:62;
+      const needV=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(minH/2))/aspect));
+      target.fov=Math.min(98,Math.max(target.fov,needV));
+      const rig=this.rig||(this.rig={...target});
+      const k=rate=>1-Math.exp(-rate*dt);
+      rig.lane+=(target.lane-rig.lane)*k(6.5);
+      rig.back+=(target.back-rig.back)*k(2.2);
+      rig.rise+=(target.rise-rig.rise)*k(3);
+      rig.fov+=(target.fov-rig.fov)*k(boost?5:2.4);
+      rig.roll+=(target.roll-rig.roll)*k(5);
+      rig.shake+=(target.shake-rig.shake)*k(10);
+      return rig;
+    }
+    draw(race,alpha=1,prev=null) {
       const cam=this.camera, p=race.player, track=this.track;
       sizeCanvas(this.r,this.canvas,cam);
       if(!this.r){this.topDown(race);return;}
-      race.cars.forEach((c,i)=>{
+      if(typeof performance!=='undefined'){
+        const now=performance.now();
+        if(this.lastDraw)Course.prototype.adapt.call(this,Math.min(.25,(now-this.lastDraw)/1000),now);
+        this.lastDraw=now;
+      }
+      // Camera easing follows interpolated race time: deterministic, frozen while paused,
+      // and in step with the blended car positions on high-refresh screens.
+      const simTime=race.time-(prev&&alpha<1?(1-alpha)/60:0);
+      const dt=this.lastSim===undefined?1:Math.max(0,Math.min(.25,simTime-this.lastSim));this.lastSim=simTime;
+      // Physics runs at a fixed 60 Hz; blend the last two steps so 90/120/144 Hz screens move smoothly.
+      const at=(c,i)=>{
+        const o=prev?.[i];
+        if(!o||alpha>=1)return c;
+        return {d:o.d+(c.d-o.d)*alpha,lane:o.lane+(c.lane-o.lane)*alpha,steer:o.steer+(c.steer-o.steer)*alpha};
+      };
+      let pd=p.d,pl=p.lane;
+      race.cars.forEach((car,i)=>{
+        const c=at(car,i);if(i===0){pd=c.d;pl=c.lane;}
         const mesh=this.vehicles[i],f=track.sample(c.d,c.lane);
         place(mesh,f,.014);mesh.rotation.y-=c.steer*.13;
         const slope=(track.sample(c.d+1,c.lane).y-track.sample(c.d-1,c.lane).y)*.5;
@@ -374,9 +451,13 @@ window.BayView = (() => {
         if(o.type==='disc')m.rotation.y=race.time*8;
       });
       for(const [id,m] of this.objects)if(!alive.has(id)){m.removeFromParent();this.objects.delete(id);}
-      const focus=track.sample(p.d+9,p.lane*.65),mount=track.sample(p.d-7.9,p.lane*.88);
-      cam.position.set(mount.x,mount.y+3.65,mount.z);
+      const rig=Course.prototype.chase.call(this,p,pd,pl,dt,race.cars);
+      const focus=track.sample(pd+9,pl*.65),mount=track.sample(pd-rig.back,rig.lane);
+      const t=race.time,shake=rig.shake*.045;
+      cam.position.set(mount.x+Math.sin(t*41)*shake,mount.y+rig.rise+Math.sin(t*53+1.3)*shake,mount.z+Math.sin(t*37+.7)*shake);
       cam.lookAt(focus.x,focus.y+1.07,focus.z);
+      if(Math.abs(rig.roll)>1e-4)cam.rotateZ(rig.roll);
+      if(Math.abs(cam.fov-rig.fov)>.01){cam.fov=rig.fov;cam.updateProjectionMatrix();}
       this.weather.update(race.time,cam);
       if(this.shadowDirty || !this.staticSun.shadow.map){
         this.r.shadowMap.needsUpdate=true;this.shadowDirty=false;
@@ -407,15 +488,31 @@ window.BayView = (() => {
       ctx.restore();
     }
   }
-  function map(canvas,track,race){
+  const mapBounds=new WeakMap();
+  function map(canvas,track,race,colors){
     const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,pts=track.mapPoints;
-    const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z),x0=Math.min(...xs),z0=Math.min(...zs),dx=Math.max(...xs)-x0,dz=Math.max(...zs)-z0;
+    let b=mapBounds.get(track);
+    if(!b){
+      const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z),x0=Math.min(...xs),z0=Math.min(...zs);
+      b={x0,z0,dx:Math.max(...xs)-x0,dz:Math.max(...zs)-z0};mapBounds.set(track,b);
+    }
+    const {x0,z0,dx,dz}=b;
     const s=Math.min((w-16)/dx,(h-14)/dz), X=x=>(w-dx*s)/2+(x-x0)*s, Z=z=>(h-dz*s)/2+(z-z0)*s;
     c.clearRect(0,0,w,h);c.beginPath();pts.forEach((p,i)=>i?c.lineTo(X(p.x),Z(p.z)):c.moveTo(X(p.x),Z(p.z)));c.closePath();
-    c.lineWidth=race?5:4;c.lineJoin='round';c.strokeStyle=race?'#a8c0bc':'#9acac0';c.stroke();
+    c.lineJoin='round';
+    if(race){c.lineWidth=9;c.strokeStyle='#0b1a24';c.stroke();}
+    c.lineWidth=race?5:4;c.strokeStyle=race?'#a8c0bc':'#9acac0';c.stroke();
+    if(race){
+      // Start/finish tick so the player can read how far round the lap they are.
+      const a=track.sample(0,-8),z=track.sample(0,8);
+      c.lineWidth=2;c.strokeStyle='#fff4dc';c.beginPath();c.moveTo(X(a.x),Z(a.z));c.lineTo(X(z.x),Z(z.z));c.stroke();
+    }
     const list=race?[...race.cars].reverse():[{d:0}];list.forEach((car,i)=>{
-      const q=track.sample(car.d);c.fillStyle=i===list.length-1?'#ff865f':'#fff4dc';
-      c.beginPath();c.arc(X(q.x),Z(q.z),i===list.length-1?5:3,0,Math.PI*2);c.fill();
+      const q=track.sample(car.d),me=i===list.length-1,x=X(q.x),y=Z(q.z);
+      if(me&&race){c.fillStyle='#ff865f44';c.beginPath();c.arc(x,y,10,0,Math.PI*2);c.fill();}
+      c.fillStyle=me?'#ff865f':(colors?.[list.length-2-i]||'#fff4dc');
+      c.beginPath();c.arc(x,y,me?6:3.6,0,Math.PI*2);c.fill();
+      if(race){c.lineWidth=me?2:1.2;c.strokeStyle=me?'#fff4dc':'#0b1a24';c.stroke();}
     });
   }
   return {Stand,Course,map};
