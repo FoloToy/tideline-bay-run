@@ -25,7 +25,8 @@
   // Opening an AudioContext costs ~100 ms; do it after the first garage gesture, not on 开始比赛.
   const warmAudio=()=>{removeEventListener('pointerdown',warmAudio,true);removeEventListener('keydown',warmAudio,true);idle(()=>audio.unlock(),{timeout:1500});};
   addEventListener('pointerdown',warmAudio,true);addEventListener('keydown',warmAudio,true);
-  let sheetKind='', resumeReason='', startPending=false;
+  let sheetKind='', resumeReason='';
+  let startingGrid;
   const keys=new Set(), fingers=new Map(), pedals=new Map();
   let practice=false,practiceComplete=false,stats=null;
   // tutorial: guided first drive. tips: one-shot coaching lines for a driver's first races.
@@ -112,7 +113,8 @@
     if(sheetKind==='sound')stopPreview();
     if(sheetKind==='test'&&kind!=='test')tester.stop();
     if(sheetKind==='school'&&kind!=='school')school.stop();
-    sheetKind=kind;body.replaceChildren();const h=document.createElement('h2');h.textContent=title;body.append(h);
+    if(sheetKind==='grid'&&kind!=='grid')startingGrid.close();
+    sheetKind=kind;sheet.dataset.screen=kind;body.replaceChildren();const h=document.createElement('h2');h.textContent=title;body.append(h);
     padAction=null;
     $('close').hidden=['pause','finish','practice-end'].includes(kind);
     if(!sheet.open)sheet.showModal();
@@ -126,8 +128,8 @@
     if(lcd)b.dataset.padLcd=lcd;
     parent.append(b);return b;
   }
-  function closeDialog(){if(sheetKind==='sound')stopPreview();if(sheetKind==='test')tester.stop();if(sheetKind==='school')school.stop();sheetKind='';padAction=null;if(sheet.open)sheet.close();syncPad();}
-  function dismiss(){if(!paused)startPending=false;if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();}
+  function closeDialog(){if(sheetKind==='grid')startingGrid.close();delete sheet.dataset.screen;if(sheetKind==='sound')stopPreview();if(sheetKind==='test')tester.stop();if(sheetKind==='school')school.stop();sheetKind='';padAction=null;if(sheet.open)sheet.close();syncPad();}
+  function dismiss(){if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();}
   $('close').onclick=dismiss;
   sheet.addEventListener('cancel',e=>{e.preventDefault();if(!['pause','finish','practice-end'].includes(sheetKind))dismiss();});
   function help(){
@@ -194,6 +196,7 @@
       const edge=this.menuArmed&&old===0?this.held:0;
       if(!race)syncValues();
       if(document.hidden)return;
+      if(sheetKind==='grid'){startingGrid.input(this,edge);return;}
       if(sheetKind==='test'){if(this===panelPad)tester.sample(this,old);return;}
       if(sheetKind==='keycheck'){
         if(this===panelPad)readKeys(this,edge);
@@ -210,7 +213,7 @@
       }
       if(!race){
         if(!edge)return;
-        if(this!==pad){openBuild(this);return;}
+        if(this!==pad){openGrid();return;}
         if(edge===2)garagePad.confirm();
         if(edge===4||edge===1)garagePad.turn(edge===4?-1:1);
         return;
@@ -234,7 +237,7 @@
   }
   let padAction=null;
   function hasPadMenu(){
-    return ['pad','start-gate','loadout','pause','finish','practice-end','sound','help'].includes(sheetKind)||
+    return ['pad','pause','finish','practice-end','sound','help'].includes(sheetKind)||
       (sheetKind==='school'&&school.mode!=='capture');
   }
   function padButtons(){return Array.from(body.querySelectorAll('.dialog-actions button:enabled'));}
@@ -272,10 +275,24 @@
   let pad=pads[0],panelPad=pad,racePads=[],checkMask=0,checkHoldAt=null;
   function joined(){return pads.filter(p=>p.ready);}
   function nextPad(){return pads.find(p=>!p.device&&!p.retryDevice&&p.phase!=='connecting');}
-  function numberOf(p){
-    const lineup=racePads.includes(p)?racePads:pads.filter(link=>link.ready||link.phase==='paired'||link.retryDevice||link.phase==='connecting'||link===p);
-    return lineup.indexOf(p)+1;
+  function numberOf(p){return p.slot+1;}
+  let previewStand;
+  const gridThumbs=new Map();
+  function gridThumbnail(build,seat){
+    const key=[build.model,build.paint,build.kit,seat].join('/');
+    if(!gridThumbs.has(key)){
+      const model=lists.model.find(m=>m.id===build.model);
+      if(build.kit==='stock'&&build.paint===model.paint)gridThumbs.set(key,snapshots[model.id]||'thumbnails/'+model.id+'.webp');
+      else{
+        previewStand||=new BayView.Stand(document.createElement('canvas'));
+        previewStand.set(build,seat);previewStand.face(build.kit==='wing'?'rear':'front');
+        gridThumbs.set(key,previewStand.thumbnail());
+      }
+    }
+    return gridThumbs.get(key);
   }
+  startingGrid=new BayStartingGrid({pads,lists,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,
+    launch:crew=>start('race',crew)});
   const tester=new PadCheck();
   const school=new DrivingSchool({pad,body,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
     practice:()=>start('practice'),tutorial:()=>start('tutorial'),start:()=>start('race'),pauseSheet,isPaused:()=>paused,
@@ -313,7 +330,7 @@
     setText('crew-count',count+' / 4 手柄');
     const roster=$('crew-seats');roster.replaceChildren();
     for(let i=0;i<4;i++){
-      const link=members[i],b=document.createElement('button');b.type='button';b.className='crew-seat';
+      const link=members.find(member=>member.slot===i),b=document.createElement('button');b.type='button';b.className='crew-seat';
       b.style.setProperty('--seat',(BayView.playerColors||['#ffb182','#9bd9fa','#ffe88b','#a0e8ca'])[i]);
       const n=document.createElement('b'),label=document.createElement('span');n.textContent=(i+1)+'P';
       label.textContent=link?(link.ready?(link.name||'已就位'):(link.phase==='reconnecting'?'正在重连':'连接中')):'空位';
@@ -343,7 +360,7 @@
       if(wasReady&&!link.ready){garagePad.cancel();garagePad.index=0;garagePad.draw();}
     }
     if(link.phase==='idle'){link.tested=false;link.manageExtras=false;}
-    updateCrew();
+    startingGrid.changed(link);updateCrew();
     if(wasReady&&!link.ready&&racePads.includes(link)&&race&&race.phase!=='finished'&&!paused){
       pause(seatName(link)+' 手柄连接中断。重新连接后按中键继续。');
     }else if(sheetKind==='school'&&school.ui.pad===link)school.connectionChanged();
@@ -362,6 +379,7 @@
         if(link===pad){lines=garagePad.lcd();lines[0]=id+' / GARAGE';}
         else lines=[id+' / GARAGE',link.build.model.toUpperCase(),'MID: SELECT CAR'];
       }
+      if(sheetKind==='grid')lines=startingGrid.lcd(link);
       if(sheetKind==='pad')lines=[id+' / CONTROLLER','CONNECTED',link===panelPad?'LEFT | OK | RIGHT':'SELECT ON WEB'];
       if(race&&i>=0){
         const car=race.cars[i],rank=race.rankOf(i),lap=race.lapOf(i);
@@ -389,6 +407,7 @@
     const bars=[{type:W.BAR,src:0,range:100,label:'STEER'},{type:W.BAR,src:1,range:100,label:'GAS'}];
     const guard={type:W.GUARD,src:PassportPad.SRC_ROLL,range:70,label:'KEYS DOWN!'};
     const menu={type:W.KEYS,label:'PREV|OK|NEXT'};
+    if(sheetKind==='grid'&&startingGrid.seats[link.slot].practice)return [];
     if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'-|SAVE|-'}];
     if(['test','keycheck'].includes(sheetKind)&&link===panelPad)return [...bars,{type:W.KEYS,label:'1|2|3'}];
     if(race&&!paused&&!sheet.open&&racePads.includes(link))return [...bars,{type:W.NUMBER,src:2,label:'KM/H'},{type:W.KEYS,label:'ITEM|R >|< L'},guard];
@@ -417,11 +436,10 @@
     const link=nextPad();if(!link)return;
     manage(link);
   }
-  $('crew-join').onclick=joinNext;
+  $('crew-join').onclick=()=>openGrid();
   $('connect').onclick=()=>manage(race?racePads.find(p=>!p.ready)||pad:joined()[0]||nextPad()||pad);
   function afterSetup(){
     if(paused){pauseSheet();return;}
-    if(startPending){startPending=false;startOrLearn();return;}
     closeDialog();
   }
   function keyLegend(dual){
@@ -465,12 +483,12 @@
     if(link.ready){
       keyLegend(link.dual);
       const row=actions();
-      if(!link.tested)button(row,'试按三个键',quickCheck,startPending,'TEST KEYS');
-      button(row,link.tested?(paused?'返回暂停菜单':startPending?'继续发车':'返回车库'):'跳过测试',afterSetup,!startPending||link.tested,'CONTINUE');
+      if(!link.tested)button(row,'试按三个键',quickCheck,false,'TEST KEYS');
+      button(row,link.tested?(paused?'返回暂停菜单':'返回车库'):'跳过测试',afterSetup,true,'CONTINUE');
       if(!race&&nextPad()){
         const add=button(row,'再加入一只手柄',joinNext,false,'ADD PLAYER');add.classList.add('crew-next');
       }
-      if(link!==pad&&!race)button(row,'选择赛车',()=>openBuild(link),false,'CAR');
+      if(link!==pad&&!race)button(row,'选择赛车',()=>openGrid(),false,'CAR');
       if(!link.manageExtras){
         button(row,'更多手柄设置',()=>{link.manageExtras=true;pairSheet();},false,'SETTINGS');
         return;
@@ -495,31 +513,11 @@
       });
     }
     if(paused)button(wrap,'返回暂停菜单',pauseSheet,false,'BACK');
-    else if(startPending)button(wrap,'使用键盘 / 触屏',()=>{startPending=false;startOrLearn(true);},false,'KEYBOARD');
     firmwareLinks();
   }
   function pairNow(link=panelPad){
     if(!navigator.bluetooth||!window.isSecureContext){link.changed('error','请用桌面 Chrome 或 Edge 打开本地游戏或 HTTPS 网页。');return;}
     audio.unlock();link.pair();
-  }
-  function openBuild(link,field=''){
-    panelPad=link;
-    dialog('loadout',seatName(link)+' · 选择赛车');
-    const row=actions();
-    if(field){
-      for(const option of lists[field])button(row,option.name,()=>{
-        link.build[field]=option.id;
-        if(field==='model')link.build.paint=option.paint;
-        openBuild(link);
-      },option.id===link.build[field],option.id.toUpperCase().slice(0,11));
-    }else{
-      for(const [key,name] of [['model','车型'],['paint','车漆'],['kit','配件']]){
-        const chosen=lists[key].find(e=>e.id===link.build[key]);
-        button(row,name+' · '+chosen.name,()=>openBuild(link,key),key==='model',key.toUpperCase());
-      }
-      button(row,'返回车库',closeDialog,false,'GARAGE');
-      button(row,'开始比赛',askStart,false,'START');
-    }
   }
   function openTest(link=pad){panelPad=link;tester.reset();testSheet();}
   function testSheet(){
@@ -651,34 +649,29 @@
   function lobbyInert(value){
     for(const el of document.querySelectorAll('.mast,#garage,#lobby-footer'))el.inert=value;
   }
-  function askStart(){
+  function openGrid(training=false){
+    if(race)leave();
     if(garagePad.draft){Object.assign(config,garagePad.draft);renderConfig();}
-    if(joined().length){startOrLearn();return;}
-    startPending=true;panelPad=nextPad()||pad;
-    dialog('start-gate','准备发车');
-    para('用 AI Passport 当方向盘，最多四人同场。');
-    const row=actions();
-    button(row,'连接手柄',()=>{pairSheet();pairNow(panelPad);},true,'PAIR');
-    button(row,'使用键盘 / 触屏',()=>{startPending=false;startOrLearn(true);},false,'KEYBOARD');
+    const lead=pads[0];
+    if(!lead.gridBuild || lead.gridHomeBuild!==[config.model,config.paint,config.kit].join('/')){
+      Object.assign(lead.build,{model:config.model,paint:config.paint,kit:config.kit});
+    }
+    lead.gridHomeBuild=[config.model,config.paint,config.kit].join('/');lead.gridBuild=true;
+    dialog('grid','发车准备区');
+    startingGrid.open(body,training);
   }
-  function startOrLearn(manual=false){
-    school.ui.pad=pad;
-    if((!manual&&joined().length>1)||BayDrivers.control(pad).seen)start('race');
-    else school.intro(true);
-  }
-  function start(kind='race'){
+  function askStart(){openGrid(false);}
+  function start(kind='race',crew){
     if(typeof kind!=='string')kind='race';
-    if(kind==='race'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
-    startPending=false;
-    const crew=joined();
-    // Keep the first driver's keyboard seat when racing without Bluetooth.
-    racePads=kind==='race'?(crew.length?crew:[pad]):[school.ui.pad?.ready?school.ui.pad:pad];
+    if(kind==='race'&&!crew){askStart();return;}
+    if(kind==='race'){BayDrivers.control(crew[0]).seen=true;BayDrivers.save();}
+    racePads=crew||[school.ui.pad?.ready?school.ui.pad:pad];
     pad=racePads[0];
     closeDialog();clearInput();audio.unlock();audio.start();cancelAnimationFrame(frame);
     tutorialMode=kind==='tutorial';practice=kind==='practice'||tutorialMode;tutorialDone=false;practiceComplete=false;paused=false;lobbyInert(true);prevCars=null;goUntil=0;
     if(kind==='race'||kind==='tutorial'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
     $('race').classList.remove('boosting','pad-stale');
-    const entries=racePads.map((link,i)=>i?link.build:config);
+    const entries=crew?crew.map(link=>({...link.build})):[config];
     // Arcade contact weights; these only influence how much each car moves on impact.
     const contactMass={veyron:1620,aventador:1490,ferrari458:1390,porsche918:1510,sf5:1770};
     const masses=Array.from({length:6},(_,i)=>{
@@ -686,6 +679,7 @@
       return contactMass[model];
     });
     race=new BayRace.Race(course.track,{players:racePads.length,masses,assist:BayDrivers.current().assist,pace:BayDrivers.current().pace});stats=new DriveRun();
+    race.seatIds=racePads.map(link=>link.slot);
     if(practice){race.cars.splice(1);race.countdown=1;}
     if(tutorialMode){race.item=null;coach.begin(race,inputSource());}
     tips=null;
@@ -750,8 +744,8 @@
       const order=racePads.map((_,i)=>i).sort((a,b)=>race.rankOf(a)-race.rankOf(b));
       for(const i of order){
         const row=document.createElement('div'),who=document.createElement('b'),time=document.createElement('span');
-        row.className='crew-result';row.style.setProperty('--seat',BayView.playerColors[i]);
-        who.textContent=(i+1)+'P · 第 '+race.rankOf(i)+' 名';time.textContent=timeText(race.cars[i].finishTime);
+        row.className='crew-result';row.style.setProperty('--seat',BayView.playerColors[racePads[i].slot]);
+        who.textContent=seatName(racePads[i])+' · 第 '+race.rankOf(i)+' 名';time.textContent=timeText(race.cars[i].finishTime);
         row.append(who,time);body.append(row);
       }
       const row=actions();button(row,'再跑一场',()=>start('race'),true,'RACE AGAIN');button(row,'返回车库',leave,false,'GARAGE');return;
@@ -828,8 +822,8 @@
     const row=actions();button(row,'继续比赛',resume,true,'RESUME');button(row,'声音设置',soundSettings,false,'SOUND');button(row,'驾驶调校',()=>school.tune(),false,'TUNING');button(row,'手柄设置',()=>manage(racePads.find(link=>!link.ready)||pad),false,'CONTROLLER');if(practice)button(row,tutorialMode?'结束教学':'结束练习',practiceEnd,false,'END PRACTICE');button(row,'返回车库',leave,false,'GARAGE');
   }
   function resume(){
-    if(racePads.length>1&&racePads.some(link=>!link.ready)){
-      const missing=racePads.find(link=>!link.ready);resumeReason=seatName(missing)+' 已断开，重连后继续。';manage(missing);return;
+    if(racePads.length>1&&racePads.some(link=>!link.ready&&!startingGrid.seats[link.slot].keyboard)){
+      const missing=racePads.find(link=>!link.ready&&!startingGrid.seats[link.slot].keyboard);resumeReason=seatName(missing)+' 已断开，重连后继续。';manage(missing);return;
     }
     audio.unlock();audio.start();closeDialog();clearInput();paused=false;lastTime=performance.now();accumulator=0;
     frame=requestAnimationFrame(loop);syncPad();$('pause').focus();
@@ -838,7 +832,7 @@
     audio.stop();cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
     racePads=[];pad=joined()[0]||pads[0];panelPad=pad;school.ui.pad=pad;BaySplit.clear($('race'));updateCrew();document.body.style.overflow='';syncPad();stand.draw();$('go').focus();
   }
-  $('go').onclick=askStart;$('pause').onclick=()=>pause();$('item').onclick=()=>useItem();
+  $('go').onclick=askStart;$('practice').onclick=()=>openGrid(true);$('pause').onclick=()=>pause();$('item').onclick=()=>useItem();
   $('race').addEventListener('bay-item',event=>{const i=event.detail?.player;if(Number.isInteger(i)&&i>=0&&i<racePads.length)useItem(i);});
   document.querySelectorAll('[data-steer]').forEach(b=>{
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);lastInput='touch';fingers.set(e.pointerId,Number(b.dataset.steer));e.preventDefault();};

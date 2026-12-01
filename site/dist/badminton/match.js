@@ -28,7 +28,7 @@
       this.players=Array.from({length:this.doubles?4:2},(_,i)=>{
         const side=i%2,face=sign(side);
         return {id:i,side,human:i<this.count,x:face*(i<2?-1.12:1.28),z:face*(i<2?4.65:3.55),
-          vx:0,vz:0,swing:0,impact:null,buffer:null};
+          vx:0,vz:0,swing:0,impact:null,buffer:null,lastAttempt:-Infinity};
       });
       this.phase="serve";this.server=0;this.serverId=0;this.score=[0,0];this.lastServer=[0,1];
       this.rally=this.best=this.hits=this.clock=this.hit=this.wait=0;this.events=[];
@@ -38,18 +38,21 @@
     get aiX(){return this.players[1].x;} get aiZ(){return this.players[1].z;}
     get playerSwing(){return this.players[0].swing;} get aiSwing(){return this.players[1].swing;}
     serviceBall(){const p=this.players[this.serverId],s=sign(p.side);return {x:p.x+s*.28,y:1.2,z:p.z-s*.48};}
-    emit(type,detail){this.events.push({type,detail});}
+    emit(type,detail,player){this.events.push({type,detail,player});}
     receiverName(i){return this.players[i].human?'P'+(i+1):'电脑';}
     canHit(i){
       const f=this.flight,p=this.players[i];if(!p||!f||p.side===f.side||this.phase!=="flight")return false;
       const b=this.ball,s=sign(p.side);
-      if(b.z*s<.12 || b.y<.28 || b.y>2.67 || f.t<.47)return false;
+      const low=p.human&&f.t>.77;
+      if(b.z*s<.12 || b.y<(low?.20:.28) || b.y>2.67 || f.t<.47)return false;
       // Body-to-racket envelope. A contact must be on this side of the net and
       // within the athlete's forward lunge, from knee height to overhead reach.
       const forward=(p.z-b.z)*s;
       const lateral=(b.x-p.x)*s;
       const vertical=(b.y-1.38)/1.43;
-      return Math.hypot(lateral-.23,forward,b.y-1.34)<=1.36&&forward>=-.55&&forward<=1.43&&((lateral-.12)/1.22)**2+((forward-.34)/1.32)**2+vertical**2<=1.13;
+      const reach=low?1.44:1.36;
+      return Math.hypot(lateral-.23,forward,b.y-(low?1.23:1.34))<=reach&&forward>=-.55&&forward<=1.43&&
+        ((lateral-.12)/1.22)**2+((forward-.34)/1.32)**2+vertical**2<=(low?1.29:1.13);
     }
     point(winner,reason="落地"){
       if(this.phase==="point"||this.phase==="over")return;
@@ -67,7 +70,7 @@
     }
     launch(side,x,z,duration,lift,style,hitter=side,low=false){
       this.buffer=null;this.players.forEach(p=>p.buffer=null);
-      const f=this.flight={side,hitter,servingTeam:this.server,start:{...this.ball},x,z,duration,lift,t:0,style};
+      const f=this.flight={side,hitter,servingTeam:this.server,start:{...this.ball},x,z,duration,lift,t:0,style,reached:new Set()};
       const u=clamp(-f.start.z/(z-f.start.z),0,1);
       f.netAt=1-(1-u)**(1/1.27);
       const t=f.netAt,arch=4*t*(1-t);
@@ -76,7 +79,7 @@
       const p=this.players[this.receiver];f.chase=Math.hypot(p.x-x,p.z-z);f.errorRoll=this.random();
       this.phase="flight";this.ready=false;this.hit=1;this.rally++;this.best=Math.max(this.best,this.rally);
       this.players[hitter].swing=1;this.players[hitter].impact={...this.ball,at:this.clock};
-      this.emit("stroke",style);
+      this.emit("stroke",style,hitter);
     }
     serve(){
       const id=this.serverId,p=this.players[id],s=sign(p.side);
@@ -88,10 +91,13 @@
       power=clamp(Number.isFinite(power)?power:.55,0,1);aim=clamp(Number.isFinite(aim)?aim:0,-1,1);
       if(this.phase==="serve"){if(id!==this.serverId)return false;this.serve();return true;}
       if(p.side===this.flight.side)return false;
+      // A pending attempt owns one stroke. Repeated buttons cannot prolong it.
+      if(p.buffer || this.clock-p.lastAttempt<.095)return false;
+      p.lastAttempt=this.clock;p.swing=1;
       if(this.canHit(id))return this.returnShot(p,power,aim);
-      if(this.flight.t>.9 || this.ball.y<.28){this.emit("miss","球已过身");return false;}
-      p.buffer={power,aim,until:this.clock+.26};this.buffer=p.buffer;
-      this.emit("buffer","准备迎球");return false;
+      if(this.flight.reached?.has(id)||this.flight.t>.93 || this.ball.y<.20){this.emit("miss","挥晚了 · 球已过身",id);return false;}
+      p.buffer={power,aim,until:this.clock+.29};this.buffer=p.buffer;
+      this.emit("buffer","已挥拍 · 等球入拍",id);return false;
     }
     returnShot(p,power,aim){
       const s=sign(p.side),accuracy=clamp(1-Math.abs(this.flight.t-.78)/.28,0,1);
@@ -158,7 +164,9 @@
           this.emit("net",this.receiverName(f.hitter)+"回球触网");return;
         }
       }
-      const target=trajectory(f,.77);
+      // The initial intercept stays stable. Late in flight, take the last half-step
+      // with the live shuttle so a low pickup stays in the physical racket envelope.
+      const target=trajectory(f,this.players[this.receiver].human?clamp(f.t+.07,.77,.95):.77);
       for(const p of this.players){
         const s=sign(p.side),receiver=p.id===this.receiver;
         if(receiver){
@@ -169,12 +177,13 @@
           const home=p.side===partner.side?(target.x>0?-1.55:1.55):p.id<2?-1.35:1.35;
           move(p,home,s*(p.side===partner.side?4.7:3.9),3.15,dt);
         }else move(p,p.x*.92,p.z,2.0,dt);
-        if(p.buffer&&p.buffer.until<this.clock){p.buffer=null;this.emit("miss","挥早了，球还没到");}
+        if(p.buffer&&p.buffer.until<this.clock){p.buffer=null;this.emit("miss","挥早了 · 球还没到",p.id);}
       }
       this.buffer=this.players.find(p=>p.buffer)?.buffer||null;
       this.ready=this.players.some(p=>p.human&&this.canHit(p.id));
       for(const p of this.players){
         if(!this.canHit(p.id))continue;
+        f.reached.add(p.id);
         if(p.buffer){const b=p.buffer;this.returnShot(p,b.power,b.aim);return;}
         if(!p.human&&p.id===this.receiver&&f.t>=.74&&f.t<.95){this.aiReturn(p);return;}
       }

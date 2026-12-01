@@ -52,36 +52,37 @@ async function main(){
       setInterval(()=>{for(const p of rigs)if(p.mode&&!p.offline)p.drive();},40);
     });
 
+    const seat=i=>page.locator('.grid-seat[data-slot="'+(i+1)+'"]');
+    const action=(i,id)=>seat(i).locator('[data-action="'+id+'"]').first();
+    const launch=page.locator('.grid-launch');
     async function join(i){
-      if(i===3){
-        await page.locator('#crew-seats .crew-seat').first().click();
-        await button('再加入一只手柄').click();
-      }else await page.locator('#crew-join').click();
-      await page.evaluate(i=>{rig.choose=i;},i);
-      await button('配对手柄').click();
+      await page.locator('#go').click();
+      assert.equal(await page.locator('.grid-seat').count(),4);
+      assert(await launch.isDisabled());
+      await page.evaluate(i=>rig.choose=i,i);
+      await action(i,'pair').click();
       await wait(i=>rigs[i].mode===2,i);
-      if(i%2===0){
-        await button('试按三个键').click();
-        if(i>0)for(const m of [4,2,1])await key(i-1,m);
-        assert.equal(await page.locator('#keycheck-count').textContent(),'已测试 0 / 3');
-        // A completed test returns to the active controller's settings.
-        for(const m of [4,2])await key(i,m);
-        assert.equal(await page.locator('#keycheck-count').textContent(),'已测试 2 / 3');
-        assert(!await button('返回车库').isVisible(),'Quick test completed from another controller or two keys');
-        await key(i,1);
-        await button('返回车库').click();
-      }else await button('跳过测试').click();
-      await wait(n=>document.querySelector('#crew-count').textContent.includes(n+' / 4'),i+1);
-      await wait(n=>rigs.slice(0,n).every(p=>p.mode===2),i+1);
+      await wait(i=>document.querySelectorAll('.grid-seat')[i].dataset.state==='editing',i);
+      await page.evaluate(()=>{for(const pad of rigs)if(pad.mode)pad.drive();});
+      const carBefore=await seat(i).locator('.grid-model b').textContent();
+      await key(i,1);
+      assert.notEqual(await seat(i).locator('.grid-model b').textContent(),carBefore);
+      await key(i,2); // confirm car, select paint
+      await key(i,1);await key(i,2); // paint → kit
+      await key(i,1);await key(i,2); // kit → ready
+      assert.equal(await seat(i).locator('.grid-focus').getAttribute('data-action'),'ready');
       assert.equal(await page.evaluate(()=>rig.chooserCount),i+1);
     }
     async function start(n){
-      await page.locator('#go').click();
-      if(n===1){
-        const skip=button('跳过引导，直接比赛');
-        await Promise.race([skip.waitFor({timeout:7000}),page.waitForFunction(()=>rig.state?.phase==='countdown',{}, {timeout:7000})]).catch(()=>{});
-        if(await skip.isVisible())await skip.click();
+      for(let j=0;j<n;j++){
+        assert(await launch.isDisabled());
+        await action(j,'ready').click();
       }
+      assert(await launch.isEnabled());
+      await action(n-1,'undo').click();
+      assert(await launch.isDisabled());
+      await action(n-1,'ready').click();
+      await key(n-1,2); // Start from the last player's own pad.
       await wait(n=>rig.state?.playerCount===n && !document.querySelector('#sheet').open,n);
       await page.evaluate(()=>{
         const r=rig.state;
@@ -142,7 +143,7 @@ async function main(){
       console.log('Joining and starting '+n+'P');
       await join(n-1);
       if(n===4){
-        assert(await page.locator('#crew-join').isDisabled());
+        assert.equal(await page.locator('.grid-seat[data-state="empty"]').count(),0);
         assert.equal(await page.evaluate(()=>rigs[4].connects),0);
       }
       await start(n);await distinctInputs(n);
@@ -167,7 +168,7 @@ async function main(){
       await finish(n);
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS offline Chrome: 1–4 independent GATT devices; pair/quick check/skip, fifth seat limit, split frames, unique controls and items, seat LCD, reconnection, ranked multiplayer finish.');
+    console.log('PASS offline Chrome: 1–4 independent GATT devices; four-seat join/independent customization/all-ready gate, fifth seat limit, split frames, unique controls and items, seat LCD, reconnection, ranked multiplayer finish.');
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

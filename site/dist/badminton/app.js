@@ -8,8 +8,9 @@
     if (node.textContent !== text) node.textContent = text;
   }
   let level = "shore", match, arena, active = false, paused = false, sound = true;
-  let raf = 0, previous = 0, accumulator = 0, toast = "", toastUntil = 0;
-  let audio, duel = false;
+  let raf=0,previous=0,lastPaint=0,accumulator=0,toast="",toastUntil=0;
+  let audio,duel=false;
+  const feedback=[];
   const relay=window.TidelineRelay;
   const host=relay?.role==="host", remote=relay?.role==="court";
   const slots=[0,1,2,3];
@@ -38,6 +39,12 @@
   function ring(kind) {
     if (!sound || !audio || audio.state !== "running") return;
     const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+    if(kind==="swing"){
+      osc.type="sine";osc.frequency.setValueAtTime(355,t);osc.frequency.exponentialRampToValueAtTime(170,t+.052);
+      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.024,t+.005);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.06);osc.connect(gain);gain.connect(audio.destination);
+      osc.start(t);osc.stop(t+.07);return;
+    }
     const f = kind === "point" ? 520 : kind === "扣杀" ? 840 : 650;
     osc.type = kind === "point" ? "sine" : "triangle";
     osc.frequency.setValueAtTime(f,t); osc.frequency.exponentialRampToValueAtTime(kind === "point" ? 780 : 190,t+.10);
@@ -48,7 +55,7 @@
   function enableAudio() {
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
-      if (!audio && Context) audio = new Context();
+      if (!audio && Context) audio = new Context({latencyHint:"interactive"});
       if (audio && sound && audio.state !== "running") audio.resume().catch(() => {});
     } catch {}
   }
@@ -58,7 +65,13 @@
   }
   function say(text, seconds = .68) { toast = text; toastUntil = (match?.clock || 0) + seconds; }
   function stroke(power, aim, side=0) {
-    if (active && !paused) match.swing(power,aim,side);
+    if(!active||paused||match.phase==="over")return;
+    // A BLE event may land between renders. First bring the court to receipt
+    // time, then acknowledge locally without waiting for the next animation frame.
+    advance(performance.now());
+    match.swing(power,aim,side);
+    handleEvents();
+    if(duel)drawFeedback(side);else updateText("signal-label",match.clock<toastUntil?toast:"");
   }
   function receiveCue(side){
     if(match.phase==="net")return "羽球触网";
@@ -146,7 +159,7 @@
         syncScreens();
       }else stroke(power,aim,side);
     }
-    refreshInputs();
+    if(!active||paused)refreshInputs();
   }
   function selectPad(side) {
     const pad=pads[side];
@@ -158,13 +171,19 @@
   function setCount(n){
     count=Math.min(n,pads.length);duel=count>1;
     document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===modeValues[count-1])));
-    $("difficulty").hidden=duel;updateText("mode-name",modeName());refreshInputs();syncScreens();
+    $("difficulty").hidden=duel;updateText("mode-name",modeName());
+    updateText("team-list",["P1 对阵电脑","P1 对阵 P2","P1、P3 对阵 P2、电脑","P1、P3 对阵 P2、P4"][count-1]);
+    updateText("screen-layout",["单屏","左右分屏","三人分屏，右下留空","四人四分屏"][count-1]+" · "+count+" 只手柄");
+    updateText("formation-b",count===1?"AI":"P2");updateText("formation-d",count===3?"AI":"P4");
+    $("formation-c").hidden=$("formation-d").hidden=count<3;
+    $("formation-a").parentNode.classList.toggle("doubles",count>2);
+    refreshInputs();syncScreens();
   }
   function menuButtons(){if(!sheet.open)return [];return Array.from(content.querySelectorAll(".pad-choice:not(:disabled)")).filter(b=>!b.hidden);}
   function markMenu(){menuButtons().forEach((b,i)=>b.setAttribute("aria-current",String(i===menuIndex)));syncScreens();}
   function menuKey(key,side){
     if(key===undefined)return;
-    if(!sheet.open){if(key===1)showReady(side);return;}
+    if(!sheet.open){if(key===1)showReady(side);else if(key===0||key===2)setCount((count-1+(key===2?3:1))%4+1);return;}
     const buttons=menuButtons();if(!buttons.length)return;
     if(key===1){buttons[menuIndex]?.click();return;}
     menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
@@ -267,12 +286,12 @@
     $("court").classList.toggle("duel",duel); $("split-hud").hidden=!duel;
     const split=$("split-hud");split.classList.toggle("grid",count>2);split.replaceChildren();
     for(let i=0;i<(count===3?4:count);i++){
-      const pane=document.createElement("div");if(i<count)pane.innerHTML="<b>P"+(i+1)+"</b><span id='side"+i+"-cue'></span><small id='side"+i+"-power'></small>";split.append(pane);
+      const pane=document.createElement("div");if(i<count)pane.innerHTML="<b>P"+(i+1)+"</b><strong class='shot-feedback' id='side"+i+"-feedback'></strong><span id='side"+i+"-cue'></span><small id='side"+i+"-power'></small>";split.append(pane);
     }
     if (sheet.open) closeSheet();
     enableAudio(); keys.clear();
     match = new TidelineMatch(duel ? "shore" : level, Math.random, count);
-    updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;
+    updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;feedback.length=0;
     $("lobby").hidden = true; $("court").hidden = false;
     try {
       if (!arena) arena = createArena($("world"));
@@ -282,7 +301,7 @@
       modal("<h2>无法启动 3D 球场</h2><p>请使用支持 WebGL 的浏览器，并在浏览器设置中启用图形加速，然后重新打开游戏。</p>");
       return;
     }
-    accumulator=0; previous=performance.now(); cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
+    accumulator=0; lastPaint=previous=performance.now(); cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
     $("pause").focus({preventScroll:true});
   }
   function matchMenu(mapping){
@@ -295,7 +314,7 @@
   }
   function pause(title="比赛暂停") {
     if (!active || paused || match.phase === "over") return;
-    paused = true; match.buffer = null; keys.clear(); cancelAnimationFrame(raf);
+    paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); cancelAnimationFrame(raf);
     modal('<h2>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
     const relink=document.createElement("button"); relink.id="relink";
     $("resume").after(relink);
@@ -306,7 +325,7 @@
   function resume() {
     if (!active) return;
     if(!canPlay()){if(!sheet.open){paused=false;pause("手柄未就绪");}return;}
-    closeSheet(); paused=false; previous=performance.now(); accumulator=0; enableAudio();
+    closeSheet(); paused=false; lastPaint=previous=performance.now(); accumulator=0; enableAudio();
     cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
   }
   function finish() {
@@ -331,6 +350,7 @@
     if(!duel && stats[0].speed && match.phase==="flight")tip+=" · 上拍 "+stats[0].speed+" °/s";
     updateText("cue",cue); updateText("tip",tip);
     if(duel)for(const side of slots.slice(0,count)){
+      drawFeedback(side);
       const scoring=match.phase==="point" || match.phase==="over";
       updateText("side"+side+"-cue",scoring ? (match.server===side%2?"你得分":"对手得分") : receiveCue(side));
       updateText("side"+side+"-power",scoring ? match.reason : stats[side].speed ? "上拍 "+stats[side].speed+" °/s" : "");
@@ -338,18 +358,35 @@
     syncScreens();
     updateText("signal-label",match.clock<toastUntil ? toast : match.ready && match.phase==="flight" ? "现在挥拍" : "");
   }
-  function frame(now) {
-    if (!active || paused) return;
-    const dt=Math.min(.10,(now-previous)/1000); previous=now;
-    accumulator+=dt;
-    while (accumulator>=1/120) { match.step(1/120); accumulator-=1/120; }
-    for (const e of match.events.splice(0)) {
-      if (e.type==="stroke") { ring(e.detail); say(slotName(match.flight?.hitter??0)+" · "+e.detail); }
-      if (e.type==="net")say(e.detail,.65);
-      if (e.type==="buffer") say(e.detail,.24);
-      if (e.type==="miss") say(e.detail,.45);
-      if (e.type==="point" || e.type==="over") { ring("point"); say(playerName(e.detail)+"得分",1.2); }
+  function drawFeedback(id){
+    const el=$("side"+id+"-feedback"),last=feedback[id];
+    if(!el)return;
+    const text=last&&last.until>match.clock?last.text:"";
+    if(el.textContent!==text)el.textContent=text;
+  }
+  function handleEvents(){
+    for(const e of match.events.splice(0)){
+      const local=Number.isInteger(e.player)&&match.players[e.player]?.human;
+      if(e.type==="stroke"){ring(e.detail);say(slotName(e.player)+" · "+e.detail);}
+      if(e.type==="net")say(e.detail,.65);
+      if(e.type==="buffer"){ring("swing");say(e.detail,.29);}
+      if(e.type==="miss")say(e.detail,.48);
+      if(local){
+        feedback[e.player]={text:e.type==="stroke"?"击中 · "+e.detail:e.detail,until:match.clock+(e.type==="buffer"?.29:.47)};
+        if(duel)drawFeedback(e.player);
+      }
+      if(e.type==="point"||e.type==="over"){ring("point");say(playerName(e.detail)+"得分",1.2);feedback.length=0;}
     }
+  }
+  function advance(now){
+    if(now<=previous)return;
+    accumulator+=Math.min(.10,(now-previous)/1000);previous=now;
+    while(accumulator>=1/120){match.step(1/120);accumulator-=1/120;}
+  }
+  function frame(now){
+    if(!active||paused)return;
+    const dt=Math.max(0,Math.min(.10,(now-lastPaint)/1000));lastPaint=now;
+    advance(now);handleEvents();
     arena.render(match,dt); hud();
     if (match.phase==="over") finish(); else raf=requestAnimationFrame(frame);
   }
@@ -362,6 +399,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey || document.hidden ||
         e.target?.isContentEditable || e.target?.closest?.("input, textarea, select")) return;
     if (e.isComposing && (!e.code || e.code==="Unidentified")) return;
+    if(!active&&!sheet.open&&e.target?.matches("[data-mode]")&&["ArrowLeft","ArrowRight"].includes(e.code)){
+      e.preventDefault();setCount((count-1+(e.code==="ArrowLeft"?3:1))%4+1);
+      document.querySelector('[data-mode][aria-pressed="true"]').focus();return;
+    }
 
     if (!active || sheet.open) return;
     keys.add(e.code);

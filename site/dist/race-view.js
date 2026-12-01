@@ -229,10 +229,10 @@ window.BayView = (() => {
     face(side){
       this.yaw={front:-.86,side:-Math.PI/2,rear:-2.83}[side]??-.86;this.draw();
     }
-    set(config) {
+    set(config,seat=0) {
       if(this.car)release(this.car);
       this.car=cars.create(config.model,config.paint,config.kit);
-      this.car.add(rearPlate(cars.models.find(entry=>entry.id===config.model)||cars.models[0]));
+      this.car.add(rearPlate(cars.models.find(entry=>entry.id===config.model)||cars.models[0],seat));
       this.scene.add(this.car);
       this.bounds=new T.Box3().setFromObject(this.car,true);
       this.center=this.bounds.getCenter(new T.Vector3());
@@ -392,9 +392,10 @@ window.BayView = (() => {
         const g=cars.create(b.model,b.paint,b.kit);
         g.traverse(obj=>{if(obj.isMesh){obj.castShadow=false;obj.receiveShadow=true;}});
         if(i<this.count){
-          g.add(rearPlate(models[i],i));
+          const seatId=race.seatIds?.[i]??i;
+          g.add(rearPlate(models[i],seatId));
           const height=new T.Box3().setFromObject(g).max.y;
-          g.userData.marker=roofMarker(i,height);g.add(g.userData.marker);
+          g.userData.marker=roofMarker(seatId,height);g.add(g.userData.marker);
         }
         g.userData.roadShadow=roadShadow();g.add(g.userData.roadShadow);this.scene.add(g);return g;
       }):[];
@@ -559,7 +560,7 @@ window.BayView = (() => {
       const drawCar=i=>{
         const v=poses[i],f=this.track.sample(v.d,v.lane);
         ctx.save();ctx.translate(f.x,f.z);ctx.rotate(-f.heading+v.steer*.13);
-        if(i<this.count)mapPlayer(ctx,scale,this.paints[i],this.makes[i],i,i===seat);
+        if(i<this.count)mapPlayer(ctx,scale,this.paints[i],this.makes[i],race.seatIds?.[i]??i,i===seat);
         else{
           ctx.fillStyle=this.paints[i];
           ctx.fillRect(-1.05,-2.15,2.1,4.3);ctx.fillStyle='#123141';ctx.fillRect(-.78,-1,1.56,1.25);
@@ -594,11 +595,12 @@ window.BayView = (() => {
     function dot(car,i){
       const q=track.sample(car.d,car.lane||0),x=X(q.x),y=Z(q.z);
       const human=race&&i<(race.playerCount||1),own=human&&i===seat;
-      const color=human?playerColors[i]:race?(colors?.[i-1]||'#fff4dc'):playerColors[0];
+      const id=race?.seatIds?.[i]??i;
+      const color=human?playerColors[id]:race?(colors?.[i-1]||'#fff4dc'):playerColors[0];
       c.fillStyle=color;c.beginPath();c.arc(x,y,own?13:human?9:3.6,0,Math.PI*2);c.fill();
       if(race){
         c.lineWidth=own?3:1.5;c.strokeStyle=own?'#fff7dc':'#142b34';c.stroke();
-        if(human){c.textAlign='center';c.textBaseline='middle';c.font='bold '+(own?18:13)+'px Arial,sans-serif';c.fillStyle='#142b34';c.fillText(String(i+1),x,y+.8);}
+        if(human){c.textAlign='center';c.textBaseline='middle';c.font='bold '+(own?18:13)+'px Arial,sans-serif';c.fillStyle='#142b34';c.fillText(String(id+1),x,y+.8);}
       }
     }
     if(!race){dot({d:0},0);return;}

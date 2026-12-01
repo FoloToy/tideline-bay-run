@@ -40,7 +40,8 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     // Race: item / right / left keys, speed readout from the page.
     await p.locator('#go').click();
-    await p.getByRole('button',{name:'跳过引导，直接比赛'}).click();
+    await p.locator('.grid-seat[data-slot="1"] [data-action="ready"]').click();
+    await p.locator('.grid-launch').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
     await waitKeys('ITEM|R >|< L');
     assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('KM/H'));

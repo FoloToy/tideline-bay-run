@@ -1,6 +1,6 @@
 #race[data-views="1"] .race-label::before {
-  content:"1P";display:inline-block;margin-right:.48em;padding:.11em .38em;
-  background:#ff9b74;color:#162b34;border-radius:3px;font-weight:950;
+  content:attr(data-seat);display:inline-block;margin-right:.48em;padding:.11em .38em;
+  background:var(--seat-color,#ff9b74);color:#162b34;border-radius:3px;font-weight:950;
 }
 #race[data-views="1"] .race-label .stripes {display:none}
 #race:is([data-views="2"],[data-views="3"],[data-views="4"]) {

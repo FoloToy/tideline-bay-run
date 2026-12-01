@@ -26,7 +26,8 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.evaluate(()=>{rig.angle=0;rig.drive();window.driveTimer=setInterval(rig.drive,40);});
 
     await p.locator('#go').click();
-    await p.getByRole('button',{name:'跳过引导，直接比赛'}).click();
+    await p.locator('.grid-seat[data-slot="1"] [data-action="ready"]').click();
+    await p.locator('.grid-launch').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
 
     // A single failed write is retried instead of dropping the controller.
