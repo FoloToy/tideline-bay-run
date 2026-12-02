@@ -478,7 +478,7 @@
   function pairSheet(){
     const link=panelPad,id=seatName(link);
     dialog('pad',link.ready?id+' · 手柄已连接':id+' · 连接手柄');
-    const status=para(link.ready?(link.name+(link.tested?' · 三键测试通过':'')):link.phase==='idle'&&link.message==='待配对'?'打开手柄，在蓝牙列表中选择屏幕同名的 Tideline 设备。':link.message);
+    const status=para(link.ready?(link.name+(link.tested?' · 三键测试通过':'')):link.phase==='idle'&&link.message==='待配对'?'打开手柄，在蓝牙列表中选择与手柄屏幕同名的设备。':link.message);
     status.setAttribute('role','status');
     if(link.ready){
       keyLegend(link.dual);
