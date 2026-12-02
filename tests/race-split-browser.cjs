@@ -95,7 +95,7 @@ const dir=path.resolve(__dirname,'../site/dist');
    await page.setViewportSize({width:390,height:844});
    await page.evaluate(()=>{
      const {root,course}=harness, race=new BayRace.Race(course.track,{players:3});
-     course.start(race,{model:'veyron',paint:'cobalt',kit:'stock'});BaySplit.update(root,race,course.rivalColors);
+     course.start(race,{model:'tide-gt',paint:'cobalt',kit:'stock'});BaySplit.update(root,race,course.rivalColors);
    });
    assert.equal(await viewportPixels({x:197,y:424,width:189,height:412}),false);await snap('3p-phone');
    assert.deepEqual(errors,[]);await page.close();

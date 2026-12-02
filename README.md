@@ -86,4 +86,4 @@ UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响�
 
 ## 视觉资源
 
-威龙 16.4、Aventador、458 Spider 和 918 Spyder 由署名作者的授权模型改编，赛力斯 SF5 为参考 2021 款实车外观制作的游戏模型。棚内反射使用 Poly Haven 的 Studio Small 09。详细作者、原作链接、许可和改编记录见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。
+潮汐 GT、极光 V8、珊瑚敞篷、雷霆 RS 和蔚蓝 EV 五款车型为本作原创参数化模型（`site/dist/models/original-cars.js`），未使用第三方车辆模型。棚内反射使用 Poly Haven 的 Studio Small 09。车型说明及光照、赛道素材的作者、链接和许可见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。

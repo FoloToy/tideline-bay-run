@@ -14,7 +14,7 @@
   const audio=new BayRaceAudio();
   let previewTimer=null;
   audio.setMix(config);
-  const meshVersion=3;
+  const meshVersion=4;
   function save(){try{localStorage.setItem('tideline.garage.v1',JSON.stringify({...config,builds,meshVersion}));}catch(e){}}
   await catalog.ready;
   const stand=new BayView.Stand($('display-car')),course=new BayView.Course($('world'));
@@ -557,7 +557,7 @@
       }
       body.append(p);
     }
-    para('车辆已适配游戏坐标、车漆和配件。车型卡直接渲染自游戏模型。');
+    para('五款车型为本作原创模型，车型卡直接渲染自游戏模型。');
   };
   $('track-preview').onclick=()=>{
     dialog('course','灯塔海岸');
@@ -673,10 +673,10 @@
     $('race').classList.remove('boosting','pad-stale');
     const entries=crew?crew.map(link=>({...link.build})):[config];
     // Arcade contact weights; these only influence how much each car moves on impact.
-    const contactMass={veyron:1620,aventador:1490,ferrari458:1390,porsche918:1510,sf5:1770};
+    const contactMass={'tide-gt':1580,'aurora-v8':1480,'coral-spyder':1380,'thunder-rs':1510,'azure-ev':1740};
     const masses=Array.from({length:6},(_,i)=>{
       const model=entries[i]?.model||catalog.models[(i-entries.length)%catalog.models.length].id;
-      return contactMass[model];
+      return contactMass[model]||1550;
     });
     race=new BayRace.Race(course.track,{players:racePads.length,masses,assist:BayDrivers.current().assist,pace:BayDrivers.current().pace});stats=new DriveRun();
     race.seatIds=racePads.map(link=>link.slot);

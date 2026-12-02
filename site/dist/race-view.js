@@ -79,13 +79,6 @@ window.BayView = (() => {
   // A race entry number stays with the player, regardless of their current position.
   const playerColors=Object.freeze(['#ff9b74','#78d4ff','#ffdc77','#86e1ae']);
   const entryNumber=i=>String(i+1).padStart(2,'0');
-  const rearMounts={
-    veyron:   {y:.643,z:2.432,width:.91},
-    aventador:{y:.596,z:2.350,width:.94},
-    ferrari458:{y:.621,z:2.111,width:.92},
-    porsche918:{y:.503,z:2.278,width:.93},
-    sf5:      {y:.494,z:2.419,width:.95}
-  };
   const plateTextures=new Map();
   function plateTexture(make,seat){
     const key=make+'-'+seat;
@@ -105,7 +98,7 @@ window.BayView = (() => {
     plateTextures.set(key,map);return map;
   }
   function rearPlate(model,seat=0){
-    const make=model.make,mount=rearMounts[model.id]||rearMounts.veyron;
+    const make=model.make,mount=cars.rearMount(model.id);
     const geom=new T.PlaneGeometry(mount.width,mount.width*156/512,12,1);
     // Bow the panel around the bumper so the outer corners follow its body line.
     const p=geom.attributes.position;
