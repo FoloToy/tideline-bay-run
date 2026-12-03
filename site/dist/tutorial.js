@@ -68,7 +68,7 @@ window.BayTutorial = (() => {
         this.$('.coach-note').textContent=this.boxNote();
       }else if(step.id==='win'){
         this.$('.coach-do').textContent='跑完 3 圈，第一个冲线就赢';
-        this.$('.coach-note').textContent='贴着路中开，别压红白路肩（会减速）；出弯加速，拿到道具就用。飞盘追前车，浮标挡后车。';
+        this.$('.coach-note').textContent='出弯加速，尽量留在灰色路面。';
       }else{
         this.$('.coach-do').innerHTML=w[0];
         this.$('.coach-note').textContent=w[1];
@@ -79,7 +79,7 @@ window.BayTutorial = (() => {
       const r=this.race,p=r.player,L=r.track.length;
       let gap=Infinity;
       for(const b of r.boxes){const d=((b.d-p.d)%L+L)%L;if(d>1&&d<gap)gap=d;}
-      return '道具槽空了才能拿新道具。最近一组还有 '+Math.max(0,Math.round(gap))+' 米，从任意一个箱子中间穿过';
+      return '最近的补给箱还有 '+Math.max(0,Math.round(gap))+' 米';
     }
     bar(){
       const step=this.steps[this.index];

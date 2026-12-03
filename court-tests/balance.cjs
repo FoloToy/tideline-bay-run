@@ -40,7 +40,8 @@ assert.ok(shares[2]>.1 && shares[0]<.85);
 for(const side of [0,1]) {
   function flight(power,height=2.4) {
     const m=new Match("shore",()=>.5,true);
-    m.phase="flight"; m.ready=true; m.flight={side:1-side,t:.8};
+    m.phase="flight"; m.flight={side:1-side,t:.8};
+    Object.assign(m.players[side],{x:0,z:side?-4.40:4.40});
     m.ball={x:0,y:height,z:side?-4:4}; m.swing(power,.7,side);return m.flight;
   }
   for(const [slow,fast] of [[.14,.33],[.4,.64],[.72,.94]]) {

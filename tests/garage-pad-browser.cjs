@@ -4,7 +4,7 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 const mock = require('./race-pad-mock.cjs');
 
-const game = pathToFileURL(path.resolve(process.argv[2])).href;
+const game = pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'../site/dist/index.html'))).href;
 const MID = 2, LEFT = 4, RIGHT = 1;
 const errors = [];
 
@@ -84,16 +84,25 @@ async function runningWhileHeld(ui,guard,expectedNumber,cars) {
   await ui.hold(0);
   await page.evaluate(()=>{rig.checkNeutral=false;});
 }
-async function enterFirstGuide(ui) {
-  const {menu,tap,hold,heading,focus}=ui;
-  if(await menu.getAttribute('data-section')==='model')await tap(LEFT);
-  assert.equal(await menu.getAttribute('data-section'),'go');
+async function readyAndLaunch(ui,expectedNumber) {
+  const {page,heading,tap,hold}=ui;
+  await heading('发车准备区').waitFor();
+  const seat=page.locator('#sheet .grid-seat[data-slot="1"]');
+  // Entered with confirm held: this same edge must not confirm the model or
+  // accidentally advance another one of the three choices.
   await hold(MID);
-  await heading('第一次发车').waitFor();
-  await focus('跳过引导，直接比赛');
-  await hold(MID); // The go press must not immediately skip the newly opened guide.
-  assert(await heading('第一次发车').isVisible());
+  await seat.locator('.grid-model.grid-focus').waitFor();
+  assert.equal(await seat.getAttribute('data-state'),'editing');
   await hold(0);
+  for(const field of ['paint','kit']){
+    await tap(MID);await seat.locator('.grid-'+field+'.grid-focus').waitFor();
+  }
+  await tap(MID);await seat.locator('[data-action="ready"].grid-focus').waitFor();
+  await hold(MID);await page.locator('.grid-launch.grid-focus').waitFor();
+  await hold(MID);assert.equal(await seat.getAttribute('data-state'),'ready');
+  await hold(0);
+  const launch=await guardNeutral(page);
+  await hold(MID);await runningWhileHeld(ui,launch,expectedNumber,6);
 }
 
 async function skipAndRace(browser) {
@@ -111,9 +120,7 @@ async function skipAndRace(browser) {
       await tap(RIGHT);await tap(MID);assert.equal(await saved(key),picked);
       assert.equal(await menu.getAttribute('data-section'),next);assert.equal(await menu.getAttribute('data-mode'),'browse');
     }
-    await enterFirstGuide(ui);
-    const launch=await guardNeutral(page);await hold(MID);
-    await runningWhileHeld(ui,launch,1,6);
+    await hold(MID);await readyAndLaunch(ui,1);
     assert.equal(await page.evaluate(()=>rig.pointerOrKey),0,'A browser click or keyboard event was needed after pairing');
 
     await page.locator('#pause').click();
@@ -140,8 +147,7 @@ async function skipAndRace(browser) {
     assert.equal(await page.evaluate(()=>rig.uses),1);
 
     await advance(page,'finish');await heading(/第 .* 名冲线/).waitFor();await focus('再跑一场');
-    const finish=await guardNeutral(page);await hold(MID);
-    await runningWhileHeld(ui,finish,2,6);
+    await hold(MID);await readyAndLaunch(ui,2);
     assert.equal(await page.evaluate(()=>rig.state.lap),1);
     await page.locator('#pause').click();await button('返回车库').click();
 
@@ -158,7 +164,8 @@ async function calibrateAndStart(browser, practice) {
   const ui=await pair(browser);
   const {page,hold,tap,focus,heading}=ui;
   try{
-    await enterFirstGuide(ui);await tap(RIGHT);await focus('开始姿势校准');await tap(MID);
+    await page.locator('#driving-school').click();await heading('驾驶练习与调校').waitFor();
+    await focus('开始姿势校准');await tap(MID);
     const poses=[['竖起手柄',90,0],['左手那侧压低',66,-90],['右手那侧压低',66,90],
       ['前压上边加速',70,0],['回拉上边刹车',70,180]];
     for(const [title,roll,pitch] of poses){
@@ -173,9 +180,8 @@ async function calibrateAndStart(browser, practice) {
       const solo=await guardNeutral(page);await hold(MID);await runningWhileHeld(ui,solo,1,1);
       await advance(page,'practice');await heading('练习小结').waitFor();await focus('开始正式比赛');
     }
-    const formal=await guardNeutral(page);await hold(MID);
-    await runningWhileHeld(ui,formal,practice?2:1,6);
-    assert.equal(await page.evaluate(()=>rig.pointerOrKey),0,'Calibration route needed a browser click or keyboard event after pairing');
+    await hold(MID);await readyAndLaunch(ui,practice?2:1);
+    assert.equal(await page.evaluate(()=>rig.pointerOrKey),1,'Only the explicit driving-school entry required a click');
   }finally{await page.close();}
 }
 
@@ -184,6 +190,6 @@ async function calibrateAndStart(browser, practice) {
   try{
     await skipAndRace(browser);await calibrateAndStart(browser,false);await calibrateAndStart(browser,true);
     assert.deepEqual(errors,[]);
-    console.log('PASS BLE only after pairing: garage customization, skip intro to 6 running, calibrate directly to 6 running, calibrate to solo and then 6 running, pause/resume, real 3-lap finish and restart, holds and diagnostic isolation, disconnect and persistence.');
+    console.log('PASS BLE only after pairing: garage customization, physical grid ready/start to 6 running, calibrate directly to 6 running, calibrate to solo and then 6 running, pause/resume, real 3-lap finish and restart, holds and diagnostic isolation, disconnect and persistence.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

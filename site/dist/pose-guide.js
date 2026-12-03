@@ -3,6 +3,8 @@
   'use strict';
   const phases = {
     center: ['直立巡航', '屏幕正对自己，两手同高，手柄直立'],
+    grip: ['握好手柄', '双手握住短边，将屏幕竖到自己面前'],
+    item: ['扔道具', '从底边按下最左边的实体键'],
     left: ['左转', '像转方向盘，左手低、右手高'],
     right: ['右转', '像转方向盘，右手低、左手高'],
     up: ['加速', '两手同高，将 USB-C 上边朝赛道向前压下'],
@@ -43,7 +45,7 @@
     return 'matrix(' + [f(xx - x), f(xy - y), f(zx - x), f(zy - y), x, y].join(' ') + ')';
   }
   // Local device artwork follows the case front and orthographic views.
-  function device(id, project, upright=false) {
+  function device(id, project, upright=false, press=0) {
     const face = matrix(project, 0);
     const under = matrix(project, -11);
     const lowerLeft = project(-94, 51, -9);
@@ -52,7 +54,7 @@
     const screws = [[-90,-51],[-90,51],[88,-51],[88,51]].map(([x,z]) =>
       '<circle cx="' + x + '" cy="' + z + '" r="2.1" fill="#b9c7c1"/><path d="M' + (x-1) + ' ' + (z+.6) + 'l2 -1.2" stroke="#375355" stroke-width=".8"/>').join('');
     const keys = [3, 34, 65].map(x => {
-      const edge = upright ? 61.8 : 58;
+      const edge = (upright ? 61.8 : 58) - (x===3 ? press*3.6 : 0);
       const a = project(x-7, edge, -2), b = project(x+7, edge, -2);
       return '<path d="M' + a + 'L' + b + '" stroke="#24393a" stroke-width="5.4" stroke-linecap="round"/><path d="M' + a + 'L' + b + '" stroke="#ffd28d" stroke-width="3.4" stroke-linecap="round"/>';
     }).join('');
@@ -93,7 +95,7 @@
     const accel = phase==='up', brake = phase==='down';
     const sign = accel ? 1 : brake ? -1 : 0;
     const color = accel ? colors.up : brake ? colors.down : colors.ink;
-    const x = 356, y = 133, angle = sign*.61*amount;
+    const x = 356, y = 133, angle = phase==='grip' ? .54*(1-amount) : sign*.61*amount;
     const tipX = f(x + 74*Math.sin(angle)), tipY = f(y - 74*Math.cos(angle));
     const arrowX = x + sign*36;
     const motion = !sign ? '' :
@@ -111,8 +113,28 @@
       label(356,166,sign ? (accel?'向前压':'往回拉') : '直立',13,color);
   }
 
+  function itemDetail(id,amount) {
+    const fingerY=f(148-10*amount),buttonY=f(83-3.5*amount),rise=f(17*amount);
+    return '<rect x="277" y="7" width="156" height="171" rx="8" fill="#e4ebe3" stroke="#c1d1c6"/>'+
+      label(355,28,'底部按键特写',14,colors.sub)+
+      '<path d="M291 48h128v30q0 8-8 8H299q-8 0-8-8Z" fill="url(#'+id+'case)" stroke="#2a4546" stroke-width="2"/>'+
+      '<path d="M296 74h118" stroke="#c2d5c5"/>'+
+      '<g transform="translate(0 '+f(buttonY-83)+')"><path d="M301 84h21" stroke="#344846" stroke-width="9" stroke-linecap="round"/>'+
+      '<path d="M302 85h19" stroke="#f5ae58" stroke-width="5" stroke-linecap="round"/></g>'+
+      '<path d="M343 85h18m22 0h19" stroke="#314d4c" stroke-width="7" stroke-linecap="round"/>'+
+      '<path d="M343 85h18m22 0h19" stroke="#b7bfa5" stroke-width="3" stroke-linecap="round"/>'+
+      '<g transform="translate(0 '+f(fingerY-148)+')"><path d="M294 145q-1-7 1-14l8-29q1-6 7-6t7 8l-3 16 9-2q8 1 9 9l1 12-13 15Z" fill="#e6af8e" stroke="#795c51" stroke-width="1.6"/>'+
+      '<path d="M294 146l26 7-3 11-27-9Z" fill="#397777" stroke="#254d52"/>'+
+      '<path d="M306 106l1-5q2-4 5 0l-1 7" fill="#f6d4be"/></g>'+
+      '<g transform="translate('+f(amount*16)+' '+f(-rise)+')"><path d="M343 137l19-8m-14 13 15-7" stroke="#82ada0" stroke-width="2" stroke-linecap="round"/>'+
+      '<ellipse cx="375" cy="127" rx="15" ry="6" transform="rotate(-20 375 127)" fill="#e8ac59" stroke="#6f5636" stroke-width="1.6"/>'+
+      '<path d="M362 130q11 1 24-9" fill="none" stroke="#fff1b5" stroke-width="2"/></g>'+
+      label(372,165,'按下投出',13,colors.sub);
+  }
+
   function dualArt(id, phase, amount) {
-    const project = projection(phase, amount);
+    const lifting=phase==='grip',item=phase==='item';
+    const project = lifting ? projection('up',.88*(1-amount)) : projection(phase, amount);
     const turning = phase==='left' || phase==='right';
     const color = phase==='up' ? colors.up : phase==='down' ? colors.down : colors.ink;
     let guides = '';
@@ -126,23 +148,23 @@
     }
     return '<path d="M21 59h241M21 97h241M21 135h241" stroke="#cad8cd" stroke-width=".8" stroke-dasharray="2 6"/>'+
       label(141,22,'屏幕朝自己 · USB-C 在上',14,colors.sub) +
-      hands(project,false) + device(id,project,true) + hands(project,true) + guides +
-      label(142,174,'三键在底边，朝向地面',13,colors.sub) + '<g data-side-view>'+sideView(phase,amount)+'</g>' +
+      hands(project,false) + device(id,project,true,item?amount:0) + hands(project,true) + guides +
+      label(142,174,'三键在底边，朝向地面',13,colors.sub) + '<g data-side-view>'+(item?itemDetail(id,amount):sideView(phase,amount))+'</g>' +
       '<g data-figure-caption><path d="M14 187h412" stroke="#bdccc1"/>' +
       label(16,214,phases[phase][0],21,color,'start',750) +
       label(phase==='center'?126:85,213,phases[phase][1],14,colors.sub,'start',620)+'</g>';
   }
   function legacyArt(id, phase, amount) {
     const unsupported = phase === 'up' || phase === 'down';
-    const angle = (phase === 'left' ? -14 : phase === 'right' ? 14 : 0)*amount;
+    const angle = phase==='grip' ? -15*(1-amount) : (phase === 'left' ? -14 : phase === 'right' ? 14 : 0)*amount;
     // Portrait top is toward the course. The physical keys therefore run down the right side.
     const portrait = (x,z,h=0) => [f(220+z*.79-h*.36), f(95-x*.62-h*.29)];
     const grip = (x,z) => [220 + x*.88, 101+z*.8];
     const guide = phase === 'left' || phase === 'right'
       ? arrow(phase === 'left' ? 124 : 316,77,115,colors.down) : '';
     return trim() + label(220,18,'挂绳孔朝赛道',13,colors.sub) +
-      '<g transform="rotate('+angle+' 220 102)">' + hands(grip,false,true) + device(id,portrait) + hands(grip,true,true) + '</g>' +
-      guide + label(220,183,'竖握 · 三键在右侧',13,colors.sub) +
+      '<g transform="rotate('+angle+' 220 102)">' + hands(grip,false,true) + device(id,portrait,false,phase==='item'?amount:0) + hands(grip,true,true) + '</g>' +
+      guide + (phase==='item' ? '<g transform="translate('+f(8*(1-amount))+' 0)"><path d="M309 95h-34l8-5m-8 5 8 5" fill="none" stroke="#ad582b" stroke-width="3" stroke-linecap="round"/></g>'+label(343,100,'最下方键',14,colors.sub) : '') + label(220,183,'竖握 · 三键在右侧',13,colors.sub) +
       '<path d="M14 192h412" stroke="#bdccc1"/>' +
       label(16,219,unsupported ? '此手柄只采集中位、左倾和右倾' :
         phase === 'center' ? '竖向放平，屏幕朝上' : phase === 'left' ? '向左倾斜手柄' : '向右倾斜手柄',16,colors.ink,'start',730);

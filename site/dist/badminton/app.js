@@ -8,11 +8,14 @@
     if (node.textContent !== text) node.textContent = text;
   }
   let level = "shore", match, arena, active = false, paused = false, sound = true;
-  let raf = 0, previous = 0, accumulator = 0, toast = "", toastUntil = 0;
-  let audio, duel = false;
+  let raf=0,previous=0,lastPaint=0,accumulator=0,toast="",toastUntil=0;
+  let audio,duel=false;
+  const feedback=[];
   const relay=window.TidelineRelay;
   const host=relay?.role==="host", remote=relay?.role==="court";
-  const stats=[0,1].map(()=>({swings:0,buttons:0,speed:0}));
+  const slots=[0,1,2,3];
+  let count=1,setup=null,menuIndex=0;
+  const stats=slots.map(()=>({swings:0,buttons:0,speed:0}));
   class RemotePad {
     constructor(slot) { this.slot=slot; this.reset(); }
     reset() { this.phase="idle"; this.message="等待 Mac 配对"; this.ready=false; this.name=""; this.screenKey=""; }
@@ -23,14 +26,25 @@
       }
     }
   }
-  const pads=[0,1].map(i=>remote ? new RemotePad(i) : new PassportPad(i,onPadState,onPadStroke,
+  const pads=slots.map(i=>remote ? new RemotePad(i) : new PassportPad(i,onPadState,onPadStroke,
     id=>pads.some((pad,side)=>side!==i && pad.device?.id===id)));
-  const canPlay=()=>pads[0].ready && (!duel || pads[1].ready);
-  function playerName(side) { return duel ? (side ? "P2" : "P1") : (side ? "电脑" : "你"); }
+  const canPlay=()=>pads.slice(0,count).every(p=>p.ready);
+  function playerName(side){
+    if(count>2)return side===0?"P1 / P3":count===4?"P2 / P4":"P2 / 电脑";
+    return duel?"P"+(side+1):side?"电脑":"你";
+  }
+  function modeName(){return ["人机对战","双人对战","三人双打","四人双打"][count-1];}
+  function slotName(id){return id<count?"P"+(id+1):"电脑";}
   const labels = {shore:"入门",tide:"进阶",swell:"挑战"};
   function ring(kind) {
     if (!sound || !audio || audio.state !== "running") return;
     const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+    if(kind==="swing"){
+      osc.type="sine";osc.frequency.setValueAtTime(355,t);osc.frequency.exponentialRampToValueAtTime(170,t+.052);
+      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.024,t+.005);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.06);osc.connect(gain);gain.connect(audio.destination);
+      osc.start(t);osc.stop(t+.07);return;
+    }
     const f = kind === "point" ? 520 : kind === "扣杀" ? 840 : 650;
     osc.type = kind === "point" ? "sine" : "triangle";
     osc.frequency.setValueAtTime(f,t); osc.frequency.exponentialRampToValueAtTime(kind === "point" ? 780 : 190,t+.10);
@@ -41,7 +55,7 @@
   function enableAudio() {
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
-      if (!audio && Context) audio = new Context();
+      if (!audio && Context) audio = new Context({latencyHint:"interactive"});
       if (audio && sound && audio.state !== "running") audio.resume().catch(() => {});
     } catch {}
   }
@@ -51,20 +65,35 @@
   }
   function say(text, seconds = .68) { toast = text; toastUntil = (match?.clock || 0) + seconds; }
   function stroke(power, aim, side=0) {
-    if (active && !paused) match.swing(power,aim,side);
+    if(!active||paused||match.phase==="over")return;
+    // A BLE event may land between renders. First bring the court to receipt
+    // time, then acknowledge locally without waiting for the next animation frame.
+    advance(performance.now());
+    match.swing(power,aim,side);
+    handleEvents();
+    if(duel)drawFeedback(side);else updateText("signal-label",match.clock<toastUntil?toast:"");
   }
-  function screenFor(side) {
-    const who="P"+(side+1);
-    if (!active || !match) {
-      return [who+" 已配对","潮汐羽球",pads[side].ready ? "在球场点开始" : "平放手柄"];
+  function receiveCue(side){
+    if(match.phase==="net")return "羽球触网";
+    if(match.phase==="serve")return match.serverId===side?"轻挥发球":match.server===side%2?"队友发球":"等待对手发球";
+    return match.flight.side===side%2?"对手接球":match.canHit(side)?"现在挥拍":match.receiver===side?"准备接球":"队友接球";
+  }
+  function screenFor(id){
+    const p=pads[id],team=id%2,action=menuButtons()[menuIndex]?.dataset.lcd;
+    const show=(state,extra={})=>CourtLCD({id,state,action,...extra});
+    if(!active||!match){
+      if(setup?.kind==="test"&&setup.id===id)return show("test",{hits:stats[id].swings});
+      if(setup?.kind==="pair")return show("pair",{next:setup.id});
+      return setup?show("ready"):show("idle",{ready:p.ready});
     }
-    const score=match.score[side]+" : "+match.score[1-side];
-    if (!duel && side===1)return [who+" 已配对","潮汐羽球","等待比赛"];
-    if (match.phase==="over")return [who+" "+(match.score[side]===7?"你赢了":"你输了"),score,"比赛结束"];
-    if (paused)return [who+" 暂停",score,"等待继续"];
-    if (match.phase==="point")return [who+" "+(match.server===side?"你得分":"对手得分"),score,["轻挥吊前场","快挥打后场","高点能扣杀"][(match.score[0]+match.score[1])%3]];
-    if (match.phase==="serve")return [who+" 潮汐羽球",score,match.server===side?"轻挥发球":"等待对手发球"];
-    return [who+" 潮汐羽球",score,match.flight.side===side?"对手接球":match.ready?"现在挥拍":"准备接球"];
+    if(id>=count)return show("reserve");
+    const score=match.score[team]+" : "+match.score[1-team];
+    if(match.phase==="over")return show("over",{score,won:match.score[team]>=7});
+    if(paused)return show("pause",{score});
+    if(match.phase==="point")return show("point",{score,won:match.server===team,reason:match.reason.includes("触网")?"net":match.reason.includes("出界")?"out":"in"});
+    if(match.phase==="net")return show("net",{score});
+    if(match.phase==="serve")return show("serve",{score,me:match.serverId===id,teammate:match.server===team});
+    return show("flight",{score,outgoing:match.flight.side===team,me:match.receiver===id,canHit:match.canHit(id)});
   }
   function syncScreens() {
     if (host)return;
@@ -74,13 +103,13 @@
     relay.send({type:"state",side:pad.slot,phase:pad.phase,name:pad.name,message:pad.message,ready:pad.ready});
   }
   function refreshInputs() {
-    const needed=duel?2:1;
-    $("slot1").hidden=!duel && !host;
+    const needed=count;
+    for(const i of [1,2,3])$("slot"+i).hidden=!host&&i>=needed;
     for(const [side,pad] of pads.entries()) {
       const badge=$("slot"+side),button=$("link"+side), data=stats[side];
       badge.classList.toggle("ready",pad.ready);
       updateText("paddle-"+side,pad.message);
-      updateText("detail"+side,pad.name ? pad.name+" · 挥拍 "+data.swings+" 次"+(data.speed?" · "+data.speed+" °/s":"")+(data.buttons?" · 按键 "+data.buttons+" 次":"") : side?"第二只手柄":"第一只手柄");
+      updateText("detail"+side,pad.name ? pad.name+" · 挥拍 "+data.swings+" 次"+(data.speed?" · "+data.speed+" °/s":"")+(data.buttons?" · 按键 "+data.buttons+" 次":"") : "第 "+(side+1)+" 只手柄");
       button.disabled=remote;
       button.textContent=remote?"在 Mac 配对":pad.phase==="paired"?"断开":pad.phase==="connecting"?"取消":"配对 P"+(side+1);
     }
@@ -89,15 +118,16 @@
       if(row){const d=stats[side];row.textContent=pad.phase==="paired"?
         pad.message+" · 挥拍 "+d.swings+" 次 · 最近 "+d.speed+" °/s · 按键 "+d.buttons+" 次":pad.message;}
     }
-    $("play").disabled=!canPlay() || host;
-    const count=pads.slice(0,needed).filter(p=>p.ready).length;
-    updateText("input-status",canPlay()? (duel?"两只手柄已就绪":"P1 手柄已就绪") : "已就绪 "+count+" / "+needed);
+    $("play").disabled=host;
+    const connected=pads.slice(0,needed).filter(p=>p.ready).length;
+    updateText("input-status",canPlay()? (needed+" 只手柄已就绪") : "已就绪 "+connected+" / "+needed);
     $("setup-jump").hidden=canPlay();
     if($("resume"))$("resume").disabled=!canPlay();
     if($("relink")) {
       const missing=pads.slice(0,needed).find(p=>!p.ready);
       $("relink").hidden=!missing || remote;
       if(missing) $("relink").textContent=missing.phase==="connecting"?"正在配对…":"连接 P"+(missing.slot+1);
+      if($("relink").classList.contains("pad-choice")){menuIndex=Math.min(menuIndex,menuButtons().length-1);markMenu();}
     }
   }
   function onPadState(pad) {
@@ -105,38 +135,108 @@
     if(host) {
       postState(pad);
       if(pad.phase!=="paired")pad.bridgeActive=false;
-      if(pad.phase==="paired" && !pad.bridgeActive){pad.bridgeActive=true;pad.display(["P"+(pad.slot+1)+" 已配对","iPad 球场","等待网页"]);}
+      if(pad.phase==="paired" && !pad.bridgeActive){pad.bridgeActive=true;pad.display(CourtLCD({id:pad.slot,state:"bridge"}));}
     }
     if(active && !canPlay() && !paused && match.phase!=="over")pause("手柄未就绪");
     refreshInputs();syncScreens();
+    if(!active && !host && setup?.kind==="pair" && setup.id===pad.slot) {
+      if(pad.ready)showReady(pad.slot);
+      else showPair(pad.slot);
+    }else if(!active && setup && setup.id===pad.slot && ["ready","test"].includes(setup.kind)&&!pad.ready){showPair(pad.slot);
+    }
   }
-  function onPadStroke(side,power,aim,speed,button) {
+  function onPadStroke(side,power,aim,speed,button,key) {
     const data=stats[side];
     if(button)data.buttons++;else {data.swings++;data.speed=speed;}
-    if(host)relay.send({type:"stroke",side,power,aim,speed,button});
-    else if(pads[side].ready)stroke(power,aim,side);
-    refreshInputs();
+    if(host)relay.send({type:"stroke",side,power,aim,speed,button,key});
+    else if(pads[side].ready){
+      if(active&&sheet.open&&(paused||match.phase==="over")){if(button)menuKey(key,side);}
+      else if(!active){
+        if(button && (!setup||setup.kind!=="test"||key===1))menuKey(key,side);
+        if(setup?.kind==="test" && setup.id===side){
+          const log=$("test-live");if(log)log.textContent="P"+(side+1)+" · 挥拍 "+data.swings+" 次 · "+data.speed+" °/s · 按键 "+data.buttons+" 次";
+        }
+        syncScreens();
+      }else stroke(power,aim,side);
+    }
+    if(!active||paused)refreshInputs();
   }
   function selectPad(side) {
     const pad=pads[side];
     if(remote)return;
     if(pad.phase==="paired" || pad.phase==="connecting")pad.close();
-    else pad.pair();
+    else {if(!host)showPair(side);pad.pair();}
   }
-  [0,1].forEach(i=>$("link"+i).onclick=()=>selectPad(i));
-  $("setup-jump").onclick=()=>{ $("pairing").scrollIntoView({block:"center"}); if(!remote)$("link"+(pads[0].ready?1:0)).focus({preventScroll:true}); };
-  $("court-test").onclick=()=>{
-    const label=duel||host?'<h3>P2</h3><p id="court-read1"></p>':'';
-    modal('<h2>测试羽球手柄</h2><p>配对后挥一拍或按一次键，核对下方读数。</p><h3>P1</h3><p id="court-read0"></p>'+label+'<button class="play" id="to-pair">查看配对</button>');
-    refreshInputs();
-    $("to-pair").onclick=()=>{closeSheet();$("pairing").scrollIntoView({block:"center"});};
-  };
+  const modeValues=["solo","duel","trio","four"];
+  function setCount(n){
+    count=Math.min(n,pads.length);duel=count>1;
+    document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===modeValues[count-1])));
+    $("difficulty").hidden=duel;updateText("mode-name",modeName());
+    updateText("team-list",["P1 对阵电脑","P1 对阵 P2","P1、P3 对阵 P2、电脑","P1、P3 对阵 P2、P4"][count-1]);
+    updateText("screen-layout",["单屏","左右分屏","三人分屏，右下留空","四人四分屏"][count-1]+" · "+count+" 只手柄");
+    updateText("formation-b",count===1?"AI":"P2");updateText("formation-d",count===3?"AI":"P4");
+    $("formation-c").hidden=$("formation-d").hidden=count<3;
+    $("formation-a").parentNode.classList.toggle("doubles",count>2);
+    refreshInputs();syncScreens();
+  }
+  function menuButtons(){if(!sheet.open)return [];return Array.from(content.querySelectorAll(".pad-choice:not(:disabled)")).filter(b=>!b.hidden);}
+  function markMenu(){menuButtons().forEach((b,i)=>b.setAttribute("aria-current",String(i===menuIndex)));syncScreens();}
+  function menuKey(key,side){
+    if(key===undefined)return;
+    if(!sheet.open){if(key===1)showReady(side);else if(key===0||key===2)setCount((count-1+(key===2?3:1))%4+1);return;}
+    const buttons=menuButtons();if(!buttons.length)return;
+    if(key===1){buttons[menuIndex]?.click();return;}
+    menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
+  }
+  function menu(kind,id,title,description,actions){
+    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>横握手柄，USB-C 在上、三键在底。左 / 右键选择，中键确认。</p>");
+    content.querySelector("h2").textContent=title;content.querySelector("p").textContent=description;
+    const bar=content.querySelector(".dialog-actions");
+    for(const [label,lcd,action] of actions){
+      const b=document.createElement("button");b.className="pad-choice";b.textContent=label;b.dataset.lcd=lcd;b.onclick=action;
+      b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i!==menuIndex){menuIndex=i;markMenu();}};bar.append(b);
+    }
+    menuIndex=0;markMenu();
+  }
+  function showPair(id){
+    const p=pads[id];
+    const waiting=["paired","connecting","reconnecting"].includes(p.phase);
+    const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。打开手柄和电脑蓝牙，再选择手柄屏幕上的设备名。";
+    const actions=[];
+    if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
+    actions.push(["返回球场首页","home",()=>closeSheet()]);
+    menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
+  }
+  function nextPad(id){
+    let target=pads.slice(0,count).findIndex(p=>!p.ready);
+    if(target<0 && count<pads.length){target=count;setCount(count+1);}
+    if(target>=0&&pads[target].ready)showReady(target);
+    else if(target>=0){showPair(target);if(!remote)pads[target].pair();}
+    else showReady(id);
+  }
+  function showReady(id){
+    const missing=pads.slice(0,count).findIndex(p=>!p.ready);
+    const actions=pads[id]?.ready?[["测试挥拍","test",()=>showTest(id)]]:[];
+    if(missing<0)actions.push(["跳过测试，开始比赛","play",start]);
+    if(missing>=0||count<pads.length)actions.push([(missing>=0?"跳过测试，连接下一只 P":"连接下一只手柄 P")+((missing>=0?missing:count)+1),"next",()=>nextPad(id)]);
+    actions.push(["返回球场首页","home",closeSheet]);
+    menu("ready",id,"P"+(id+1)+" 已准备",modeName()+" · "+pads.slice(0,count).filter(p=>p.ready).length+" / "+count+" 只就绪",actions);
+  }
+  function showTest(id){
+    if(!pads[id].ready){showPair(id);return;}
+    menu("test",id,"测试 P"+(id+1)+" 的手柄","向左右挥动，检查本人的挥拍次数和速度；中键结束测试。",[["完成测试","finishTest",()=>showReady(id)]]);
+    const log=document.createElement("p");log.className="test-reading";log.id="test-live";
+    log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
+  }
+  slots.forEach(i=>$("link"+i).onclick=()=>selectPad(i));
+  $("setup-jump").onclick=()=>showPair(Math.max(0,pads.slice(0,count).findIndex(p=>!p.ready)));
+  $("court-test").onclick=()=>showTest(Math.max(0,pads.findIndex(p=>p.ready)));
   function showInfo(id) { modal($(id).innerHTML); }
   if(host) {
     document.body.classList.add("bridge-host");
     updateText("pair-heading","为 iPad 配对手柄");
     $("platform-help").hidden=false;
-    updateText("platform-help","在此配对 P1，双人时再配对 P2。保持此页开启，在 iPad 上打开启动窗口里的球场地址。");
+    updateText("platform-help","在此依次连接 P1 至 P4，保持本页开启。在 iPad 球场上选择人数。");
   } else if(remote || !navigator.bluetooth || !window.isSecureContext) {
     $("platform-help").hidden=false;
     updateText("platform-help",remote?"在 Mac 蓝牙配对页连接手柄，此处会自动显示就绪状态。":"电脑请用 Chrome / Edge 打开离线文件。iPad Safari 请在同网 Mac 双击「iPad球场.command」。");
@@ -145,7 +245,7 @@
     if(host) {
       if(e.type==="open" || e.type==="resync")pads.forEach(postState);
       if(e.type==="screen")pads[e.side]?.display(e.lines);
-      if(e.type==="offline")pads.forEach((p,i)=>p.display(["P"+(i+1)+" 已配对","iPad 球场","等待网页"]));
+      if(e.type==="offline")pads.forEach((p,i)=>p.display(CourtLCD({id:i,state:"bridge"})));
     } else {
       if(e.type==="offline" || e.type==="open") {pads.forEach(p=>p.reset());pads.forEach(onPadState);}
       const p=pads[e.side];
@@ -154,22 +254,19 @@
         if(p.phase!=="paired")p.screenKey="";
         onPadState(p);
       }
-      if(e.type==="stroke" && p?.ready)onPadStroke(e.side,e.power,e.aim,e.speed,e.button);
+      if(e.type==="stroke" && p?.ready)onPadStroke(e.side,e.power,e.aim,e.speed,e.button,e.key);
     }
   });
   refreshInputs();
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
-    duel = b.dataset.mode==="duel";
-    document.querySelectorAll("[data-mode]").forEach(o => o.setAttribute("aria-pressed",String(o===b)));
-    $("difficulty").hidden = duel; refreshInputs(); syncScreens();
-    updateText("mode-name",duel?"双人对战":"人机对战");
+    setCount(modeValues.indexOf(b.dataset.mode)+1);
   });
   document.querySelectorAll("[data-dialog]").forEach(b => b.onclick = () => showInfo(b.dataset.dialog));
   document.querySelectorAll("[data-level]").forEach(b => b.onclick = () => {
     level = b.dataset.level;
     document.querySelectorAll("[data-level]").forEach(o => o.setAttribute("aria-pressed",String(o===b)));
   });
-  function closeSheet() { sheet.close(); }
+  function closeSheet() { setup=null;if(sheet.open)sheet.close();syncScreens(); }
   $("close").onclick = () => {
     if (active && match.phase === "over") { lobby(); return; }
     closeSheet(); if (paused) resume();
@@ -184,12 +281,17 @@
     if (sheet.open) closeSheet(); syncScreens(); $("court").hidden = true; $("lobby").hidden = false; $("play").focus();
   }
   function start() {
-    if(!canPlay() || host){lobby(); refreshInputs(); return;}
+    if(host)return;
+    if(!canPlay()){showPair(pads.slice(0,count).findIndex(p=>!p.ready));return;}
     $("court").classList.toggle("duel",duel); $("split-hud").hidden=!duel;
+    const split=$("split-hud");split.classList.toggle("grid",count>2);split.replaceChildren();
+    for(let i=0;i<(count===3?4:count);i++){
+      const pane=document.createElement("div");if(i<count)pane.innerHTML="<b>P"+(i+1)+"</b><strong class='shot-feedback' id='side"+i+"-feedback'></strong><span id='side"+i+"-cue'></span><small id='side"+i+"-power'></small>";split.append(pane);
+    }
     if (sheet.open) closeSheet();
     enableAudio(); keys.clear();
-    match = new TidelineMatch(duel ? "shore" : level, Math.random, duel);
-    updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;
+    match = new TidelineMatch(duel ? "shore" : level, Math.random, count);
+    updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;feedback.length=0;
     $("lobby").hidden = true; $("court").hidden = false;
     try {
       if (!arena) arena = createArena($("world"));
@@ -199,65 +301,92 @@
       modal("<h2>无法启动 3D 球场</h2><p>请使用支持 WebGL 的浏览器，并在浏览器设置中启用图形加速，然后重新打开游戏。</p>");
       return;
     }
-    accumulator=0; previous=performance.now(); cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
+    accumulator=0; lastPaint=previous=performance.now(); cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
     $("pause").focus({preventScroll:true});
+  }
+  function matchMenu(mapping){
+    for(const [id,action] of Object.entries(mapping)){
+      const b=$(id);b.classList.add("pad-choice");b.dataset.lcd=action;
+      b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i>=0&&i!==menuIndex){menuIndex=i;markMenu();}};
+    }
+    const hint=document.createElement("p");hint.className="menu-hint";hint.textContent="底边左右键选择，中键确认。";content.append(hint);
+    menuIndex=0;markMenu();
   }
   function pause(title="比赛暂停") {
     if (!active || paused || match.phase === "over") return;
-    paused = true; match.buffer = null; keys.clear(); cancelAnimationFrame(raf);
+    paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); cancelAnimationFrame(raf);
     modal('<h2>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
     const relink=document.createElement("button"); relink.id="relink";
     $("resume").after(relink);
-    relink.onclick=()=>{const p=pads.slice(0,duel?2:1).find(p=>!p.ready);if(p && p.phase!=="connecting")p.pair();};
+    relink.onclick=()=>{const p=pads.slice(0,count).find(p=>!p.ready);if(p && p.phase!=="connecting")p.pair();};
     refreshInputs();syncScreens();
-    $("resume").onclick=resume; $("restart").onclick=start; $("back").onclick=lobby;
+    $("resume").onclick=resume; $("restart").onclick=start; $("back").onclick=lobby;matchMenu({resume:"resume",relink:"connect",restart:"restart",back:"home"});
   }
   function resume() {
     if (!active) return;
     if(!canPlay()){if(!sheet.open){paused=false;pause("手柄未就绪");}return;}
-    closeSheet(); paused=false; previous=performance.now(); accumulator=0; enableAudio();
+    closeSheet(); paused=false; lastPaint=previous=performance.now(); accumulator=0; enableAudio();
     cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
   }
   function finish() {
     syncScreens();
     const won = match.score[0] === 7;
-    modal('<h2>'+(playerName(won?0:1)+"赢下了本场")+'</h2><div class="result-score">'+match.score[0]+' <span>∶</span> '+match.score[1]+'</div><p>'+(duel?'双人对战':labels[level]+'对手')+' · 最长回合 '+match.best+' 拍 · 成功接球 '+match.hits+' 次</p><div class="dialog-actions"><button id="again">再来一局</button><button id="exit">返回专区</button></div>');
-    $("again").onclick=start; $("exit").onclick=lobby;
+    modal('<h2>'+(playerName(won?0:1)+"赢下了本场")+'</h2><div class="result-score">'+match.score[0]+' <span>∶</span> '+match.score[1]+'</div><p>'+(duel?modeName():labels[level]+'对手')+' · 最长回合 '+match.best+' 拍 · 成功接球 '+match.hits+' 次</p><p>最后一分 · '+match.reason+'</p><div class="dialog-actions"><button id="again">再来一局</button><button id="exit">返回专区</button></div>');
+    $("again").onclick=start; $("exit").onclick=lobby;matchMenu({again:"again",exit:"home"});
   }
   function hud() {
     updateText("you",match.score[0]); updateText("cpu",match.score[1]);
     updateText("rally",match.rally ? "本回合  "+match.rally+" 拍" : (duel?"双人对战":labels[level])+" · 先到 7 分");
     let cue="准备接球", tip="人物会自动移动到来球附近";
     if (match.phase==="serve") {
-      cue=playerName(match.server)+"发球";
+      cue=(count>2?slotName(match.serverId):playerName(match.server))+"发球";
       tip=duel ? (match.server?"远场":"近场")+"轻挥手柄发球" : match.server ? "留意对面的发球方向" : "挥动手柄、按空格或点「挥拍」";
     } else if (match.phase==="point" || match.phase==="over") {
       cue=playerName(match.server)+"得分"; tip=match.reason+" · 得分方发下一球";
+    } else if(match.phase==="net"){cue="羽球触网";tip=slotName(match.flight.hitter)+"的回球落向本方场地";
     } else if (match.ready) { cue=(duel ? playerName(1-match.flight.side)+" · " : "")+"现在挥拍"; tip="瞄准对方空当"; }
     else if (duel) { cue=playerName(1-match.flight.side)+" 准备接球"; tip=match.flight.side ? "来球飞向近场" : "来球飞向远场"; }
     else if (match.flight?.side===0) { cue="对手接球中"; tip="准备下一拍"; }
-    if(match.phase==="flight" && match.flight?.style==="下网")tip="对手回球过低";
     if(!duel && stats[0].speed && match.phase==="flight")tip+=" · 上拍 "+stats[0].speed+" °/s";
     updateText("cue",cue); updateText("tip",tip);
-    if(duel)for(const side of [0,1]){
+    if(duel)for(const side of slots.slice(0,count)){
+      drawFeedback(side);
       const scoring=match.phase==="point" || match.phase==="over";
-      updateText("side"+side+"-cue",scoring ? (match.server===side?"你得分":"对手得分") : screenFor(side)[2]);
-      updateText("side"+side+"-power",stats[side].speed ? "上拍 "+stats[side].speed+" °/s" : "");
+      updateText("side"+side+"-cue",scoring ? (match.server===side%2?"你得分":"对手得分") : receiveCue(side));
+      updateText("side"+side+"-power",scoring ? match.reason : stats[side].speed ? "上拍 "+stats[side].speed+" °/s" : "");
     }
     syncScreens();
     updateText("signal-label",match.clock<toastUntil ? toast : match.ready && match.phase==="flight" ? "现在挥拍" : "");
   }
-  function frame(now) {
-    if (!active || paused) return;
-    const dt=Math.min(.10,(now-previous)/1000); previous=now;
-    accumulator+=dt;
-    while (accumulator>=1/120) { match.step(1/120); accumulator-=1/120; }
-    for (const e of match.events.splice(0)) {
-      if (e.type==="stroke") { ring(e.detail); if (duel || match.flight?.side===0) say(e.detail); }
-      if (e.type==="buffer") say(e.detail,.24);
-      if (e.type==="miss") say(e.detail,.45);
-      if (e.type==="point" || e.type==="over") { ring("point"); say(playerName(e.detail)+"得分",1.2); }
+  function drawFeedback(id){
+    const el=$("side"+id+"-feedback"),last=feedback[id];
+    if(!el)return;
+    const text=last&&last.until>match.clock?last.text:"";
+    if(el.textContent!==text)el.textContent=text;
+  }
+  function handleEvents(){
+    for(const e of match.events.splice(0)){
+      const local=Number.isInteger(e.player)&&match.players[e.player]?.human;
+      if(e.type==="stroke"){ring(e.detail);say(slotName(e.player)+" · "+e.detail);}
+      if(e.type==="net")say(e.detail,.65);
+      if(e.type==="buffer"){ring("swing");say(e.detail,.29);}
+      if(e.type==="miss")say(e.detail,.48);
+      if(local){
+        feedback[e.player]={text:e.type==="stroke"?"击中 · "+e.detail:e.detail,until:match.clock+(e.type==="buffer"?.29:.47)};
+        if(duel)drawFeedback(e.player);
+      }
+      if(e.type==="point"||e.type==="over"){ring("point");say(playerName(e.detail)+"得分",1.2);feedback.length=0;}
     }
+  }
+  function advance(now){
+    if(now<=previous)return;
+    accumulator+=Math.min(.10,(now-previous)/1000);previous=now;
+    while(accumulator>=1/120){match.step(1/120);accumulator-=1/120;}
+  }
+  function frame(now){
+    if(!active||paused)return;
+    const dt=Math.max(0,Math.min(.10,(now-lastPaint)/1000));lastPaint=now;
+    advance(now);handleEvents();
     arena.render(match,dt); hud();
     if (match.phase==="over") finish(); else raf=requestAnimationFrame(frame);
   }
@@ -270,6 +399,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey || document.hidden ||
         e.target?.isContentEditable || e.target?.closest?.("input, textarea, select")) return;
     if (e.isComposing && (!e.code || e.code==="Unidentified")) return;
+    if(!active&&!sheet.open&&e.target?.matches("[data-mode]")&&["ArrowLeft","ArrowRight"].includes(e.code)){
+      e.preventDefault();setCount((count-1+(e.code==="ArrowLeft"?3:1))%4+1);
+      document.querySelector('[data-mode][aria-pressed="true"]').focus();return;
+    }
 
     if (!active || sheet.open) return;
     keys.add(e.code);

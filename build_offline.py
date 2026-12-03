@@ -16,8 +16,10 @@ def bundle(folder, root):
         return '<script>'+re.sub(r'</script',r'<\\/script',source,flags=re.I)+'</script>'
     def css(m):
         source=(folder/m[1]).read_text()
-        if 'url("coast.jpg")' in source:
-            source=source.replace('url("coast.jpg")','url("'+embed(folder/'coast.jpg','image/jpeg')+'")')
+        for photo in ('coast.jpg','pit-garage.jpg'):
+            url='url("'+photo+'")'
+            if url in source:
+                source=source.replace(url,'url("'+embed(folder/photo,'image/jpeg')+'")')
         return '<style>'+source+'</style>'
     html=re.sub(r'<script src="([^"]+)"></script>',script,html)
     html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',css,html)
