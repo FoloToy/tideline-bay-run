@@ -16,6 +16,7 @@
   const slots=[0,1,2,3];
   let count=1,setup=null,menuIndex=0;
   const stats=slots.map(()=>({swings:0,buttons:0,speed:0}));
+  const drill=new SwingDrill(),shots=[];let drillFrame=0;
   class RemotePad {
     constructor(slot) { this.slot=slot; this.reset(); }
     reset() { this.phase="idle"; this.message="等待 Mac 配对"; this.ready=false; this.name=""; this.screenKey=""; }
@@ -83,6 +84,7 @@
     const show=(state,extra={})=>CourtLCD({id,state,action,...extra});
     if(!active||!match){
       if(setup?.kind==="test"&&setup.id===id)return show("test",{hits:stats[id].swings});
+      if(setup?.kind==="drill"&&setup.id===id)return show("drill",{step:drill.lcd(),done:drill.done});
       if(setup?.kind==="pair")return show("pair",{next:setup.id});
       return setup?show("ready"):show("idle",{ready:p.ready});
     }
@@ -153,6 +155,7 @@
       if(active&&sheet.open&&(paused||match.phase==="over")){if(button)menuKey(key,side);}
       else if(!active){
         if(button && (!setup||setup.kind!=="test"||key===1))menuKey(key,side);
+        if(!button && setup?.kind==="drill" && setup.id===side)drillSwing(power,aim,speed);
         if(setup?.kind==="test" && setup.id===side){
           const log=$("test-live");if(log)log.textContent="P"+(side+1)+" · 挥拍 "+data.swings+" 次 · "+data.speed+" °/s · 按键 "+data.buttons+" 次";
         }
@@ -201,11 +204,16 @@
   function showPair(id){
     const p=pads[id];
     const waiting=["paired","connecting","reconnecting"].includes(p.phase);
-    const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。打开手柄和电脑蓝牙，再选择手柄屏幕上的设备名。";
+    const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。手柄首页进入「体感手柄」，再在蓝牙列表里选择手柄屏幕上的 Passport-XXXX。";
     const actions=[];
     if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
     actions.push(["返回球场首页","home",()=>closeSheet()]);
     menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
+    if(!remote){
+      const guide=PadSetup.link("没有「体感手柄」？安装手柄固件",()=>({game:"潮汐羽球",
+        onConnect:!p.ready&&!["paired","connecting","reconnecting"].includes(p.phase)?()=>p.pair():null}));
+      guide.classList.add("fw-help");content.querySelector(".dialog-actions").after(guide);
+    }
   }
   function nextPad(id){
     let target=pads.slice(0,count).findIndex(p=>!p.ready);
@@ -219,6 +227,7 @@
     const actions=pads[id]?.ready?[["测试挥拍","test",()=>showTest(id)]]:[];
     if(missing<0)actions.push(["跳过测试，开始比赛","play",start]);
     if(missing>=0||count<pads.length)actions.push([(missing>=0?"跳过测试，连接下一只 P":"连接下一只手柄 P")+((missing>=0?missing:count)+1),"next",()=>nextPad(id)]);
+    if(pads[id]?.ready)actions.push(["挥拍练习","drill",()=>showDrill(id)]);
     actions.push(["返回球场首页","home",closeSheet]);
     menu("ready",id,"P"+(id+1)+" 已准备",modeName()+" · "+pads.slice(0,count).filter(p=>p.ready).length+" / "+count+" 只就绪",actions);
   }
@@ -228,9 +237,93 @@
     const log=document.createElement("p");log.className="test-reading";log.id="test-live";
     log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
   }
+  /* Swing drill: four short steps with a top-down court that flies each detected
+     swing to where the match would land it, at the match's own flight time. */
+  function showDrill(id){
+    if(!pads[id]?.ready){showPair(Math.max(0,id));return;}
+    enableAudio();drill.reset();shots.length=0;
+    menu("drill",id,"P"+(id+1)+" 挥拍练习","",[["跳过这一步","skipDrill",()=>{drill.skip();renderDrill();}],["完成练习","finishDrill",()=>showReady(id)]]);
+    const panel=document.createElement("div");panel.className="drill";
+    panel.innerHTML="<ol class='drill-steps'></ol><canvas class='drill-court' width='416' height='176' aria-label='挥拍落点'></canvas><p class='test-reading' id='drill-live' aria-live='polite'>挥动手柄开始练习</p>";
+    content.querySelector(".dialog-actions").before(panel);
+    content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。";
+    for(const step of SwingDrill.STEPS){
+      const li=document.createElement("li");li.dataset.step=step.id;
+      li.innerHTML="<b></b><span></span><i aria-hidden='true'></i>";
+      li.querySelector("b").textContent=step.title;li.querySelector("span").textContent=step.goal;
+      panel.querySelector("ol").append(li);
+    }
+    renderDrill();
+  }
+  function renderDrill(){
+    const panel=content.querySelector(".drill");if(!panel||setup?.kind!=="drill")return;
+    const current=drill.current;
+    content.querySelector("p").textContent=drill.done?"练习完成！最快一拍约 "+drill.best+" km/h。可以开始比赛了。":current.how;
+    panel.querySelectorAll(".drill-steps li").forEach((li,i)=>{
+      const state=i<drill.step||drill.done?"done":i===drill.step?"now":"next";
+      li.dataset.state=state;
+      li.querySelector("i").textContent=state==="done"?"✓":state==="now"?drill.count+" / "+SwingDrill.NEED:"";
+    });
+    const skip=content.querySelector("[data-lcd=skipDrill]"),finish=content.querySelector("[data-lcd=finishDrill]");
+    if(skip)skip.hidden=drill.done;
+    if(finish)finish.textContent=drill.done?"返回准备":"完成练习";
+    if(drill.done&&!content.querySelector("[data-lcd=play]")&&canPlay()){
+      const b=document.createElement("button");b.className="pad-choice";b.textContent="开始比赛";b.dataset.lcd="play";b.onclick=start;
+      b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i!==menuIndex){menuIndex=i;markMenu();}};
+      content.querySelector(".dialog-actions").prepend(b);menuIndex=0;
+    }
+    markMenu();drawDrill(performance.now());
+  }
+  function drillSwing(power,aim,speed){
+    const shot=drill.swing(power,aim,speed);
+    shots.push({...shot,at:performance.now()});if(shots.length>6)shots.shift();
+    ring(shot.ok?(shot.power>=SwingDrill.FAST?"扣杀":"hit"):"swing");
+    const live=$("drill-live");
+    if(live){live.textContent=shot.note+" · "+Math.round(shot.speed)+" °/s";live.dataset.ok=String(shot.ok);}
+    renderDrill();
+  }
+  function drawDrill(now){
+    const canvas=content.querySelector(".drill-court");
+    cancelAnimationFrame(drillFrame);drillFrame=0;
+    if(!canvas||!canvas.isConnected)return;
+    const g=canvas.getContext("2d"),W=canvas.width,H=canvas.height;
+    const left=58,right=W-58,top=14,net=H-34,half=(right-left)/2,mid=left+half;
+    const at=(x,depth)=>[mid+x*half*.9,net-(net-top)*Math.min(1,depth/6.7)];
+    g.clearRect(0,0,W,H);
+    g.fillStyle="#2f6b55";g.fillRect(left,top,right-left,net-top);
+    g.strokeStyle="#f4f1e2";g.lineWidth=2;g.strokeRect(left,top,right-left,net-top);
+    g.lineWidth=1;g.beginPath();g.moveTo(mid,top);g.lineTo(mid,net);
+    const service=at(0,1.98)[1];g.moveTo(left,service);g.lineTo(right,service);g.stroke();
+    g.fillStyle="#f4f1e2";g.fillRect(left-8,net-2,right-left+16,4);
+    g.fillStyle="#4c6b60";g.font="600 12px system-ui,sans-serif";g.textAlign="center";
+    g.fillText("网",left-22,net+4);g.fillText("左路",left+half*.45,H-8);g.fillText("右路",right-half*.45,H-8);
+    const from=[mid,H-6];let busy=false;
+    shots.forEach((shot,i)=>{
+      const [x,y]=at(shot.x,shot.depth),t=Math.min(1,(now-shot.at)/(shot.time*700)),latest=i===shots.length-1;
+      if(t<1)busy=true;
+      const cx=from[0]+(x-from[0])*t,cy=from[1]+(y-from[1])*t-Math.sin(Math.PI*t)*(shot.power<SwingDrill.DROP?18:shot.power>=SwingDrill.FAST?8:34);
+      g.globalAlpha=latest?1:.35;
+      if(t>=1){g.fillStyle=shot.ok?"#ffb27e":"#d9e2d3";g.beginPath();g.arc(x,y,latest?7:5,0,Math.PI*2);g.fill();}
+      if(latest){
+        g.strokeStyle="#ffd9b8";g.lineWidth=2;g.setLineDash([4,5]);g.beginPath();g.moveTo(from[0],from[1]);
+        for(let k=1;k<=12;k++){const u=t*k/12;g.lineTo(from[0]+(x-from[0])*u,from[1]+(y-from[1])*u-Math.sin(Math.PI*u)*(shot.power<SwingDrill.DROP?18:shot.power>=SwingDrill.FAST?8:34));}
+        g.stroke();g.setLineDash([]);
+        g.fillStyle="#fffdf3";g.beginPath();g.arc(cx,cy,5,0,Math.PI*2);g.fill();
+        if(t>=1){g.fillStyle="#fffdf3";g.font="700 13px system-ui,sans-serif";g.textAlign=x>mid?"right":"left";
+          g.fillText(shot.kind+" · "+shot.kmh+" km/h",x+(x>mid?-12:12),Math.max(top+14,y+4));}
+      }
+      g.globalAlpha=1;
+    });
+    if(busy)drillFrame=requestAnimationFrame(drawDrill);
+  }
+  $("court-drill").onclick=()=>showDrill(Math.max(0,pads.findIndex(p=>p.ready)));
   slots.forEach(i=>$("link"+i).onclick=()=>selectPad(i));
   $("setup-jump").onclick=()=>showPair(Math.max(0,pads.slice(0,count).findIndex(p=>!p.ready)));
   $("court-test").onclick=()=>showTest(Math.max(0,pads.findIndex(p=>p.ready)));
+  if(!remote){
+    const guide=PadSetup.link("安装手柄固件",()=>({game:"潮汐羽球",onConnect:pads[0].ready||pads[0].phase!=="idle"?null:()=>selectPad(0)}));
+    guide.classList.add("textbtn");$("court-test").after(guide);
+  }
   function showInfo(id) { modal($(id).innerHTML); }
   if(host) {
     document.body.classList.add("bridge-host");

@@ -168,7 +168,7 @@
       if(v.byteLength===4&&v.getUint8(0)===1&&v.getUint8(1)===1&&v.getUint8(2)===this.wireSlot){
         this.lastAck=performance.now();
         const flags=v.getUint8(3);
-        if(!(flags&8)){this.close('这只手柄使用羽球旧固件，请安装随包 1.5 赛车共用固件。');return;}
+        if(!(flags&8)){this.close('手柄固件较旧，请升级到最新的 AI PASSPORT 默认固件，方法见下方「安装手柄固件」。');return;}
         const mode=flags&32?2:1;
         if(!(flags&16)||this.claim!==mode){this.claim=mode;this.ping();return;}
         clearTimeout(this.deadline);this.dual=mode===2;
@@ -423,13 +423,13 @@
       const s=car||link.signals();link.values([s.steer*100,s.throttle*100,car?car.speed*3.6:0]);
     }
   }
-  function firmwareLinks(){
+  /* One firmware for every motion game: the shared guide explains installing it and
+     can start pairing this seat straight away. */
+  function firmwareLinks(label='没有「体感手柄」？安装手柄固件'){
     const links=document.createElement('div');links.className='firmware-links';
-    for(const [title,path] of [['下载共用固件 1.5.1','Tideline-QMI8658A-1.5.1-party.1-partitions.zip'],['刷机说明','上手与刷机.txt']]){
-      const link=document.createElement('a');link.className='fw-link';link.textContent=title;
-      link.href=path;link.download=path;links.append(link);
-    }
-    body.append(links);
+    const link=panelPad,guide=PadSetup.link(label,()=>({game:'海湾竞速',
+      onConnect:link&&!link.ready&&!['connecting','paired'].includes(link.phase)?()=>pairNow(link):null}));
+    guide.classList.add('fw-link');links.append(guide);body.append(links);
   }
   function manage(link){panelPad=link;link.manageExtras=link.ready;pairSheet();}
   function joinNext(){
@@ -478,7 +478,7 @@
   function pairSheet(){
     const link=panelPad,id=seatName(link);
     dialog('pad',link.ready?id+' · 手柄已连接':id+' · 连接手柄');
-    const status=para(link.ready?(link.name+(link.tested?' · 三键测试通过':'')):link.phase==='idle'&&link.message==='待配对'?'打开手柄，在蓝牙列表中选择与手柄屏幕同名的设备。':link.message);
+    const status=para(link.ready?(link.name+(link.tested?' · 三键测试通过':'')):link.phase==='idle'&&link.message==='待配对'?'手柄进入首页的「体感手柄」，在蓝牙列表中选择与手柄屏幕同名的设备。':link.message);
     status.setAttribute('role','status');
     if(link.ready){
       keyLegend(link.dual);
@@ -541,7 +541,7 @@
       padRotation=padRotation===1?3:1;try{localStorage.setItem('tideline.pad.rotation',String(padRotation));}catch(e){}syncWidgets();
     });
     button(row,paused?'返回暂停菜单':'完成测试',()=>{if(link.ready)link.tested=true;afterSetup();},true);
-    firmwareLinks();
+    firmwareLinks('安装或升级手柄固件');
   }
   $('test-pad').onclick=()=>openTest(pad);
   updateCrew();

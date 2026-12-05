@@ -25,7 +25,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 - `site/dist/circuit.js` 建立海湾赛道及按距离、横向偏移采样的位置和朝向。
 - `site/dist/race-model.js` 处理自动加速、路肩减速、碰撞、AI、道具、圈数与名次。
 - `site/dist/race-view.js` 渲染车库和追尾视角，`race.js` 连接网页、手柄和游戏状态。
-- `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。
+- `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。羽球首页和「已准备」菜单有「挥拍练习」：正手、反手、轻挥吊球、加速快挥各两次，小球场按比赛规则显示落点和球速（`badminton/drill.js`）。
+- `site/dist/motion/` 是体感游戏专区：专区页持有唯一的手柄连接，游戏在同源 iframe 里借用，换游戏不用重新配对。未进游戏时手柄上键 / 中键切换、下键进入；「返回专区」或浏览器后退会释放认领、保留连接。本地打开 [http://localhost:8000/motion/](http://localhost:8000/motion/)（iframe 共享连接需要 http 源，不能用 file://）。所有体感游戏共用 AI PASSPORT 默认固件里的「体感手柄」，安装说明只有一份（`motion/pad-setup.js`）：专区每张游戏卡、赛车和羽球的配对面板都有「安装手柄固件」入口，`/motion/#setup` 也会直接打开。安装地址集中在该文件的 `LINKS` 里。
 - `firmware/` 为 ESP-IDF 5.5.3 完整工程，通过 dependencies.lock 锁定依赖。
 
 在本目录执行以下命令生成便携页面、验证两种比赛与体感数据。浏览器回归使用 Playwright，可用 CHROME_BIN 指定 Chrome 可执行文件。iPad球场.command 应与生成的 Tideline-Club.html 同目录。

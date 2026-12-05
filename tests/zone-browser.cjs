@@ -1,0 +1,132 @@
+/* Motion zone: one pairing for every game. The zone holds the link, the pad's keys pick
+   a game, the game borrows the link without a chooser, and leaving releases the claim so
+   the keys come back to the zone. Served over HTTP: same-origin frames need a real origin. */
+const assert=require('node:assert/strict'),path=require('node:path'),http=require('node:http'),fs=require('node:fs');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'../site/dist');
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg',
+  '.webp':'image/webp','.png':'image/png','.json':'application/json','.glb':'model/gltf-binary','.bin':'application/octet-stream'};
+function serve(){
+  return new Promise(ok=>{
+    const server=http.createServer((req,res)=>{
+      let file=path.join(root,decodeURIComponent(new URL(req.url,'http://zone').pathname));
+      if(!file.startsWith(root)){res.writeHead(403);res.end();return;}
+      if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');
+      fs.readFile(file,(err,data)=>{
+        if(err){res.writeHead(404);res.end();return;}
+        res.writeHead(200,{'content-type':types[path.extname(file)]||'application/octet-stream'});res.end(data);
+      });
+    });
+    server.listen(0,'127.0.0.1',()=>ok(server));
+  });
+}
+/* Mirrors the firmware: a claim acks, [1,1,0] releases, keys reach an unclaimed link or a court claim. */
+function mockPad(){
+  const uuid=n=>"97c1000"+n+"-46f9-4b71-b6df-0c6cde4117a0";
+  if(window.top!==window){
+    Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>{window.top.gameChooser=(window.top.gameChooser||0)+1;throw new DOMException("no","NotFoundError");},getDevices:async()=>[]}});
+    return;
+  }
+  class Pad extends EventTarget{
+    constructor(){
+      super();Object.assign(this,{id:"A12B",name:"Passport-A12B",slot:0,mode:0,writes:[],chooser:0,reachable:true,subscribed:false});
+      this.input=new EventTarget();this.input.startNotifications=async()=>{this.subscribed=true;return this.input;};
+      this.out={writeValueWithResponse:async b=>{
+        if(!this.gatt.connected)throw Error("disconnected");
+        const bytes=[...b];this.writes.push(bytes);
+        if(bytes[0]!==1)return;
+        if(bytes.length===3&&bytes[2]===0){this.slot=0;this.mode=0;return;}
+        this.slot=bytes[2];this.mode=bytes[3]||0;
+        setTimeout(()=>this.notify([1,1,this.slot,3|8|32|64|128|(this.mode===1||this.mode===2?16:0)]),5);
+      }};
+      this.gatt={connected:false,
+        connect:async()=>{if(!this.reachable)throw Error("unreachable");this.gatt.connected=true;
+          return {getPrimaryService:async()=>({getCharacteristic:async id=>id===uuid(2)?this.input:this.out})};},
+        disconnect:()=>{if(!this.gatt.connected)return;this.gatt.connected=false;this.subscribed=false;this.slot=0;
+          setTimeout(()=>this.dispatchEvent(new Event("gattserverdisconnected")),0);}};
+    }
+    notify(bytes){this.input.value=new DataView(Uint8Array.from(bytes).buffer);this.input.dispatchEvent(new Event("characteristicvaluechanged"));}
+    key(k){if(this.subscribed&&(!this.slot||this.mode===0))this.notify([3,k]);}
+    exitPadMode(){this.reachable=false;this.gatt.disconnect();}
+  }
+  window.pad=new Pad();
+  Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>{window.pad.chooser++;return window.pad;},getDevices:async()=>[]}});
+}
+async function run(){
+  const server=await serve(),base='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader']});
+  const shots=process.env.ZONE_QA;
+  try{
+    const p=await browser.newPage({viewport:{width:1180,height:760}}),errors=[];
+    p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockPad);
+    await p.goto(base+'/motion/');
+    const chip=p.locator('#chip-text'),cards=p.locator('.card');
+    assert.equal(await cards.count(),2);assert.equal(await chip.textContent(),'手柄未连接');
+    if(shots)await p.screenshot({path:path.join(shots,'zone-idle.png')});
+    /* Every game card carries the firmware entry; all games share one guide. */
+    const guide=p.locator('dialog.pad-setup');
+    await p.locator('.tile').first().getByRole('link',{name:'安装手柄固件'}).click();await guide.waitFor();
+    assert.match(await guide.locator('.ps-lead').textContent(),/海湾竞速/);
+    assert.equal(await guide.getByRole('link',{name:/网页刷机/}).getAttribute('href'),'https://ai-passport.folotoy.cn/tools/web-flasher/');
+    if(shots)await p.screenshot({path:path.join(shots,'zone-setup.png')});
+    await guide.getByRole('button',{name:'知道了'}).click();await guide.waitFor({state:'hidden'});
+    assert.equal(await p.evaluate(()=>pad.chooser),0);
+    await p.locator('#connect').click();
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
+    assert.equal(await p.evaluate(()=>pad.chooser),1);
+    assert.equal(await p.locator('#connect').textContent(),'断开手柄');
+    const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
+    await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
+    await p.evaluate(()=>pad.key(1));assert.equal(await current(),0);
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),1);
+    if(shots)await p.screenshot({path:path.join(shots,'zone-linked.png')});
+    /* Bottom opens the focused game; it borrows the zone's link with no chooser. */
+    await p.evaluate(()=>pad.key(2));
+    await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1);
+    assert.equal(await p.locator('#playing').textContent(),'潮汐羽球');
+    assert.match(p.url(),/#badminton$/);
+    const game=p.frameLocator('#stage iframe');
+    await game.locator('#paddle-0').filter({hasText:'体感就绪'}).waitFor();
+    assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),1,'keys belong to the game while it claims the pad');
+    if(shots)await p.screenshot({path:path.join(shots,'zone-game.png')});
+    /* Back releases the claim but keeps the link; the keys pick games again. */
+    await p.locator('#back').click();
+    await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
+    assert(await p.evaluate(()=>pad.gatt.connected&&pad.subscribed));
+    assert.deepEqual(await p.evaluate(()=>pad.writes.at(-1)),[1,1,0]);
+    assert.doesNotMatch(p.url(),/#/);
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),0);
+    /* The race borrows the same link; browser Back returns to the zone. */
+    await p.evaluate(()=>pad.key(2));
+    await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1,null,{timeout:20000});
+    assert.equal(await p.locator('#playing').textContent(),'海湾竞速');
+    assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
+    await p.evaluate(()=>history.back());
+    await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
+    assert.equal(await p.evaluate(()=>pad.chooser),1,'one pairing for the whole session');
+    /* Disconnect from the page. */
+    await p.locator('#connect').click();
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='已断开手柄'&&!pad.gatt.connected);
+    /* Long press on the device: the link drops and the pad stops advertising. */
+    await p.locator('#connect').click();
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent.endsWith('已连接'));
+    await p.evaluate(()=>pad.exitPadMode());
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent.includes('正在重连'));
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent.startsWith('手柄已断开'),null,{timeout:9000});
+    assert.equal(await p.locator('#connect').textContent(),'连接手柄');
+    /* Deep link opens a game straight away, before any pad is connected. */
+    await p.goto(base+'/motion/#badminton');
+    await p.waitForFunction(()=>!document.querySelector('#stage').hidden);
+    assert.equal(await p.locator('#playing').textContent(),'潮汐羽球');
+    /* #setup opens the guide (games and uploads link here); connecting from it pairs and clears the hash. */
+    await p.goto(base+'/motion/index.html#setup');
+    await guide.waitFor();
+    await guide.getByRole('button',{name:'去连接手柄'}).click();
+    await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
+    assert.equal(await p.evaluate(()=>location.hash),'');
+    assert.deepEqual(errors,[]);
+    console.log('Motion zone: one pairing, pad keys pick games, games borrow the link, release on leave, disconnect and device exit passed.');
+  }finally{await browser.close();server.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

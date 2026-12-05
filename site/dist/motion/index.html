@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111213">
+<title>体感游戏专区 · AI PASSPORT</title><link rel="icon" href="data:,"><link rel="stylesheet" href="zone.css"></head>
+<body>
+<header class="bar">
+<a class="brand" href="./" id="home">AI PASSPORT<b>//</b><span>体感游戏专区</span></a>
+<button type="button" class="back" id="back" hidden>← 返回专区</button>
+<strong class="playing" id="playing" hidden></strong>
+<div class="chip" id="chip" data-state="idle" aria-live="polite"><i aria-hidden="true"></i><span id="chip-text">手柄未连接</span></div>
+<button type="button" class="connect" id="connect">连接手柄</button>
+</header>
+<main id="hall">
+<section class="intro">
+<div class="intro-copy"><span class="kicker">MOTION PLAY</span><h1>连一次手柄，<br>专区里的游戏都能直接玩</h1><p id="support">换游戏不用重新配对。手柄上按上键、中键切换游戏，下键进入。</p></div>
+<div class="howto">
+<ol class="steps" aria-label="连接步骤">
+<li><b>1</b><span>设备首页进入<br><em>「体感手柄」</em></span></li>
+<li><b>2</b><span>点右上角<br><em>「连接手柄」</em></span></li>
+<li><b>3</b><span>在列表里选择<br><em>【Passport-XXXX】</em></span></li>
+</ol>
+<p class="setup-note" id="setup-note">手柄首页没有「体感手柄」？<a id="setup" href="#setup">安装手柄固件</a>，所有体感游戏共用，装一次就行。</p>
+</div>
+</section>
+<section class="games" aria-labelledby="games-title">
+<div class="games-head"><h2 id="games-title">全部游戏</h2><span id="hint">点击卡片开始游戏</span></div>
+<div class="grid" id="grid"></div>
+</section>
+<footer><span>FOLOTOY AI PASSPORT</span><span>需电脑 Chrome / Edge · 手柄长按下键 3 秒退出手柄模式</span></footer>
+</main>
+<section class="stage" id="stage" hidden></section>
+<script src="pad-setup.js"></script>
+<script src="zone.js"></script>
+</body></html>

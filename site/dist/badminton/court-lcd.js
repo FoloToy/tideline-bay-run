@@ -3,7 +3,7 @@
 (function(root){
   'use strict';
   const menuKeys='L/R PICK  MID OK';
-  const labels={test:'TEST SWING',finishTest:'DONE TEST',play:'START MATCH',next:'NEXT PAD',
+  const labels={drill:'SWING DRILL',skipDrill:'SKIP STEP',finishDrill:'DONE DRILL',test:'TEST SWING',finishTest:'DONE TEST',play:'START MATCH',next:'NEXT PAD',
     home:'HOME',connect:'PAIR PAD',resume:'RESUME',restart:'RESTART',again:'PLAY AGAIN'};
   function frame(m){
     const who='P'+(m.id+1),title=who+' 潮汐羽球',score=m.score||'0 : 0';
@@ -14,6 +14,7 @@
       case 'pair':return [who+' 已配对','PAIR P'+(m.next+1),'SELECT ON WEB'];
       case 'ready':return [who+' READY',action,menuKeys];
       case 'test':return [who+' SWING TEST','HITS '+Math.min(99999,m.hits||0),'MID: DONE'];
+      case 'drill':return [who+' SWING DRILL',m.step||'',m.done?menuKeys:'SWING NOW'];
       case 'reserve':return [who+' 已配对','等待比赛','STANDBY'];
       case 'pause':return [who+' 暂停',score,'MID: '+action];
       case 'over':return [who+(m.won?' 你赢了':' 你输了'),score,'MID: '+action];
