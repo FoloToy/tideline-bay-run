@@ -123,7 +123,10 @@
     $("play").disabled=host;
     const connected=pads.slice(0,needed).filter(p=>p.ready).length;
     updateText("input-status",canPlay()? (needed+" 只手柄已就绪") : "已就绪 "+connected+" / "+needed);
-    $("setup-jump").hidden=canPlay();
+    const linking=pads.slice(0,needed).some(p=>p.phase==="connecting"),jump=$("setup-jump");
+    jump.dataset.phase=canPlay()?"paired":linking?"connecting":"idle";
+    const jumpText=jump.querySelector("span"),jumpLabel=canPlay()?"手柄已连接":linking?"正在连接":"连接手柄";
+    if(jumpText.textContent!==jumpLabel)jumpText.textContent=jumpLabel;
     if($("resume"))$("resume").disabled=!canPlay();
     if($("relink")) {
       const missing=pads.slice(0,needed).find(p=>!p.ready);
@@ -322,7 +325,7 @@
   $("court-test").onclick=()=>showTest(Math.max(0,pads.findIndex(p=>p.ready)));
   if(!remote){
     const guide=PadSetup.link("安装手柄固件",()=>({game:"潮汐羽球",onConnect:pads[0].ready||pads[0].phase!=="idle"?null:()=>selectPad(0)}));
-    guide.classList.add("textbtn");$("court-test").after(guide);
+    guide.classList.add("textbtn","play-link");$("court-test").after(guide);
   }
   function showInfo(id) { modal($(id).innerHTML); }
   if(host) {

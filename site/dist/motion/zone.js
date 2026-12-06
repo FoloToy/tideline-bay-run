@@ -7,16 +7,13 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
-  const GAMES = [
-    {id: "race", title: "海湾竞速", url: "../index.html", art: "../coast.jpg",
-     tags: ["驾驶", "1–4 人"], grip: "横握 · 倾斜转向", pad: "Motion 版 · 默认固件「体感手柄」",
-     desc: "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。"},
-    {id: "badminton", title: "潮汐羽球", url: "../badminton/index.html", art: "../badminton/assets/keyart.webp",
-     tags: ["挥拍", "1–4 人"], grip: "竖握 · 挥动击球", pad: "Motion 版 · 默认固件「体感手柄」",
-     desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"}
-  ];
+  /* 游戏清单在 games.js，专区大厅、顶栏切换和游戏页头共用。 */
+  const GAMES = window.MotionGames.list.map(game => ({...game, url: "../" + game.page, art: "../" + game.art}));
   const RETRY_MS = [700, 1500, 2500];
   const zone = {version: 1, device: null};
+  /* 游戏页（play-shell.js）通过这两个入口切换游戏、回到大厅，手柄连接保持不变。 */
+  zone.open = id => { const i = GAMES.findIndex(game => game.id === id); if (i >= 0) open(i); };
+  zone.home = () => { if (current) $("back").onclick(); };
   window.PassportZone = zone;
   let device = null, input = null, output = null, generation = 0, retries = 0, everLinked = false;
   let focus = 0, current = null;
@@ -56,6 +53,12 @@
       $("grid").append(tile); cards.push(card);
     }
     mark(0);
+    for (const [i, game] of GAMES.entries()) {
+      const tab = document.createElement("a");
+      tab.href = "#" + game.id; tab.dataset.game = game.id; tab.textContent = game.title;
+      tab.onclick = event => { event.preventDefault(); open(i); };
+      $("tabs").append(tab);
+    }
   }
   function mark(i, scroll = false) {
     focus = (i + cards.length) % cards.length;
@@ -70,19 +73,25 @@
   const nudge = () => $("setup-note").classList.add("nudge");
   const gameFromHash = () => GAMES.findIndex(g => "#" + g.id === location.hash);
 
+  /* 在游戏之间切换时替换当前记录，浏览器后退始终回到专区大厅。 */
   function open(i, push = true) {
     const game = GAMES[i];
-    if (!game) return;
+    if (!game || game === current) return;
+    const switching = Boolean(current && history.state && history.state.game);
     if (current) leaveGame();
     mark(i); current = game;
     frame = document.createElement("iframe");
     frame.title = game.title; frame.allow = "bluetooth; fullscreen; autoplay"; frame.src = game.url;
     frame.addEventListener("load", () => frame && frame.focus());
     $("stage").replaceChildren(frame);
-    $("hall").hidden = true; $("stage").hidden = false; $("back").hidden = false;
+    $("hall").hidden = true; $("stage").hidden = false; $("back").hidden = false; $("tabs").hidden = false;
+    document.body.classList.add("is-playing");
     $("playing").textContent = game.title; $("playing").hidden = false;
+    for (const tab of $("tabs").children) {
+      if (tab.dataset.game === game.id) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+    }
     document.title = game.title + " · 体感游戏专区";
-    if (push) history.pushState({game: game.id}, "", "#" + game.id);
+    if (push) history[switching ? "replaceState" : "pushState"]({game: game.id}, "", "#" + game.id);
   }
   function leaveGame() {
     try { frameWindow()?.PassportPad?.leaveZone?.(); } catch (e) {}
@@ -91,7 +100,8 @@
     if (!current) return;
     leaveGame();
     current = null; frame.remove(); frame = null;
-    $("stage").hidden = true; $("hall").hidden = false; $("back").hidden = true; $("playing").hidden = true;
+    $("stage").hidden = true; $("hall").hidden = false; $("back").hidden = true; $("playing").hidden = true; $("tabs").hidden = true;
+    document.body.classList.remove("is-playing");
     document.title = "体感游戏专区 · AI PASSPORT";
     if (!fromHistory && location.hash) history.replaceState(null, "", location.pathname + location.search);
     release();
