@@ -133,8 +133,8 @@ async function main(){
       });
       assert.deepEqual(await sheet.locator('.crew-result span').allTextContents(),times);
       for(const p of positions)await wait(({seat,rank})=>{
-        const log=rigs[seat-1].frames,j=log.lastIndexOf(seat+'P / FINISH');
-        return j>=0 && log[j+1]==='POS '+rank+' / 6';
+        const log=rigs[seat-1].frames,j=log.lastIndexOf(seat+'P 冲线');
+        return j>=0 && log[j+1]==='第 '+rank+' / 6 名';
       },p);
       await button('返回车库').click();
     }
@@ -150,7 +150,7 @@ async function main(){
       if(n<3){await leaveRace();continue;}
       await inspectWorld(page,n);
       if(n===4){
-        for(let i=0;i<4;i++)await wait(i=>rigs[i].frames.some(f=>f.startsWith((i+1)+'P LAP 1/3 POS ')),i);
+        for(let i=0;i<4;i++)await wait(i=>rigs[i].frames.some(f=>f.startsWith((i+1)+'P 1/3圈 第')),i);
         // Press the item key on 3P while everyone still has their starting disc.
         await key(2,4);
         const items=await page.evaluate(()=>rig.state.cars.slice(0,4).map(c=>c.item));

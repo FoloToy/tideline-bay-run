@@ -103,7 +103,7 @@ async function run() {
       await page.waitForFunction(()=>document.querySelector("#cue").textContent==="P2得分");
     }
     await page.waitForFunction(()=>rig.devices.A001.frames.at(-1)?.[0]==="P1 你输了" && rig.devices.B002.frames.at(-1)?.[0]==="P2 你赢了");
-    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","MID: PLAY AGAIN"]);
+    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","中:再来一局"]);
     await page.evaluate(()=>{rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);});await page.locator('[data-mode="solo"]').click();
     await play.click();await page.waitForFunction(()=>document.querySelector("#cue").textContent==="你发球");
     await page.evaluate(()=>rig.devices.A001.notify([3,2]));

@@ -16,13 +16,13 @@ window.BayTutorial = (() => {
             dual:['按底边最左边的键','你拿到了「涡轮加速」，用掉它冲一段'],single:['按下键','你拿到了「涡轮加速」，用掉它冲一段']}
   };
   const lcd = {
-    left:  {dual:'LEFT HAND DOWN',single:'LEFT EDGE DOWN',other:'STEER LEFT'},
-    right: {dual:'RIGHT HAND DOWN',single:'RIGHT EDGE DOWN',other:'STEER RIGHT'},
-    gas:   {dual:'PUSH TOP FORWARD',other:'ACCELERATE'},
-    brake: {dual:'PULL TOP BACK',other:'BRAKE'},
-    item:  {dual:'LEFT KEY = ITEM',single:'LOWER KEY = ITEM',other:'USE ITEM'},
-    box:   {other:'DRIVE THRU ? BOX'},
-    win:   {other:'3 LAPS, BE FIRST'}
+    left:  {dual:'左手压低左转',single:'左侧压低左转',other:'向左转向'},
+    right: {dual:'右手压低右转',single:'右侧压低右转',other:'向右转向'},
+    gas:   {dual:'上边前压加速',other:'前压加速'},
+    brake: {dual:'上边回拉刹车',other:'回拉刹车'},
+    item:  {dual:'最左键用道具',single:'按下键用道具',other:'使用道具'},
+    box:   {other:'撞问号补给箱'},
+    win:   {other:'跑完3圈获胜'}
   };
   const STEPS = [
     {id:'left',  title:'转向 · 左', hold:.7, ok:s=>s.steer<-.45},
@@ -110,9 +110,9 @@ window.BayTutorial = (() => {
       return '';
     }
     lcd(){
-      const step=this.steps?.[this.index];if(!step)return ['TUTORIAL','DONE','CHECK ON WEB'];
+      const step=this.steps?.[this.index];if(!step)return ['新手教学','已完成','查看网页'];
       const t=lcd[step.id];
-      return ['TUTORIAL '+(this.index+1)+'/'+this.steps.length,this.doneAt?'NICE!':(t[this.source]||t.other),'KEYS DOWN USB-C UP'];
+      return ['教学 '+(this.index+1)+'/'+this.steps.length,this.doneAt?'做得好':(t[this.source]||t.other),'三键朝下横握'];
     }
   }
   return Tutorial;

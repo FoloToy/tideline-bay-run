@@ -20,7 +20,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     await p.locator('#connect').click();
     await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED'));
+    await p.waitForFunction(()=>rig.frames.includes('已连接'));
     assert.equal(await connectLabel(),'手柄已连接');
     await p.locator('#close').click();
     await p.evaluate(()=>{rig.angle=0;rig.drive();window.driveTimer=setInterval(rig.drive,40);});

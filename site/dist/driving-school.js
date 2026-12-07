@@ -1,15 +1,15 @@
 /* The diagrams and calibration prompts use the same player-relative grip. */
 const landscapePoses={
-  center:['竖起手柄','屏幕朝自己，USB-C 在上，三颗键在下。','KEYS DOWN'],
-  left:['左手那侧压低','左手压低，右手稍抬。保持住。','LEFT HAND DOWN'],
-  right:['右手那侧压低','右手压低，左手稍抬。保持住。','RIGHT HAND DOWN'],
-  up:['前压上边加速','两手同高，把 USB-C 上边往前压。','PUSH TO ACCEL'],
-  down:['回拉上边刹车','把 USB-C 上边往自己收，回正后巡航。','PULL TO BRAKE']
+  center:['竖起手柄','屏幕朝自己，USB-C 在上，三颗键在下。','三键朝下'],
+  left:['左手那侧压低','左手压低，右手稍抬。保持住。','左手压低'],
+  right:['右手那侧压低','右手压低，左手稍抬。保持住。','右手压低'],
+  up:['前压上边加速','两手同高，把 USB-C 上边往前压。','上边前压'],
+  down:['回拉上边刹车','把 USB-C 上边往自己收，回正后巡航。','上边回拉']
 };
 const portraitPoses={
-  center:['竖握放平','1.4 单轴手柄请竖握，屏幕朝上，挂绳孔朝赛道，三键在右边。','HOLD CENTER'],
-  left:['压低左侧','轻轻压低左侧长边，稳住，记录舒服的左转幅度。','LEFT EDGE DOWN'],
-  right:['压低右侧','回到水平，再轻轻压低右侧的三键长边。','RIGHT EDGE DOWN']
+  center:['竖握放平','1.4 单轴手柄请竖握，屏幕朝上，挂绳孔朝赛道，三键在右边。','保持居中'],
+  left:['压低左侧','轻轻压低左侧长边，稳住，记录舒服的左转幅度。','左侧压低'],
+  right:['压低右侧','回到水平，再轻轻压低右侧的三键长边。','右侧压低']
 };
 const poseChoices=[['center','握法'],['left','左转'],['right','右转'],['up','加速'],['down','刹车']];
 class PosePlayback{

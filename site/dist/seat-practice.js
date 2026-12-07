@@ -2,12 +2,12 @@
 (() => {
   'use strict';
   const STEPS=[
-    {id:'grip',name:'握好手柄',lcd:'GRIP',action:'SCREEN TO YOU',tip:'双手分握两端，屏幕朝自己。USB-C 在顶边，三键朝地面，竖直稳住。',key:'Enter',keyName:'回车',manual:'松开方向与油门，按住回车或下方按钮确认中位。'},
-    {id:'left',name:'向左转',lcd:'TURN LEFT',action:'LEFT SIDE DOWN',tip:'像转方向盘一样，左手降低、右手抬高，保持片刻。',key:'ArrowLeft',keyName:'←',manual:'按住 ←、A 或下方左转按钮。'},
-    {id:'right',name:'向右转',lcd:'TURN RIGHT',action:'RIGHT SIDE DOWN',tip:'右手降低、左手抬高，保持片刻。',key:'ArrowRight',keyName:'→',manual:'按住 →、D 或下方右转按钮。'},
-    {id:'down',name:'回拉刹车',lcd:'BRAKE',action:'USB EDGE TO YOU',tip:'两手同高。把顶部 USB-C 长边向胸前回拉，直到出现刹车输入。',key:'ArrowDown',keyName:'↓',manual:'按住 ↓、S 或下方刹车按钮。'},
-    {id:'up',name:'前压加速',lcd:'ACCELERATE',action:'PUSH USB AWAY',tip:'两手同高。把顶部 USB-C 长边向赛道前压，直到出现油门输入。',key:'ArrowUp',keyName:'↑',manual:'按住 ↑、W 或下方加速按钮。'},
-    {id:'item',name:'扔出道具',lcd:'USE ITEM',action:'PRESS LEFT KEY',tip:'按一下底边最左侧的实体键，再松开。',key:'Space',keyName:'空格',manual:'按一次空格或下方道具按钮。'}
+    {id:'grip',name:'握好手柄',lcd:'握好手柄',action:'屏幕朝自己',tip:'双手分握两端，屏幕朝自己。USB-C 在顶边，三键朝地面，竖直稳住。',key:'Enter',keyName:'回车',manual:'松开方向与油门，按住回车或下方按钮确认中位。'},
+    {id:'left',name:'向左转',lcd:'向左转',action:'左手压低',tip:'像转方向盘一样，左手降低、右手抬高，保持片刻。',key:'ArrowLeft',keyName:'←',manual:'按住 ←、A 或下方左转按钮。'},
+    {id:'right',name:'向右转',lcd:'向右转',action:'右手压低',tip:'右手降低、左手抬高，保持片刻。',key:'ArrowRight',keyName:'→',manual:'按住 →、D 或下方右转按钮。'},
+    {id:'down',name:'回拉刹车',lcd:'回拉刹车',action:'上边回拉',tip:'两手同高。把顶部 USB-C 长边向胸前回拉，直到出现刹车输入。',key:'ArrowDown',keyName:'↓',manual:'按住 ↓、S 或下方刹车按钮。'},
+    {id:'up',name:'前压加速',lcd:'前压加速',action:'上边前压',tip:'两手同高。把顶部 USB-C 长边向赛道前压，直到出现油门输入。',key:'ArrowUp',keyName:'↑',manual:'按住 ↑、W 或下方加速按钮。'},
+    {id:'item',name:'扔出道具',lcd:'使用道具',action:'按最左键',tip:'按一下底边最左侧的实体键，再松开。',key:'Space',keyName:'空格',manual:'按一次空格或下方道具按钮。'}
   ];
   const oldTips={grip:'挂绳孔朝赛道，屏幕朝上，三键在右侧，稳住中位。',left:'保持原握向，把左侧压低。',right:'保持原握向，把右侧压低。',item:'按一下右侧最下方的确定键，再松开。'};
   const normalKey={KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyW:'ArrowUp',KeyS:'ArrowDown'};
@@ -183,10 +183,10 @@
         throttle:Number(down('ArrowUp'))-Number(down('ArrowDown')),edge,held:down('Space')?4:0,now});
     }
     lcd(){
-      if(this.done)return ['PRACTICE DONE','BACK TO READY',''];
+      if(this.done)return ['练习完成','返回准备',''];
       const s=this.step;
-      return ['PRACTICE '+(this.index+1)+'/'+this.steps.length,s.lcd,
-        this.keyboard?shortKey[s.id]:!this.dual&&s.id==='item'?'PRESS BOTTOM KEY':!this.dual&&s.id==='grip'?'SCREEN FACE UP':s.action];
+      return ['练习 '+(this.index+1)+'/'+this.steps.length,s.lcd,
+        this.keyboard?shortKey[s.id]:!this.dual&&s.id==='item'?'按下键用道具':!this.dual&&s.id==='grip'?'屏幕朝上':s.action];
     }
     cleanup(){cancelAnimationFrame(this.frame);this.size?.disconnect();this.listeners.abort();}
     stop(){this.stopped=true;this.cleanup();this.root.remove();}

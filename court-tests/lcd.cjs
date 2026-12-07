@@ -6,7 +6,7 @@ function verify(lines){
  assert.equal(lines.length,3);
  for(const line of lines){
    assert.equal(typeof line,'string');assert(Buffer.byteLength(line,'utf8')<=18,'18-byte MTU field: '+line);
-   assert([...line].every(c=>c>=' '&&c<='~'||nonAscii.has(c)),'original gamepad firmware glyphs: '+line);
+   assert([...line].every(c=>c>=' '&&c<='~'||nonAscii.has(c)||/[一-鿿　-〿＀-￯·]/u.test(c)),'supported GB2312/ASCII glyphs: '+line);
  }
 }
 const actions=['home','next','connect','test','finishTest','play','resume','restart','again'];

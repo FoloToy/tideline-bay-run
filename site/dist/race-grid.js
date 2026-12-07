@@ -277,11 +277,11 @@ window.BayStartingGrid=class BayStartingGrid {
     const target=this.seats.find(t=>t.picker?.owner===s);
     if(target){
       const {devices,index}=target.picker;
-      return [id+' / ADD '+(target.index+1)+'P',index<devices.length?devices[index].name||'LAST PAD':index===devices.length?'PAIR ON COMPUTER':'BACK','L/R PICK  MID OK'];
+      return [id+' 添加'+(target.index+1)+'P',index<devices.length?devices[index].name||'上次手柄':index===devices.length?'电脑配对':'返回','左右选 确认'];
     }
     if(s.practice){const lines=s.practice.lcd();return [id+' '+lines[0],lines[1],lines[2]];}
-    const names={model:'CAR',paint:'PAINT',kit:'KIT',ready:'READY',undo:'CANCEL READY',practice:'PRACTICE',launch:'START RACE'};
-    const title=s.cursor.startsWith('add')?'ADD '+(Number(s.cursor.slice(3))+1)+'P':names[s.cursor]||'SELECT';
-    return [id+(s.ready?' / READY':' / GARAGE'),s.edit?s.pad.build[s.edit].toUpperCase():title,s.edit?'L/R PICK  MID SAVE':'L/R PICK  MID OK'];
+    const names={model:'车型',paint:'车漆',kit:'配件',ready:'准备',undo:'取消准备',practice:'练习',launch:'开始比赛'};
+    const title=s.cursor.startsWith('add')?'添加'+(Number(s.cursor.slice(3))+1)+'P':names[s.cursor]||'选择';
+    return [id+(s.ready?' 已就绪':' 车库'),s.edit?s.pad.build[s.edit]:title,s.edit?'左右选 保存':'左右选 确认'];
   }
 };
