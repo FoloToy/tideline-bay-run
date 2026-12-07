@@ -23,16 +23,16 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     await p.evaluate(()=>{rig.dual=true;rig.widgets=true;rig.angle=90;rig.pitch=0;});
     await p.locator('#connect').click();await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.mode===2&&rig.frames.includes('CONNECTED'));
+    await p.waitForFunction(()=>rig.mode===2&&rig.frames.includes('已连接'));
     await p.evaluate(()=>{rig.drive();window.t=setInterval(rig.drive,40);});
     await p.locator('#close').click();
 
     // Garage: landscape, live tilt bars, menu keys, local grip guard on the pad's own roll.
-    await waitKeys('PREV|OK|NEXT');
+    await waitKeys('上|确认|下');
     const garage=await p.evaluate(()=>rig.layout);
     assert.equal(garage.rotation,1);
     assert.deepEqual(garage.widgets.map(w=>w.type),[3,3,5,6]);
-    assert.deepEqual([garage.widgets[3].src,garage.widgets[3].range,garage.widgets[3].label],[0x10,70,'KEYS DOWN!']);
+    assert.deepEqual([garage.widgets[3].src,garage.widgets[3].range,garage.widgets[3].label],[0x10,70,'三键朝下']);
     await p.evaluate(()=>{rig.angle=70;rig.pitch=90;});           // right hand down 20 degrees
     await p.waitForFunction(()=>rig.values[0]>30);
     await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});
@@ -43,14 +43,14 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.locator('.grid-seat[data-slot="1"] [data-action="ready"]').click();
     await p.locator('.grid-launch').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
-    await waitKeys('ITEM|R >|< L');
-    assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('KM/H'));
+    await waitKeys('道具|右|左');
+    assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('时速'));
     await p.waitForFunction(()=>rig.values[2]>60);
-    assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P LAP 1/3 POS '))));
+    assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P 1/3圈 第'))));
 
     // Pause: the screen keeps the landscape grip and shows only the menu keys.
     await p.keyboard.press('Escape');await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
-    await waitKeys('PREV|OK|NEXT');
+    await waitKeys('上|确认|下');
     assert.equal(await p.evaluate(()=>rig.layout.widgets.length),1);
     await p.getByRole('button',{name:'返回车库'}).click();
 

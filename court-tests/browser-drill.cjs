@@ -32,7 +32,7 @@ async function run(){
   await swing(150,127);await swing(160,127);
   assert.equal(await now.textContent(),'加速快挥');
   const lcd=await p.evaluate(()=>rig.devices.A001.frames.at(-1));
-  assert.deepEqual(lcd,['P1 SWING DRILL','FAST SWING 0/2','SWING NOW']);
+  assert.deepEqual(lcd,['P1 挥拍练习','加速快挥 0/2','现在挥拍']);
   await swing(300,127);assert.match(await live.textContent(),/再快一点/);
   await swing(700,127);await swing(900,127);
   await p.waitForFunction(()=>document.querySelector('#sheet-content > p').textContent.includes('练习完成'));
@@ -43,7 +43,7 @@ async function run(){
   if(process.env.COURT_QA)await p.screenshot({path:path.join(process.env.COURT_QA,'badminton-drill.png')});
   const frames=await p.evaluate(()=>rig.devices.A001.frames);
   for(const frame of frames)for(const line of frame)assert(Buffer.byteLength(line)<=18,line);
-  assert.deepEqual(frames.at(-1),['P1 SWING DRILL','DRILL DONE','L/R PICK  MID OK']);
+  assert.deepEqual(frames.at(-1),['P1 挥拍练习','练习完成','左右选 确认']);
   await p.evaluate(()=>{const d=rig.devices.A001;d.notify([3,1]);});
   await p.waitForFunction(()=>window.played||!document.querySelector('#court').hidden);
   assert.deepEqual(errors,[]);

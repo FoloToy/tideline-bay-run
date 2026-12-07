@@ -7,13 +7,13 @@
   "use strict";
   const DROP=.37, FAST=.68, SIDE=.15, NEED=2, LENIENT=4;
   const STEPS=[
-    {id:"forehand",title:"正手挥拍",lcd:"FOREHAND",goal:"中等力度挥 2 次",
+    {id:"forehand",title:"正手挥拍",lcd:"正手挥拍",goal:"中等力度挥 2 次",
      how:"手心朝前，从持拍手这一侧向前上方挥出，像打高远球。"},
-    {id:"backhand",title:"反手挥拍",lcd:"BACKHAND",goal:"朝正手的另一侧挥 2 次",
+    {id:"backhand",title:"反手挥拍",lcd:"反手挥拍",goal:"朝正手的另一侧挥 2 次",
      how:"手背朝前，从身体另一侧向前挥出。球会飞向和正手相反的一路。"},
-    {id:"drop",title:"轻挥吊球",lcd:"LIGHT DROP",goal:"轻挥 2 次",
+    {id:"drop",title:"轻挥吊球",lcd:"轻挥吊球",goal:"轻挥 2 次",
      how:"放慢手腕，轻轻一送，球会落在网前。"},
-    {id:"fast",title:"加速快挥",lcd:"FAST SWING",goal:"快挥 2 次",
+    {id:"fast",title:"加速快挥",lcd:"加速快挥",goal:"快挥 2 次",
      how:"小臂带动手腕快速甩出：挥得越快，球速越快、落点越深；高点迎球就是扣杀。"}
   ];
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -60,7 +60,7 @@
     }
     skip(){if(!this.done)this.advance();}
     /* One pad text line, at most 18 bytes. */
-    lcd(){return this.done?"DRILL DONE":this.current.lcd+" "+this.count+"/"+NEED;}
+    lcd(){return this.done?"练习完成":this.current.lcd+" "+this.count+"/"+NEED;}
   }
   Object.assign(SwingDrill,{STEPS,NEED,DROP,FAST,kind,kmh,flight});
   root.SwingDrill=SwingDrill;

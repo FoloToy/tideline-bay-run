@@ -54,7 +54,7 @@ const dir=path.join(__dirname,'../site/dist');
     await feed({steer:-1,held:1},30);assert.equal(await step(),'left','Button cannot stand in for an IMU gesture');
     for(const [id,input] of [['left',{steer:-.65}],['right',{steer:.65}],['down',{throttle:-.6}],['up',{throttle:.6}]]){
       assert.equal(await step(),id);
-      assert((await lcd()).every(t=>/^[ -~]{0,18}$/.test(t)));
+      assert((await lcd()).every(t=>Buffer.byteLength(t,'utf8')<=18));
       await feed(input,11);
     }
     assert.equal(await step(),'item');assert.equal(await step('b'),'grip');
@@ -64,14 +64,14 @@ const dir=path.join(__dirname,'../site/dist');
     await feed({held:4});assert.equal(await page.evaluate(()=>fixtures.a.done),0);
     await feed();await feed({edge:4,held:4});await feed();
     assert.equal(await page.evaluate(()=>fixtures.a.done),1);
-    assert.equal(await lcd().then(a=>a[0]),'PRACTICE DONE');
+    assert.equal(await lcd().then(a=>a[0]),'练习完成');
     assert.equal(await page.evaluate(()=>fixtures.b.done),0);
     await page.evaluate(()=>{fixtures.a.game.stop();fixtures.b.game.stop();mount('a',{dual:false});});
     assert(!await page.locator('#b .seat-practice').count());
     for(const [id,values] of [['grip',{}],['left',{steer:-.6}],['right',{steer:.6}]]){
       assert.equal(await step(),id);await feed(values,18);
     }
-    assert.equal(await step(),'item');assert.equal((await lcd())[2],'PRESS BOTTOM KEY');
+    assert.equal(await step(),'item');assert.equal((await lcd())[2],'按下键用道具');
     await feed({edge:4,held:4});await feed();assert.equal(await page.evaluate(()=>fixtures.a.done),1);
 
     await page.evaluate(()=>{fixtures.a.game.stop();mount('a',{keyboard:true});});

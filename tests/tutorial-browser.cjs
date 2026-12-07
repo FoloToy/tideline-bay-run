@@ -52,14 +52,14 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     // Skipping from the garage link, with a 1.5 pad: LCD shows the tutorial prompt.
     await p.locator('#connect').click();await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED'));await p.locator('#close').click();
+    await p.waitForFunction(()=>rig.frames.includes('已连接'));await p.locator('#close').click();
     await p.evaluate(()=>{rig.dual=true;});
     await p.locator('#connect').click();await p.getByRole('button',{name:'断开手柄'}).click();
     await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED')&&rig.mode===2);await p.locator('#close').click();
+    await p.waitForFunction(()=>rig.frames.includes('已连接')&&rig.mode===2);await p.locator('#close').click();
     await p.evaluate(()=>{rig.angle=90;rig.pitch=0;rig.drive();window.t=setInterval(rig.drive,40);});
     await p.locator('#tutorial-link').click();
-    await p.waitForFunction(()=>rig.frames.includes('LEFT HAND DOWN'),undefined,{timeout:15000});
+    await p.waitForFunction(()=>rig.frames.includes('左手压低左转'),undefined,{timeout:15000});
     assert.equal(await p.locator('#coach .coach-do').textContent(),'左手那端往下压');
     await p.getByRole('button',{name:'跳过教学'}).click();
     await p.getByRole('heading',{name:'新手教学'}).waitFor();
