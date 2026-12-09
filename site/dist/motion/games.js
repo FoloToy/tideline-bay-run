@@ -15,6 +15,6 @@ window.MotionGames = (() => {
   /* 从某个页面（相对站点根的深度 depth）链到游戏或专区。 */
   const up = depth => "../".repeat(depth);
   const href = (id, depth = 0) => up(depth) + byId(id).page;
-  const zone = () => "/motion/";
+  const zone = (depth = 0) => up(depth) + "motion/";
   return Object.freeze({list: Object.freeze(list), byId, href, zone});
 })();

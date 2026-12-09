@@ -42,7 +42,7 @@
       card.querySelector("h3").textContent = game.title;
       card.querySelector("p").textContent = game.desc;
       const tags = card.querySelector(".tags");
-      for (const text of game.tags) { const tag = document.createElement("span"); tag.textContent = text; tags.append(tag); }
+      for (const text of game.tags) { const tag = document.createElement("span"); if (text.includes("Motion")) tag.className = "motion-only-pill"; tag.textContent = text; tags.append(tag); }
       const grip = document.createElement("span"); grip.className = "grip"; grip.textContent = game.grip; tags.append(grip);
       card.querySelector(".needs").append(game.pad);
       card.onclick = () => open(i);
