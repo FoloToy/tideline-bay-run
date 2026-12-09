@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0d">
-<title>潮汐羽球 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../motion/play-ui.css"><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
+<title>潮汐羽球 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../motion/play-ui.css"><link rel="stylesheet" href="../motion/light-theme.css"><script src="../motion/theme-sync.js"></script><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
 <body data-game="badminton">
 <main id="lobby">
 <header class="mast play-bar">
- <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span>体感游戏</span></a>
- <nav class="play-tabs" aria-label="游戏切换"><a href="../index.html" data-game="race">海湾竞速</a><a data-game="badminton" aria-current="page">潮汐羽球</a></nav>
+ <a class="play-brand" href="/motion/" data-zone-home>AI PASSPORT<b>//</b><span>体感游戏</span></a>
+ <nav class="play-tabs" aria-label="游戏切换"><a href="../" data-game="race">海湾竞速</a><a data-game="badminton" aria-current="page">潮汐羽球</a></nav>
  <div class="play-pad"><button class="play-connect" id="setup-jump"><i class="radio"></i><span>连接手柄</span></button></div>
 </header>
 <div class="spread">
-<div class="play-title"><div><span class="play-kicker">TIDELINE CLUB</span><h1>海岸球场</h1></div><div class="pair-tools play-tools"><button class="textbtn play-link" data-dialog="guide">玩法说明</button><button type="button" class="textbtn play-link" id="court-test" data-play-test>测试手柄</button></div></div>
+<div class="play-title"><div><span class="play-kicker">TIDELINE CLUB <span class="motion-only-pill">仅支持 Motion 版</span></span><h1>海岸球场</h1></div><div class="pair-tools play-tools"><button class="textbtn play-link" data-dialog="guide">玩法说明</button><button type="button" class="textbtn play-link" id="court-test" data-play-test>测试手柄</button></div></div>
 <div class="court-setup">
 <article class="poster play-panel">
 <img class="keyart" src="assets/keyart.webp" alt="夕阳下的海岸羽毛球场，一枚白羽球带着珊瑚色轨迹飞越球网">
@@ -30,7 +30,7 @@
 <div class="desk-actions"><span id="input-status" aria-live="polite">已就绪 0 / 1</span><div class="launch-actions"><button class="play play-primary" id="play"><span class="triangle"></span>开始比赛</button><button type="button" class="play-secondary" id="court-drill">挥拍练习</button></div></div>
 </section></div>
 <section class="pairing" id="pairing" aria-labelledby="pair-heading">
-<div class="pair-guide"><h2 id="pair-heading">本地手柄</h2>
+<div class="pair-guide"><h2 id="pair-heading">本地手柄 <span class="motion-only-pill">仅支持 Motion 版</span></h2>
 <ol id="pair-steps"><li>手柄开机，在首页进入「体感手柄」，打开电脑蓝牙。</li><li>点击配对，选择手柄屏幕上的名称；若系统提示，请确认配对。</li><li>将手柄平放。就绪后可测试挥拍，或跳过测试直接准备。</li></ol>
 <p id="platform-help" hidden></p></div>
 <div class="pair-slots"><div class="slot" id="slot0"><b>P1</b><div><strong id="paddle-0" aria-live="polite">待配对</strong><small id="detail0">第一只手柄</small></div><button id="link0" class="play-secondary play-small">配对 P1</button></div>
