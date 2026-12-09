@@ -9,7 +9,10 @@ window.MotionGames = (() => {
      desc: "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。"},
     {id: "badminton", title: "潮汐羽球", short: "羽球", page: "badminton/index.html", art: "badminton/assets/keyart.webp",
      tags: ["仅支持 Motion 版", "挥拍", "1–4 人"], grip: "竖握 · 挥动击球", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"}
+     desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"},
+    {id: "magic", title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
+     tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "执杖 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
+     desc: "先抽专属魔杖并学习单手执杖，再用经典咒语手势互动试炼与决斗 PK，支持语音念咒。"}
   ];
   const byId = id => list.find(game => game.id === id) || null;
   /* 从某个页面（相对站点根的深度 depth）链到游戏或专区。 */

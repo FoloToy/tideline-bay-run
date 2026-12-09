@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Folo 魔法学院 · 3D 魔杖与决斗</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script>
+</head>
+<body data-game="magic">
+  <div id="app">
+    <main class="stage-wrap">
+      <canvas id="world-canvas"></canvas>
+      <canvas id="trail-canvas"></canvas>
+    </main>
+
+    <header class="topbar">
+      <div class="brand">
+        <a href="../motion/" data-zone-home class="chip-btn" style="padding:5px 10px;">← 专区</a>
+        <div class="brand-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2Z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">FOLO 魔法学院</div>
+          <div class="brand-sub">ARCANE MOTION · 3D STAGE</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills">
+        <button class="nav-btn active" data-nav="ceremony">01 魔杖认主</button>
+        <button class="nav-btn" data-nav="practice">02 魔咒实践</button>
+        <button class="nav-btn" data-nav="duel">03 决斗俱乐部</button>
+        <button class="nav-btn" data-nav="grimoire">魔咒图鉴</button>
+      </nav>
+
+      <div class="top-actions">
+        <button id="tts-toggle" class="chip-btn">语音念咒：开</button>
+        <button id="pad-btn" class="chip-btn"><span class="dot"></span><span id="pad-label">连接 AI PASSPORT</span></button>
+      </div>
+    </header>
+
+    <div id="live-hud" class="live-hud">
+      <span id="hud-text">按住鼠标左键或魔杖 OK 键描出咒语轨迹，松开即施放</span>
+    </div>
+
+    <!-- Step 1: Welcome Dock (Leaves 3D Candlelit Hall open above) -->
+    <section id="step-welcome" class="bottom-dock glass-dock">
+      <div class="welcome-grid">
+        <div>
+          <div class="kicker">ADMISSION SCROLL // 01</div>
+          <h1 style="font-size:clamp(22px,2.4vw,30px);">欢迎来到 Folo 魔法学院</h1>
+          <p class="sub">
+            选定你的学院纹章，开启奥利凡德魔杖认主仪式。支持实体 <b>AI PASSPORT Motion</b> 蓝牙握持感应与鼠标/触控试玩。
+          </p>
+          <div id="house-grid" class="house-row"></div>
+        </div>
+        <div class="cta-stack">
+          <button id="btn-connect-wand" class="btn-gold">连接 AI PASSPORT 唤醒魔杖</button>
+          <button id="btn-mouse-start" class="btn-ghost">先用鼠标 / 触控抽魔杖</button>
+          <div id="bt-status" class="sub" style="font-size:12px;color:#fcd34d;min-height:18px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: 3D Wand Box Selection Dock (Sits cleanly under the 3D Velvet Cases) -->
+    <section id="step-draw" class="bottom-dock glass-dock hidden">
+      <div class="kicker">OLLIVANDER'S TEST // 魔杖选择巫师</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:20px;">三只天鹅绒魔杖盒正在台面共鸣</h2>
+        <span class="sub">悬停即可微启盒盖，凭直觉开启属于你的那一盒</span>
+      </div>
+      <div class="box-row">
+        <button class="box-pick" data-box="0">
+          <div class="kicker">CASE I · CRIMSON VELVET</div>
+          <div style="font-size:15px;font-weight:700;">赤焰天鹅绒礼盒</div>
+          <div class="sub" style="font-size:12px;margin-top:3px;">隐约传来凤凰尾羽般的炽热微颤</div>
+        </button>
+        <button class="box-pick" data-box="1">
+          <div class="kicker">CASE II · MIDNIGHT INDIGO</div>
+          <div style="font-size:15px;font-weight:700;">午夜星雾天鹅绒盒</div>
+          <div class="sub" style="font-size:12px;margin-top:3px;">盒缝渗出银蓝色的星辉微光</div>
+        </button>
+        <button class="box-pick" data-box="2">
+          <div class="kicker">CASE III · EMERALD OAK</div>
+          <div style="font-size:15px;font-weight:700;">翡翠秘纹橡木盒</div>
+          <div class="sub" style="font-size:12px;margin-top:3px;">仿佛有古老龙心弦的低沉共鸣</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 2B: Side Wand Certificate (3D Wand rotates center-right!) -->
+    <aside id="step-wand-cert" class="side-panel glass-side hidden">
+      <div class="kicker">WAND REGISTRY // 魔杖认主契约</div>
+      <h2 id="wand-title" style="font-size:20px;">这柄魔杖选择了你</h2>
+      <div id="wand-wood-core" style="font-size:15px;font-weight:700;color:var(--gold-bright);margin-bottom:4px;"></div>
+      <div id="wand-length" class="kicker" style="margin-bottom:10px;"></div>
+      <p id="wand-persona" class="sub" style="margin-bottom:14px;"></p>
+
+      <div class="stat-row"><span>咒语威力</span><div class="stat-bar"><div id="stat-power" class="stat-fill"></div></div><span id="stat-power-v"></span></div>
+      <div class="stat-row"><span>手势灵犀</span><div class="stat-bar"><div id="stat-prec" class="stat-fill"></div></div><span id="stat-prec-v"></span></div>
+      <div class="stat-row"><span>魔力共鸣</span><div class="stat-bar"><div id="stat-aff" class="stat-fill"></div></div><span id="stat-aff-v"></span></div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
+        <button id="btn-to-calibrate" class="btn-gold">第一课：AI PASSPORT 持握校准 →</button>
+        <button id="btn-redraw-wand" class="btn-ghost">重新挑选另一盒魔杖</button>
+      </div>
+    </aside>
+
+    <!-- Step 3: Side Calibration Panel (3D AI PASSPORT floats live on the right!) -->
+    <aside id="step-calibrate" class="side-panel glass-side hidden">
+      <div class="kicker">LESSON 01 // 魔杖持握标定</div>
+      <h2 id="cal-heading" style="font-size:19px;">单手执杖姿势教学</h2>
+      <p id="cal-desc" class="sub">
+        单手握住 AI PASSPORT 下半截，屏幕朝自己倾斜约 40°，顶部 USB-C 口指向屏幕，大拇指轻搭底部中间确认键（OK）。
+      </p>
+      <div id="cal-steps-ui" class="cal-steps"></div>
+      <div id="cal-live-feedback" class="sub" style="color:var(--gold-bright);min-height:20px;margin:8px 0;"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+        <button id="btn-cal-action" class="btn-gold">确认当前姿态</button>
+        <button id="btn-cal-skip" class="btn-ghost">跳过，直接进入 3D 魔咒广场</button>
+      </div>
+    </aside>
+
+    <!-- Practice Slim Left Rail -->
+    <aside id="practice-drawer" class="practice-rail glass-side hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div class="kicker" style="margin:0;">SPELLBOOK</div>
+          <h3 style="margin:2px 0 0;font-size:15px;">环球魔咒实践</h3>
+        </div>
+        <button id="toggle-guide" class="chip-btn" style="padding:5px 9px;font-size:11px;">星轨引导：开</button>
+      </div>
+      <div id="spell-list" class="spell-list"></div>
+      <button id="btn-go-duel" class="btn-gold" style="padding:10px 12px;font-size:13px;">前往 3D 决斗俱乐部 →</button>
+    </aside>
+
+    <!-- Practice Prop Callout -->
+    <div id="spot-banner" class="spot-callout glass-dock hidden">
+      <div class="kicker" id="spot-title">UNIVERSAL SPOT</div>
+      <div id="spot-prop" style="font-family:var(--font-serif);font-size:16px;font-weight:700;margin-bottom:5px;"></div>
+      <div id="spot-hint" class="sub" style="font-size:12px;"></div>
+      <div id="spot-result" class="sub" style="font-size:12px;color:var(--gold-bright);margin-top:8px;"></div>
+    </div>
+
+    <!-- Duel Rival Selection Dock -->
+    <section id="duel-select-overlay" class="bottom-dock glass-dock hidden">
+      <div class="kicker">DUELING CLUB // 决斗俱乐部</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:20px;">选择你的决斗对手</h2>
+        <button id="btn-pvp-local" class="chip-btn">双人同屏 PK（P1 体感 vs P2 键盘 1-8）</button>
+      </div>
+      <div id="rival-list" class="box-row"></div>
+    </section>
+
+    <!-- Duel In-Game HUD -->
+    <div id="duel-hud" class="hidden">
+      <div class="duel-top">
+        <div class="fighter-card glass-side" style="position:static;width:290px;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;">
+            <b id="p1-name">你</b>
+            <span id="p1-hp-text" style="font-family:var(--font-mono);">110/110</span>
+          </div>
+          <div class="bar-wrap"><div id="p1-hp-bar" class="hp-fill" style="width:100%"></div></div>
+          <div class="bar-wrap" style="height:5px;"><div id="p1-mana-bar" class="mana-fill" style="width:50%"></div></div>
+          <div id="p1-status" style="font-size:11px;color:var(--ice);">准备施法</div>
+        </div>
+
+        <div style="pointer-events:auto;margin-top:42px;">
+          <button id="btn-duel-exit" class="chip-btn">← 更换对手</button>
+        </div>
+
+        <div class="fighter-card glass-side" style="position:static;width:290px;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;">
+            <b id="p2-name">对手</b>
+            <span id="p2-hp-text" style="font-family:var(--font-mono);">100/100</span>
+          </div>
+          <div class="bar-wrap"><div id="p2-hp-bar" class="hp-fill" style="width:100%"></div></div>
+          <div class="bar-wrap" style="height:5px;"><div id="p2-mana-bar" class="mana-fill" style="width:50%"></div></div>
+          <div id="p2-status" style="font-size:11px;color:#fca5a5;">严阵以待</div>
+        </div>
+      </div>
+
+      <div id="clash-banner" class="clash-banner hidden">
+        <div style="font-family:var(--font-serif);font-size:16px;font-weight:700;color:var(--gold-bright);">闪回咒对波 · PRIORI INCANTATEM</div>
+        <div class="sub" style="font-size:12px;margin-top:3px;">狂摇魔杖 / 疯狂左右晃动鼠标 或连按空格键压倒对手！</div>
+      </div>
+
+      <div id="duel-bottom" class="duel-bottom glass-dock" style="width:auto;transform:translateX(-50%);bottom:16px;"></div>
+    </div>
+
+    <!-- Grimoire Modal -->
+    <section id="grimoire-overlay" class="modal-backdrop hidden">
+      <div class="grimoire-card glass-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <div class="kicker">STANDARD BOOK OF SPELLS // 魔咒全书</div>
+            <h2 style="margin:0;">八大经典魔咒手势与功效</h2>
+          </div>
+          <button id="btn-close-grimoire" class="btn-ghost" style="padding:8px 16px;">返回 3D 舞台</button>
+        </div>
+        <div id="grimoire-grid" class="grimoire-grid"></div>
+      </div>
+    </section>
+
+    <!-- Bluetooth Sandbox Guide Modal -->
+    <section id="bt-guide-modal" class="modal-backdrop hidden">
+      <div class="glass-modal" style="width:min(520px,100%);padding:24px 26px;">
+        <div class="kicker">WEB BLUETOOTH // 真机连接指引</div>
+        <h2 style="margin:0 0 10px;">当前预览窗暂不支持直接调用系统蓝牙</h2>
+        <p id="bt-guide-reason" class="sub" style="margin-bottom:14px;">
+          Magpie 预览页或内置浏览窗为了安全沙盒隔离禁用了网页蓝牙权限，因此点击无法弹出设备列表。
+        </p>
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--gold-line);margin-bottom:16px;">
+          <div class="kicker" style="margin-bottom:4px;">请用桌面 GOOGLE CHROME 或 EDGE 打开</div>
+          <div style="font-family:var(--font-mono);font-size:15px;color:var(--gold-bright);word-break:break-all;">http://127.0.0.1:8788/</div>
+          <div class="sub" style="font-size:12px;margin-top:6px;">实体 AI PASSPORT 开机进入「体感手柄」页面后，即可在该页面一键配对。</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:9px;">
+          <a id="bt-open-external" href="http://127.0.0.1:8788/" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-decoration:none;">在独立浏览器窗口尝试打开 http://127.0.0.1:8788/</a>
+          <button id="bt-copy-url" class="btn-ghost">复制真机连接网址（去 Chrome / Edge 粘贴）</button>
+          <button id="bt-use-mouse" class="btn-ghost">先用鼠标 / 触控在此继续试玩</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../badminton/assets/three.min.js"></script>
+  <script src="../motion/games.js"></script>
+  <script src="spells.js"></script>
+  <script src="gesture.js"></script>
+  <script src="pad-wand.js"></script>
+  <script src="audio-tts.js"></script>
+  <script src="world3d.js"></script>
+  <script src="overlay2d.js"></script>
+  <script src="app.js"></script>
+  <script src="../motion/play-shell.js"></script>
+</body>
+</html>

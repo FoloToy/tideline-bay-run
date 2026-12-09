@@ -61,7 +61,7 @@ async function run(){
     p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockPad);
     await p.goto(base+'/motion/');
     const chip=p.locator('#chip-text'),cards=p.locator('.card');
-    assert.equal(await cards.count(),2);assert.equal(await chip.textContent(),'手柄未连接');
+    assert.equal(await cards.count(),3);assert.equal(await chip.textContent(),'手柄未连接');
     if(shots)await p.screenshot({path:path.join(shots,'zone-idle.png')});
     /* Every game card carries the firmware entry; all games share one guide. */
     const guide=p.locator('dialog.pad-setup');
@@ -77,7 +77,9 @@ async function run(){
     assert.equal(await p.locator('#connect').textContent(),'断开手柄');
     const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
+    await p.evaluate(()=>pad.key(1));assert.equal(await current(),2);
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),0);
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),2);
     await p.evaluate(()=>pad.key(0));assert.equal(await current(),1);
     if(shots)await p.screenshot({path:path.join(shots,'zone-linked.png')});
     /* Bottom opens the focused game; it borrows the zone's link with no chooser. */
@@ -101,6 +103,15 @@ async function run(){
     await p.evaluate(()=>pad.key(2));
     await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1,null,{timeout:20000});
     assert.equal(await p.locator('#playing').textContent(),'海湾竞速');
+    assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
+    await p.evaluate(()=>history.back());
+    await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
+    /* Magic Academy also borrows the same link without a chooser. */
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),2);
+    await p.evaluate(()=>pad.key(2));
+    await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1,null,{timeout:20000});
+    assert.equal(await p.locator('#playing').textContent(),'Folo 魔法学院');
+    assert.match(p.url(),/#magic$/);
     assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
     await p.evaluate(()=>history.back());
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
