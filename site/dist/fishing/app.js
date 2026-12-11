@@ -209,7 +209,7 @@
   $('drag-setting').oninput = e => { game.dragN = Number(e.target.value); $('drag-value').textContent = game.dragN + ' N'; };
   $('volume-setting').oninput = e => mixer.setVolume(Number(e.target.value) / 100);
   $('sound-test').onclick=async()=>{sound=true;$('sound').textContent='声音 · 开';mixer.setEnabled(true);const ok=await mixer.start();if(!ok){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}mixer.previewWater();$('audio-status').textContent=mixer.loadErrors.length?'部分录音加载失败，请重新打开游戏。':'正在试听近岸浪水声；若听不到，请检查电脑的声音输出设备。';};
-  $('drag-test').onclick=async()=>{sound=true;mixer.setEnabled(true);if(!await mixer.start()){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}$('audio-status').textContent=mixer.previewDrag()?'正在试听四秒连续卸力；强弱与实战的出线速度联动。':'卸力录音尚未准备好，请稍后重试。';};
+  $('drag-test').onclick=async()=>{sound=true;mixer.setEnabled(true);if(!await mixer.start()){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}$('audio-status').textContent=mixer.previewDrag()?'正在试听四秒连续卸力；强弱与实战的出线速度联动。':mixer.dragOmitted?'官网版不含卸力录音：该录音授权仅限非商业用途。':'卸力录音尚未准备好，请稍后重试。';};
   $('catalog').onclick = () => {
     if (!['ready','caught','lost'].includes(game.phase)) paused('图鉴关闭后点击继续。');
     $('catalog-grid').innerHTML=Tide.FISH.map(f=>`<button data-fish="${f.id}"${game.nextFishId===f.id?' class="selected"':''}><span class="species-color" style="background:${f.back}"></span><strong>${f.name}</strong><small>${f.kg} kg 级</small><span>${f.style}</span></button>`).join('');
