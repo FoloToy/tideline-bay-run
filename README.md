@@ -28,7 +28,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 - `site/dist/race-model.js` 处理自动加速、路肩减速、碰撞、AI、道具、圈数与名次。
 - `site/dist/race-view.js` 渲染车库和追尾视角，`race.js` 连接网页、手柄和游戏状态。
 - `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。羽球首页和「已准备」菜单有「挥拍练习」：正手、反手、轻挥吊球、加速快挥各两次，小球场按比赛规则显示落点和球速（`badminton/drill.js`）。
-- `site/dist/motion/` 是体感游戏专区：专区页持有唯一的手柄连接，游戏在同源 iframe 里借用，换游戏不用重新配对。未进游戏时手柄上键 / 中键切换、下键进入；「返回专区」或浏览器后退会释放认领、保留连接。本地打开 [http://localhost:8000/motion/](http://localhost:8000/motion/)（iframe 共享连接需要 http 源，不能用 file://）。所有体感游戏共用 AI PASSPORT 默认固件里的「体感手柄」，安装说明只有一份（`motion/pad-setup.js`）：专区每张游戏卡、赛车和羽球的配对面板都有「安装手柄固件」入口，`/motion/#setup` 也会直接打开。安装地址集中在该文件的 `LINKS` 里。专区页头页脚沿用官网样式：`motion/site-chrome.css` 由官网 CSS 生成（只取页头、页脚和基础规则，勿手改），字体按官网同域的 `/assets/fonts/` 引用，部署到别的域名时回退系统字体；进游戏后只保留专区顶栏。
+- `site/dist/motion/` 是体感游戏专区：专区页持有唯一的手柄连接，游戏在同源 iframe 里借用，换游戏不用重新配对。未进游戏时手柄上键 / 中键切换、下键进入；「返回专区」或浏览器后退会释放认领、保留连接。本地打开 [http://localhost:8000/motion/](http://localhost:8000/motion/)（iframe 共享连接需要 http 源，不能用 file://）。所有体感游戏共用 AI PASSPORT 默认固件里的「体感手柄」，安装说明只有一份（`motion/pad-setup.js`）：专区每张游戏卡、赛车和羽球的配对面板都有「安装手柄固件」入口，`/motion/#setup` 也会直接打开。安装地址集中在该文件的 `LINKS` 里。专区页头页脚沿用官网样式：`motion/site-chrome.css` 由官网 CSS 生成（只取页头、页脚和基础规则，勿手改），生成后字体改用专区自带的 `motion/fonts/`（Inter、Archivo Black、IBM Plex Mono，OFL），中文回退 PingFang SC / 微软雅黑，单独托管也不会请求 `/assets/fonts/` 而 404；进游戏后只保留专区顶栏。
 - `firmware/` 为 ESP-IDF 5.5.3 完整工程，通过 dependencies.lock 锁定依赖。
 
 在本目录执行以下命令生成便携页面、验证两种比赛与体感数据。浏览器回归使用 Playwright，可用 CHROME_BIN 指定 Chrome 可执行文件。iPad球场.command 应与生成的 Tideline-Club.html 同目录。
@@ -98,7 +98,7 @@ UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响�
 - 模型：16 位量化后 gzip，在浏览器端解压与反量化。
 - 音频：原样保留。
 
-每张贴图需满足 PSNR ≥ 40 dB、SSIM ≥ 0.985，报告见 `fishing/assets/quality.json`。`node tests/fishing-assets.cjs [原作仓库]` 用于核对 35 个模型。`node tests/fishing-pad.cjs` 用于核对双轴还原、摇轮转速和按键映射。素材来源与许可见 `fishing/assets/licenses/`。其中 `drag.mp3`（卸力声）为 CC BY-NC 4.0，仅限非商业用途，正式商用发布前需替换或另行授权。
+每张贴图需满足 PSNR ≥ 40 dB、SSIM ≥ 0.985，报告见 `fishing/assets/quality.json`。`node tests/fishing-assets.cjs [原作仓库]` 用于核对 35 个模型。`node tests/fishing-pad.cjs` 用于核对双轴还原、摇轮转速和按键映射。素材来源与许可见 `fishing/assets/licenses/`。其中 `drag.mp3`（卸力声）为 CC BY-NC 4.0，仅限非商业用途，正式商用发布前需替换或另行授权；在官网（`*.folotoy.cn` / `*.folotoy.com`）上游戏不加载它，官网副本也不带这个文件。
 
 ## 构建固件
 

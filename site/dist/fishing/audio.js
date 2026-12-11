@@ -27,7 +27,8 @@ class FishingAudio{
   this.ambient=c.createGain();this.ambient.gain.value=.065;this.ambient.connect(this.master);
   this.waterBed=c.createGain();this.waterBed.gain.value=.62;const waterHighpass=c.createBiquadFilter();waterHighpass.type='highpass';waterHighpass.frequency.value=110;this.waterBed.connect(waterHighpass);waterHighpass.connect(this.master);
   this.buffers={};this.loadErrors=[];this.recordingLoops=[];
-  this.ready=Promise.all(['ocean','shore_water','splash','big_splash','reel','drag'].map(async name=>{try{
+  this.dragOmitted=/(^|\.)folotoy\.(cn|com)$/.test(location.hostname);
+  this.ready=Promise.all(['ocean','shore_water','splash','big_splash','reel',...(this.dragOmitted?[]:['drag'])].map(async name=>{try{
    const url=window.LAKESIDE_ASSETS?.audio?.[name]||'assets/audio/'+name+'.mp3';
    const response=await fetch(url);if(!response.ok)throw Error(name+' HTTP '+response.status);
    this.buffers[name]=await c.decodeAudioData(await response.arrayBuffer());
