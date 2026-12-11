@@ -71,7 +71,7 @@ static void gatts(esp_gatts_cb_event_t event, esp_gatt_if_t iface, esp_ble_gatts
 esp_err_t paddle_init(char out[24]) {
     uint8_t mac[6];
     if (esp_read_mac(mac, ESP_MAC_BT) != ESP_OK) return ESP_FAIL;
-    snprintf(name, sizeof(name), "Tideline-%02X%02X", mac[4], mac[5]);
+    snprintf(name, sizeof(name), "Passport-%02X%02X", mac[4], mac[5]);
     snprintf(out, 24, "%s", name);
     ESP_RETURN_ON_ERROR(nvs_flash_init(), TAG, "Bluetooth setup failed"); // Never erase an unexpected/invalid NVS.
     esp_bt_controller_config_t cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();

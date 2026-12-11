@@ -436,9 +436,9 @@
       }
       return b.mesh(parent);
     }
-    function athlete(near) {
+    function athlete(near,partner=false) {
       const actor=group(scene), pelvis=group(actor), spine=group(pelvis), neck=group(spine);
-      const shirt=near?0xe36c4e:0x335f76, accent=near?0xffda91:0x70c5b7, shorts=near?0x285c61:0x315466;
+      const shirt=near?(partner?0xe6a144:0xe36c4e):(partner?0x418d87:0x335f76), accent=near?0xffda91:0x70c5b7, shorts=near?0x285c61:0x315466;
       const skin=near?0xc68c67:0xe0ae82, dark=near?0x493b34:0x514639;
       const shadowBlob=shadow(.85);
       pelvis.position.y=.84;spine.position.y=.10;
@@ -504,7 +504,7 @@
       }
       return {actor,pelvis,spine,neck,legs,arms,shadow:shadowBlob,near,lastX:null,step:0,motion:0};
     }
-    const player=athlete(true), opponent=athlete(false);
+    const athletes=[athlete(true),athlete(false),athlete(true,true),athlete(false,true)];
     const clamp = T.MathUtils.clamp;
     const viewMaterial=track(solids.clone());
     // Keep the near-camera model in front of the floor at steep look angles.
@@ -514,12 +514,13 @@
         '#include <project_vertex>\ngl_Position.z=mix(-gl_Position.w,gl_Position.z,.08);');
     };
     const forearm=track(new T.CylinderGeometry(.082,.051,1,12));
-    function courtView(athlete, bodyLayer, otherBodyLayer, viewLayer) {
+    function courtView(athlete, id) {
+      const bodyLayer=1+id,viewLayer=5+id;
       athlete.actor.traverse(part=>part.layers.set(bodyLayer));
       athlete.shadow.layers.set(bodyLayer);
       camera.layers.enable(bodyLayer);
       const eye=new T.PerspectiveCamera(74,1,.045,180);
-      eye.layers.enable(otherBodyLayer);
+      for(let i=0;i<4;i++)if(i!==id)eye.layers.enable(i+1);
       eye.layers.enable(viewLayer);
       eye.rotation.order='YXZ';
       scene.add(eye);
@@ -536,26 +537,22 @@
       armBatch.add(round,frame,0,.09,0,.060,.075,.060);
       const arm=armBatch.mesh(eye,viewMaterial);
       arm.layers.set(viewLayer);
-      return {athlete,eye,grip,arm,sign:near?1:-1,yaw:0,pitch:0,initialized:false,rect:new T.Vector4()};
+      return {id,athlete,eye,grip,arm,sign:near?1:-1,yaw:0,pitch:0,initialized:false,rect:new T.Vector4()};
     }
-    const views=[courtView(player,1,2,3),courtView(opponent,2,1,4)];
-    // Each perspective has its own camera and grip. Both read the same two
-    // athletes, shuttle and clock, including on the frame in which a rally ends.
+    const views=athletes.map(courtView);
     scene.matrixWorldAutoUpdate=false;
-
-    function sizeCourtViews() {
-      const ratio=renderer.getPixelRatio(), split=Math.floor(canvas.width/2);
+    let viewsUsed=1;
+    function sizeCourtViews(){
+      const ratio=renderer.getPixelRatio(),w=canvas.width,h=canvas.height;
+      const splitX=Math.floor(w/2),splitY=Math.floor(h/2),grid=viewsUsed>2;
       for(const [i,v] of views.entries()){
-        const width=i===0?split:canvas.width-split;
-        const aspect=Math.max(1,width)/canvas.height;
-        // The wider vertical lens keeps useful horizontal coverage on a phone.
-        // The two views stay side by side on both portrait and landscape displays.
-        v.eye.aspect=aspect;
-        v.eye.fov=clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(.51)/aspect)),70,98);
+        const left=i%2===0,top=i<2,px=left?0:splitX,py=grid&&top?splitY:0;
+        const width=left?splitX:w-splitX,height=grid?(top?h-splitY:splitY):h;
+        v.eye.aspect=Math.max(1,width)/Math.max(1,height);
+        v.eye.fov=clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(.51)/v.eye.aspect)),70,98);
         v.eye.updateProjectionMatrix();
-        // r160 rounds each CSS rectangle down after multiplying by pixelRatio.
-        const css=px=>(px+.001)/ratio;
-        v.rect.set(i===0?0:css(split),0,css(width),css(canvas.height));
+        const css=n=>(n+.001)/ratio;
+        v.rect.set(css(px),css(py),css(width),css(height));
       }
     }
     function followShuttle(v,state,dt){
@@ -567,7 +564,7 @@
       const halfX=Math.atan(Math.tan(halfY)*eye.aspect);
       const p=state.ball;
       let targetYaw=restYaw, targetPitch=restPitch;
-      const tracking=Boolean(p)&&(state.phase==='serve'||state.phase==='flight');
+      const tracking=Boolean(p);
       if(tracking){
         const dx=sign*(p.x-eye.position.x), forward=sign*(eye.position.z-p.z);
         targetYaw=clamp(Math.atan2(dx,Math.max(.015,forward)),-1.36,1.36);
@@ -586,13 +583,25 @@
       v.pitch=gaze(v.pitch,restPitch,targetPitch,halfY);
       eye.rotation.set(v.pitch,(sign<0?Math.PI:0)-v.yaw,0,'YXZ');
       v.initialized=true;
-      const swing=clamp((sign>0?state.playerSwing:state.aiSwing)||0,0,1);
+      const swing=clamp(state.players[v.id].swing,0,1);
       const cross=Math.sin(swing*Math.PI), reach=Math.sin(swing*2.07);
       const depth=.93, height=depth*Math.tan(halfY), width=depth*Math.tan(halfX);
       const gripScale=Math.min(.94,1.04*height,1.25*width);
       v.grip.position.set(width*(.57-.62*cross),height*(-.77+.46*reach),-depth);
       v.grip.rotation.set(-.43-.47*reach,-.31-.31*cross,.19+.92*cross-.34*swing);
       v.grip.scale.setScalar(gripScale);
+      const athleteState=state.players[v.id],impact=athleteState.impact;
+      const age=impact?state.clock-impact.at:1;
+      const reaching=age<.25?1-T.MathUtils.smoothstep(age,.055,.25):
+        state.phase==="flight"&&state.receiver===v.id?.64*T.MathUtils.smoothstep(state.flight.t,.48,.75):0;
+      if(reaching>0){
+        const contact=age<.25?impact:state.ball;
+        const at=target.set(contact.x,contact.y,contact.z);
+        eye.worldToLocal(at);
+        // The visible strings are centred .57 m above the grip in racket coordinates.
+        shift.set(0,.57*gripScale,0).applyQuaternion(v.grip.quaternion);
+        at.sub(shift);v.grip.position.lerp(at,reaching);
+      }
       // The forearm extends to the shoulder below the screen throughout the
       // follow-through. Rotating a disembodied wrist with the head looks detached.
       const wrist=v.arm.position.set(.028,-.024,.020).multiplyScalar(gripScale)
@@ -605,13 +614,15 @@
     function animatePerson(a,x,z,swing,clock,dt,ready) {
       const near=a.near;
       const speed=a.lastX===null?0:Math.max(-5,Math.min(5,(x-a.lastX)/Math.max(dt,.001)));
-      a.lastX=x; a.motion+=(Math.abs(speed)/5-a.motion)*(1-Math.exp(-dt*12));
+      const forward=a.lastZ===undefined?0:(z-a.lastZ)/Math.max(dt,.001);
+      a.lastX=x;a.lastZ=z; a.motion+=(Math.min(1,Math.hypot(speed,forward)/5)-a.motion)*(1-Math.exp(-dt*12));
       a.step+=dt*(3.0+a.motion*13);
       const bob=.006*Math.sin(clock*3.6)+Math.abs(Math.sin(a.step))*.033*a.motion;
       const amount=Math.min(1,Math.max(0,swing||0));
       const drive=Math.sin(amount*Math.PI), reach=amount*(.78+.22*Math.sin(amount*Math.PI));
       a.actor.position.set(x,bob,z);
       a.actor.rotation.y=(near?0:Math.PI)+(near?-1:1)*(.09+.05*speed)+.62*drive;
+      a.pelvis.position.x=a.pelvis.position.z=0;
       a.pelvis.position.y=.789-.021*(ready?1:0)+.04*drive;
       a.spine.rotation.x=.075+.085*a.motion-.13*reach;
       a.spine.rotation.z=(near?1:-1)*speed*.023+.17*drive;
@@ -625,12 +636,55 @@
       const left=a.arms[0],right=a.arms[1];
       left.shoulder.rotation.x=.14-.37*Math.sin(a.step)*a.motion+.75*drive;
       left.shoulder.rotation.z=-.20-.39*drive;
+      right.shoulder.rotation.y=0;right.elbow.rotation.y=right.elbow.rotation.z=0;right.hand.rotation.x=-.24;
       right.shoulder.rotation.x=.44+.12*Math.sin(clock*3.3)+1.67*reach+.44*drive;
       right.shoulder.rotation.z=.23+.93*reach-.80*drive;
       right.elbow.rotation.x=.31+.47*reach-.30*drive;
       right.hand.rotation.z=-.66+.87*drive-.39*reach;
       right.hand.rotation.y=-.34+.95*drive;
       a.shadow.position.set(x+.060,.042,z+.036);a.shadow.scale.set(1.18, .74, 1);
+    }
+
+    // Place the racket face on the sampled contact point. The arm bends at its
+    // actual elbow and the torso lunges for the last few centimetres of reach.
+    const origin=new T.Vector3(),target=new T.Vector3(),wristTarget=new T.Vector3(),elbowTarget=new T.Vector3();
+    const reachDir=new T.Vector3(),flex=new T.Vector3(),shift=new T.Vector3(),jointPos=new T.Vector3();
+    const localDir=new T.Vector3(),desired=new T.Vector3(),q=new T.Quaternion(),parentQ=new T.Quaternion(),worldQ=new T.Quaternion();
+    const racketAxis=new T.Vector3(0,1,0);
+    function aimJoint(joint,axis,point,amount){
+      joint.getWorldPosition(jointPos);joint.getWorldQuaternion(worldQ);
+      desired.subVectors(point,jointPos).normalize();
+      localDir.copy(axis).normalize().applyQuaternion(worldQ);
+      q.setFromUnitVectors(localDir,desired).multiply(worldQ);
+      joint.parent.getWorldQuaternion(parentQ);q.premultiply(parentQ.invert());
+      joint.quaternion.slerp(q,amount);
+    }
+    function reachShuttle(a,p,state){
+      const impact=p.impact,age=impact?state.clock-impact.at:1;
+      const receiving=state.phase==="flight"&&state.receiver===p.id&&state.flight.t>.48;
+      const weight=age<.25?1-T.MathUtils.smoothstep(age,.055,.25):
+        receiving?.73*T.MathUtils.smoothstep(state.flight.t,.48,.75):0;
+      if(weight<=0)return;
+      const point=age<.25?impact:state.ball;
+      const arm=a.arms[1];arm.shoulder.getWorldPosition(origin);
+      target.set(point.x,point.y,point.z);
+      reachDir.subVectors(target,origin);
+      const distance=reachDir.length();reachDir.normalize();
+      const lunge=Math.min(.39,Math.max(0,distance-1.025))*weight;
+      a.actor.getWorldQuaternion(parentQ);
+      shift.copy(reachDir).multiplyScalar(lunge).applyQuaternion(parentQ.invert());
+      a.pelvis.position.add(shift);arm.shoulder.getWorldPosition(origin);
+      wristTarget.copy(target).addScaledVector(reachDir,-.57);
+      reachDir.subVectors(wristTarget,origin);
+      const upper=arm.elbow.position.length(),lower=arm.hand.position.length();
+      const span=clamp(reachDir.length(),Math.abs(upper-lower)+.001,upper+lower-.001);
+      reachDir.normalize();wristTarget.copy(origin).addScaledVector(reachDir,span);
+      flex.set(a.near?1:-1,-.45,.2).addScaledVector(reachDir,-flex.dot(reachDir)).normalize();
+      const along=(upper*upper-lower*lower+span*span)/(2*span);
+      elbowTarget.copy(origin).addScaledVector(reachDir,along).addScaledVector(flex,Math.sqrt(Math.max(0,upper*upper-along*along)));
+      aimJoint(arm.shoulder,arm.elbow.position,elbowTarget,weight);
+      aimJoint(arm.elbow,arm.hand.position,wristTarget,weight);
+      aimJoint(arm.hand,racketAxis,target,weight);
     }
 
     const shuttle=group(scene);const shuttleBatch=new Batch();
@@ -692,9 +746,10 @@
       sizeCourtViews();
     }
     function updateShuttle(state,dt,clock) {
-      const active=Boolean(state.ball)&&state.phase!=='over'&&state.phase!=='point';
+      const active=Boolean(state.ball);
       shuttle.visible=glow.visible=ballShadow.visible=active;
-      landRing.visible=active&&Boolean(state.ready);
+      const landing=state.phase==="point"||state.phase==="over";
+      landRing.visible=active&&(landing||state.phase==="flight"&&state.ready);
       if(!active){ribbon.visible=false;path.length=0;prevValid=false;return;}
       const p=state.ball;
       shuttle.position.set(p.x,p.y,p.z);glow.position.copy(shuttle.position);
@@ -709,7 +764,7 @@
       ballShadow.position.set(p.x+.025*p.y,.040,p.z+.023*p.y);ballShadow.scale.setScalar(.35+.045*p.y);
       ballShadow.material.opacity=.84/(1+.13*Math.max(0,p.y));
       if(landRing.visible){
-        landRing.position.set(p.x,.046,p.z);landRing.scale.setScalar(.99+.10*Math.sin(clock*17));
+        const spot=landing?state.outcome.at:p;landRing.position.set(spot.x,.046,spot.z);landRing.scale.setScalar(landing?1.28+.14*Math.sin(clock*6):.99+.10*Math.sin(clock*17));
       }
       if(flight){
         if(!path.length||clock-path[0].at>=.009) path.unshift({x:p.x,y:p.y,z:p.z,at:clock});
@@ -749,21 +804,29 @@
       const dt=Number.isFinite(delta)?Math.max(.001,Math.min(.06,delta)):.0167;
       time+=dt;
       resize();waterMat.uniforms.uTime.value=time;
-      animatePerson(player,state.playerX??0,state.playerZ??4.85,state.playerSwing,time,dt,state.ready && (state.phase==="serve" ? state.server===0 : state.flight?.side===1));
-      animatePerson(opponent,state.aiX??0,state.aiZ??-4.85,state.aiSwing,time+.65,dt,state.duel && state.ready && (state.phase==="serve" ? state.server===1 : state.flight?.side===0));
+      if(viewsUsed!==state.count){viewsUsed=state.count;sizeCourtViews();for(const v of views)v.initialized=false;}
+      for(const [i,a] of athletes.entries()){
+        const p=state.players[i];a.actor.visible=a.shadow.visible=!!p;
+        if(p){animatePerson(a,p.x,p.z,p.swing,time+i*.56,dt,state.phase==="serve"?i===state.serverId:state.canHit(i));reachShuttle(a,p,state);}
+      }
       updateShuttle(state,dt,time);
       const hit=Number(state.hit)||0;
-      if(hit>lastHit+.08&&state.ball){pulseAge=0;pulseGroup.position.copy(shuttle.position);}
+      if(hit>lastHit+.08&&state.ball){pulseAge=0;const at=state.players[state.flight?.hitter]?.impact||state.ball;pulseGroup.position.set(at.x,at.y,at.z);}
       pulseAge+=dt;pulseGroup.visible=pulseAge<.21;
       if(pulseGroup.visible){
         pulseGroup.scale.setScalar(.52+pulseAge*3.75);pulseMaterial.opacity=Math.max(0,1-pulseAge/.21);
       }
       lastHit=hit;lastPhase=state.phase;
       if(state.duel) {
-        for(const v of views) followShuttle(v,state,dt);
+        const activeViews=views.slice(0,state.count);
+        for(const v of activeViews)followShuttle(v,state,dt);
         scene.updateMatrixWorld();
         renderer.setScissorTest(true);
-        for(const v of views){
+        if(state.count===3){
+          const empty=views[3].rect;renderer.setScissor(empty);
+          renderer.setClearColor(0x000000,1);renderer.clear(true,true,false);
+        }
+        for(const v of activeViews){
           renderer.setViewport(v.rect);
           renderer.setScissor(v.rect);
           drawView(v.eye,true);

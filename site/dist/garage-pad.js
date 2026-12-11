@@ -2,7 +2,7 @@
 window.GaragePad=class GaragePad {
   constructor({root,config,lists,builds,show,commit,start,sync}){
     Object.assign(this,{root,config,lists,builds,show,commit,start,sync});
-    this.sections=[['model','车型','CAR'],['paint','车漆','PAINT'],['kit','配件','PART'],['go','发车','START']];
+    this.sections=[['model','车型','车型'],['paint','车漆','车漆'],['kit','配件','配件'],['go','发车','发车']];
     this.index=0;this.draft=null;this.notice='';
     const nav=root.querySelector('nav');
     this.sections.forEach(([,name],i)=>{
@@ -53,8 +53,10 @@ window.GaragePad=class GaragePad {
   }
   lcd(){
     const [key,,title]=this.section;
-    if(!this.draft)return ['BAY RUN / GARAGE',title,key==='go'?'MID: START':'MID: ENTER'];
+    if(!this.draft)return ['海湾车库',title,key==='go'?'中键发车':'中键进入'];
     const i=this.lists[key].findIndex(o=>o.id===this.draft[key]);
-    return ['GARAGE / '+title,(i+1)+'/'+this.lists[key].length+' '+this.draft[key].toUpperCase(),'MID: CONFIRM'];
+    const item=this.lists[key][i];
+    const label=(item&&item.name)||this.draft[key];
+    return ['车库 · '+title,(i+1)+'/'+this.lists[key].length+' '+label,'中键确认'];
   }
 };

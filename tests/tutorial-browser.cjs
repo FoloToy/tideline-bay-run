@@ -7,11 +7,11 @@ const {pathToFileURL}=require('node:url');
 const gamepadMock=require('./race-pad-mock.cjs');
 
 (async()=>{
-  const html=resolve(process.argv[2]||'playtest/Bay-Run.html');
+  const html=resolve(process.argv[2]||resolve(__dirname,'../site/dist/index.html'));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
   const errors=[];
   try{
-    const p=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+    const p=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1}); await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on('pageerror',e=>errors.push(e.message));
     await p.addInitScript(gamepadMock);
     await p.goto(pathToFileURL(html).href);
@@ -19,10 +19,10 @@ const gamepadMock=require('./race-pad-mock.cjs');
     const step=n=>p.waitForFunction(n=>document.querySelector('#coach .coach-step')?.textContent==='新手教学 '+n+' / 7',n,{timeout:60000});
     const hold=async(key,n)=>{await p.keyboard.down(key);await step(n);await p.keyboard.up(key);};
 
-    // A first-time keyboard player is offered the tutorial as the primary choice.
-    await p.locator('#go').click();
-    await p.getByRole('heading',{name:'第一次发车'}).waitFor();
-    await p.getByRole('button',{name:'新手教学（约 1 分钟）'}).click();
+    // The seven-part track tutorial remains available beside the independent
+    // ready-room practice. Enter the real tutorial from its garage link.
+    assert(await p.locator('#practice').isVisible());
+    await p.locator('#tutorial-link').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
     assert(await p.locator('#coach').isVisible());
     assert.equal(await p.evaluate(()=>rig.state.cars.length),1);
@@ -42,6 +42,9 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.getByRole('heading',{name:/教学完成/}).waitFor({timeout:20000});
     assert(!await p.locator('#coach').isVisible());
     await p.getByRole('button',{name:'开始正式比赛'}).click();
+    const seat=p.locator('#sheet .grid-seat[data-slot="1"]');
+    await seat.locator('[data-action="keyboard"]').click();await seat.locator('[data-action="ready"]').click();
+    await p.locator('#sheet .grid-launch').click();
     await p.waitForFunction(()=>rig.state?.cars.length===6&&rig.state.phase==='running');
     // First races coach the item key once.
     await p.waitForFunction(()=>/空格使用/.test(document.querySelector('#announce').textContent),undefined,{timeout:8000});
@@ -49,14 +52,14 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     // Skipping from the garage link, with a 1.5 pad: LCD shows the tutorial prompt.
     await p.locator('#connect').click();await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED'));await p.locator('#close').click();
+    await p.waitForFunction(()=>rig.frames.includes('已连接'));await p.locator('#close').click();
     await p.evaluate(()=>{rig.dual=true;});
     await p.locator('#connect').click();await p.getByRole('button',{name:'断开手柄'}).click();
     await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED')&&rig.mode===2);await p.locator('#close').click();
+    await p.waitForFunction(()=>rig.frames.includes('已连接')&&rig.mode===2);await p.locator('#close').click();
     await p.evaluate(()=>{rig.angle=90;rig.pitch=0;rig.drive();window.t=setInterval(rig.drive,40);});
     await p.locator('#tutorial-link').click();
-    await p.waitForFunction(()=>rig.frames.includes('LEFT HAND DOWN'),undefined,{timeout:15000});
+    await p.waitForFunction(()=>rig.frames.includes('左手压低左转'),undefined,{timeout:15000});
     assert.equal(await p.locator('#coach .coach-do').textContent(),'左手那端往下压');
     await p.getByRole('button',{name:'跳过教学'}).click();
     await p.getByRole('heading',{name:'新手教学'}).waitFor();
@@ -64,6 +67,6 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.evaluate(()=>clearInterval(window.t));
 
     assert.deepEqual(errors,[]);
-    console.log('PASS: first-run offer, 7 keyboard tasks, real item and box, end card to race, first-race tip, pad LCD prompts, skip.');
+    console.log('PASS: garage tutorial entry, 7 keyboard tasks, real item and box, end card to race, first-race tip, pad LCD prompts, skip.');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

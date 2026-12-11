@@ -1,15 +1,15 @@
 /* The diagrams and calibration prompts use the same player-relative grip. */
 const landscapePoses={
-  center:['竖起手柄','两手分握左右短端，屏幕朝自己。USB-C 在上，三颗按键在底边朝地面，挂绳孔在右手。','KEYS DOWN'],
-  left:['左手那侧压低','左手压低，右手稍抬。保持这个舒服的角度，就是你想要的左转幅度。','LEFT HAND DOWN'],
-  right:['右手那侧压低','回到直立中位，再压低右手、稍抬左手。保持住，记录右转幅度。','RIGHT HAND DOWN'],
-  up:['前压上边加速','两手保持同高，把 USB-C 上边往赛道推、向前压下，保持舒服的加速角度。','PUSH TO ACCEL'],
-  down:['回拉上边刹车','先回到直立，再把 USB-C 上边往自己收。回到自然中位恢复巡航。','PULL TO BRAKE']
+  center:['竖起手柄','屏幕朝自己，USB-C 在上，三颗键在下。','三键朝下'],
+  left:['左手那侧压低','左手压低，右手稍抬。保持住。','左手压低'],
+  right:['右手那侧压低','右手压低，左手稍抬。保持住。','右手压低'],
+  up:['前压上边加速','两手同高，把 USB-C 上边往前压。','上边前压'],
+  down:['回拉上边刹车','把 USB-C 上边往自己收，回正后巡航。','上边回拉']
 };
 const portraitPoses={
-  center:['竖握放平','1.4 单轴手柄请竖握，屏幕朝上，挂绳孔朝赛道，三键在右边。','HOLD CENTER'],
-  left:['压低左侧','轻轻压低左侧长边，稳住，记录舒服的左转幅度。','LEFT EDGE DOWN'],
-  right:['压低右侧','回到水平，再轻轻压低右侧的三键长边。','RIGHT EDGE DOWN']
+  center:['竖握放平','1.4 单轴手柄请竖握，屏幕朝上，挂绳孔朝赛道，三键在右边。','保持居中'],
+  left:['压低左侧','轻轻压低左侧长边，稳住，记录舒服的左转幅度。','左侧压低'],
+  right:['压低右侧','回到水平，再轻轻压低右侧的三键长边。','右侧压低']
 };
 const poseChoices=[['center','握法'],['left','左转'],['right','右转'],['up','加速'],['down','刹车']];
 class PosePlayback{
@@ -144,20 +144,12 @@ window.DrivingSchool=class DrivingSchool{
     title('school',first?'第一次发车':'驾驶练习与调校');this.ui.sync();
     const dual=!pad.ready||pad.dual;
     this.gripPreview(dual);
-    const dl=document.createElement('dl');dl.className='drive-gestures';
-    for(const [action,gesture] of [
-      ['转向',dual?'左手那端低就左转，右手那端低就右转。':'竖握时左侧压低向左，右侧压低向右。'],
-      ['控速',dual?'USB-C 上边向前压加速，向自己回拉刹车，回到直立中位自动巡航。':'1.4 自动巡航。升级到 1.5 可用方向盘握姿转向和控速。'],
-      ['按键',dual?'车库用底边左右键选择、中键确认。比赛时底边从左到右是道具、右转、左转。':'上键左转，中键右转，下键使用道具。']]){
-      const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=action;dd.textContent=gesture;dl.append(dt,dd);
-    }
-    body.append(dl);
-    if(!pad.ready)text(pad.phase==='idle'?'键盘用 ← → 转向、↑ ↓ 控速，或用 A / D、W / S。':pad.message);
+    if(!pad.ready)text(pad.phase==='idle'?'键盘用方向键开车，空格使用道具。':pad.message);
     const bar=buttons();
     if(pad.ready){
       if(first)btn(bar,'跳过引导，直接比赛',()=>this.ui.start(),true,'START RACE');
       if(pad.flags&1)btn(bar,'开始姿势校准',()=>this.calibrate(),!first,'CALIBRATE');
-      btn(bar,'单车练习',()=>this.ui.practice(),!first&&!(pad.flags&1),'PRACTICE');
+      if(!first)btn(bar,'单车练习',()=>this.ui.practice(),!(pad.flags&1),'PRACTICE');
       btn(bar,'新手教学',()=>this.ui.tutorial(),false,'TUTORIAL');
     }else{
       if(pad.phase==='connecting')btn(bar,'取消连接',()=>pad.close('已取消连接'));
@@ -168,9 +160,9 @@ window.DrivingSchool=class DrivingSchool{
       }
       btn(bar,'键盘 / 触屏单车练习',()=>this.ui.practice());
     }
-    btn(bar,'调整灵敏度',()=>this.tune(),false,'TUNING');
+    if(!first)btn(bar,'调整灵敏度',()=>this.tune(),false,'TUNING');
     if(first&&!pad.ready)btn(bar,'跳过引导，直接比赛',()=>this.ui.start());
-    this.lastReport();
+    if(!first)this.lastReport();
   }
   connectionChanged(){
     if(this.mode==='intro'){

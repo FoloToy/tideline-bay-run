@@ -159,7 +159,7 @@ async function checkEngineVolume(browser, page) {
   const metrics = { engineDefaultDbFS: db(cruise(normal)), engineMaxDbFS: db(cruise(loud)),
     maxAboveDefaultDb: addedDb, loudestMixPeakDbFS: peak };
   if (process.env.BAY_PREVIOUS_AUDIO) {
-    const previous = await browser.newPage();
+    const previous = await browser.newPage(); await previous.addInitScript(()=>{window.__AP_LANG="zh";});
     try {
       await previous.addScriptTag({ path: path.resolve(process.env.BAY_PREVIOUS_AUDIO) });
       const old = await record(previous, 'engine');
@@ -193,7 +193,7 @@ function saveWav(name, pcm) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(); await page.addInitScript(()=>{window.__AP_LANG="zh";});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addScriptTag({ path: script });

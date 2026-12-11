@@ -1,0 +1,1743 @@
+(function (root) {
+  "use strict";
+
+  const T = root.THREE;
+
+  // Duel exchange timing (seconds) and lane geometry on the dais.
+  const FX = {
+    CAST: 0.25, TRAVEL: 1.05, LOCK: 0.35, FADE: 0.2, RETURN: 1.3,
+    SPEED: { stupefy: 1.2, expelliarmus: 1.65, terra: 0.9, patronum: 0.85 },
+    FLOOR: 0.38, TIP_X: 3.0, END_X: 3.9, SHIELD_X: 2.85, SHIELD_FRONT: 2.42
+  };
+  const LANE_LEN = FX.TIP_X + FX.END_X;
+  const SHIELD_F = (FX.TIP_X + FX.SHIELD_FRONT) / LANE_LEN;
+  const smooth = k => {
+    k = Math.max(0, Math.min(1, k));
+    return k * k * (3 - 2 * k);
+  };
+  const rnd = (a, b) => {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
+  function makeGlowTexture(inner = "rgba(255,255,255,1)", mid = "rgba(255,220,140,0.45)") {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.35, mid);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return new T.CanvasTexture(c);
+  }
+
+  function buildStudioEnv(renderer) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const bg = ctx.createLinearGradient(0, 0, 0, 256);
+    bg.addColorStop(0, "#0b1428");
+    bg.addColorStop(0.42, "#1c2845");
+    bg.addColorStop(0.55, "#4d3820");
+    bg.addColorStop(1, "#090b10");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Warm candlelight softboxes
+    for (let i = 0; i < 6; i++) {
+      const x = 40 + i * 86;
+      const g = ctx.createRadialGradient(x, 128, 2, x, 128, 42);
+      g.addColorStop(0, "rgba(255,214,135,0.95)");
+      g.addColorStop(1, "rgba(255,180,80,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 45, 80, 90, 95);
+    }
+    // Cool moonlight lobe
+    const moon = ctx.createRadialGradient(256, 52, 4, 256, 52, 70);
+    moon.addColorStop(0, "rgba(180,220,255,0.95)");
+    moon.addColorStop(1, "rgba(100,150,220,0)");
+    ctx.fillStyle = moon;
+    ctx.fillRect(180, 0, 152, 130);
+
+    const tex = new T.CanvasTexture(c);
+    tex.mapping = T.EquirectangularReflectionMapping;
+    tex.colorSpace = T.SRGBColorSpace;
+    const pmrem = new T.PMREMGenerator(renderer);
+    const env = pmrem.fromEquirectangular(tex).texture;
+    pmrem.dispose();
+    tex.dispose();
+    return env;
+  }
+
+  function makeMarbleTexture() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#0e121b";
+    ctx.fillRect(0, 0, 512, 512);
+    // Subtle checkerboard slate tiles
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? "#121722" : "#0b0e15";
+        ctx.fillRect(x * 64 + 1, y * 64 + 1, 62, 62);
+      }
+    }
+    // Delicate gold veins
+    ctx.strokeStyle = "rgba(205, 168, 92, 0.08)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      let vx = (i * 97) % 512;
+      let vy = (i * 53) % 512;
+      ctx.moveTo(vx, vy);
+      for (let k = 0; k < 5; k++) {
+        vx += Math.sin(i + k * 1.4) * 55;
+        vy += Math.cos(i * 1.3 + k) * 45;
+        ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+    }
+    const tex = new T.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(4, 5);
+    tex.colorSpace = T.SRGBColorSpace;
+    return tex;
+  }
+
+  class MagicWorld3D {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+      this.renderer.outputColorSpace = T.SRGBColorSpace;
+      this.renderer.toneMapping = T.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.15;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+      this.scene = new T.Scene();
+      this.scene.background = new T.Color(0x05070d);
+      this.scene.fog = new T.FogExp2(0x070b14, 0.028);
+      this.scene.environment = buildStudioEnv(this.renderer);
+
+      this.camera = new T.PerspectiveCamera(44, 16 / 9, 0.1, 160);
+      this.camPos = new T.Vector3(0, 3.6, 11.5);
+      this.camLook = new T.Vector3(0, 1.6, 0);
+      this.targetCamPos = new T.Vector3(0, 3.6, 11.5);
+      this.targetCamLook = new T.Vector3(0, 1.6, 0);
+      this.cameraMode = "hall";
+
+      this.time = 0;
+      this.ambientBoost = 0;
+      this.shake = 0;
+      this.glowTex = makeGlowTexture();
+
+      // Shared PBR materials
+      this.matGold = new T.MeshStandardMaterial({ color: 0xd9b36c, metalness: 0.88, roughness: 0.24 });
+      this.matSilver = new T.MeshStandardMaterial({ color: 0xd4e2f2, metalness: 0.9, roughness: 0.2 });
+      this.matStone = new T.MeshStandardMaterial({ color: 0x1a2030, metalness: 0.1, roughness: 0.82 });
+      this.matWood = new T.MeshStandardMaterial({ color: 0x4b2e1c, metalness: 0.08, roughness: 0.55 });
+
+      this.setupLights();
+      this.buildSkyAndHall();
+      this.buildCandlesAndDust();
+      this.buildCeremonyStage();
+      this.buildPassportModel();
+      this.buildPracticeStage();
+      this.buildDuelStage();
+
+      this.particles = [];
+      this.buildSpellFx();
+      this.resize();
+    }
+
+    setupLights() {
+      this.hemi = new T.HemisphereLight(0x88b4ff, 0x261a12, 0.65);
+      this.scene.add(this.hemi);
+
+      this.moonLight = new T.DirectionalLight(0xaad2ff, 1.4);
+      this.moonLight.position.set(6, 14, -10);
+      this.moonLight.castShadow = true;
+      Object.assign(this.moonLight.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+      this.moonLight.shadow.mapSize.set(1024, 1024);
+      this.moonLight.shadow.bias = -0.0005;
+      this.scene.add(this.moonLight);
+
+      this.heroSpot = new T.SpotLight(0xffdca0, 4.2, 24, 0.52, 0.5, 1.2);
+      this.heroSpot.position.set(0, 7.5, 4.5);
+      this.heroSpot.castShadow = true;
+      this.scene.add(this.heroSpot, this.heroSpot.target);
+
+      this.spellLight = new T.PointLight(0xffdf9e, 0, 18, 1.5);
+      this.spellLight.position.set(0, 2.5, 0);
+      this.scene.add(this.spellLight);
+    }
+
+    buildSkyAndHall() {
+      // Custom GLSL Gothic Starry Sky Dome
+      const skyGeo = new T.SphereGeometry(75, 32, 20);
+      this.skyMat = new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: { uTime: { value: 0 }, uBoost: { value: 0 } },
+        vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `
+          varying vec3 vPos; uniform float uTime; uniform float uBoost;
+          float hash(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+          void main(){
+            vec3 d = normalize(vPos);
+            float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 col = mix(vec3(0.03,0.04,0.08), vec3(0.07,0.12,0.24), smoothstep(0.3, 0.9, h));
+            vec3 moonDir = normalize(vec3(0.15, 0.35, -0.92));
+            float mDist = length(d - moonDir);
+            col += vec3(0.28, 0.44, 0.72) * exp(-6.0 * mDist);
+            col += vec3(0.95, 0.98, 1.0) * smoothstep(0.055, 0.045, mDist);
+            float stars = pow(hash(floor(d * 180.0)), 22.0) * (0.6 + 0.4 * sin(uTime * 2.5 + d.x * 40.0));
+            col += vec3(0.85, 0.92, 1.0) * stars * smoothstep(0.05, 0.4, d.y);
+            col += vec3(0.32, 0.25, 0.12) * uBoost * 0.35;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      this.scene.add(new T.Mesh(skyGeo, this.skyMat));
+
+      // Checkered slate & gold-veined marble floor
+      const floorGeo = new T.PlaneGeometry(36, 44);
+      const floorMat = new T.MeshStandardMaterial({
+        map: makeMarbleTexture(),
+        metalness: 0.28,
+        roughness: 0.24
+      });
+      const floor = new T.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      this.scene.add(floor);
+
+      // Astrolabe brass floor rings
+      this.astrolabeGroup = new T.Group();
+      this.astrolabeGroup.position.set(0, 0.02, 0);
+      const ringRadii = [4.6, 3.8, 2.7];
+      ringRadii.forEach((r, idx) => {
+        const ring = new T.Mesh(
+          new T.RingGeometry(r - 0.05, r, 64),
+          new T.MeshBasicMaterial({ color: idx === 1 ? 0x67d4ff : 0xd9b36c, transparent: true, opacity: idx === 1 ? 0.32 : 0.48, side: T.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        this.astrolabeGroup.add(ring);
+      });
+      // Zodiac ticks
+      this.astroTicks = new T.Group();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const bar = new T.Mesh(new T.BoxGeometry(0.05, 0.01, i % 2 === 0 ? 0.45 : 0.22), this.matGold);
+        bar.position.set(Math.sin(a) * 4.2, 0.01, Math.cos(a) * 4.2);
+        bar.rotation.y = a;
+        this.astroTicks.add(bar);
+      }
+      this.astrolabeGroup.add(this.astroTicks);
+      this.scene.add(this.astrolabeGroup);
+
+      // Gothic Colonnade Pillars & Arches
+      const colPos = [-6.2, 6.2];
+      const zRows = [-9, -3.5, 2, 7.5];
+      for (const z of zRows) {
+        for (const x of colPos) {
+          const pillar = new T.Mesh(new T.CylinderGeometry(0.42, 0.5, 9.5, 10), this.matStone);
+          pillar.position.set(x, 4.75, z);
+          pillar.castShadow = true;
+          pillar.receiveShadow = true;
+          this.scene.add(pillar);
+
+          const base = new T.Mesh(new T.BoxGeometry(1.3, 0.45, 1.3), this.matStone);
+          base.position.set(x, 0.22, z);
+          this.scene.add(base);
+
+          const trim = new T.Mesh(new T.TorusGeometry(0.52, 0.04, 8, 16), this.matGold);
+          trim.rotation.x = Math.PI / 2;
+          trim.position.set(x, 6.8, z);
+          this.scene.add(trim);
+        }
+        // Overhead pointed arch rib
+        const arch = new T.Mesh(new T.TorusGeometry(6.2, 0.22, 8, 28, Math.PI), this.matStone);
+        arch.position.set(0, 6.5, z);
+        this.scene.add(arch);
+      }
+
+      // Far Sanctuary Wall + 3 Tall Arched Stained Glass Lancet Windows + Soft Volumetric Moonlight
+      const backWall = new T.Mesh(new T.BoxGeometry(52, 16, 0.8), this.matStone);
+      backWall.position.set(0, 7.5, -13.2);
+      this.scene.add(backWall);
+
+      const sideWallL = new T.Mesh(new T.BoxGeometry(0.8, 16, 36), this.matStone);
+      sideWallL.position.set(-13.5, 7.5, 0);
+      const sideWallR = sideWallL.clone();
+      sideWallR.position.x = 13.5;
+      this.scene.add(sideWallL, sideWallR);
+
+      const glassMat = new T.ShaderMaterial({
+        transparent: true,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `
+          varying vec2 vUv;
+          void main(){
+            vec2 p = vUv;
+            float arch = p.y >= 0.75 ? length((p - vec2(0.5, 0.75)) * vec2(2.0, 4.0)) : abs(p.x - 0.5) * 2.0;
+            float mask = 1.0 - smoothstep(0.95, 1.0, arch);
+            vec3 base = mix(vec3(0.08, 0.14, 0.28), vec3(0.45, 0.65, 0.92), p.y * 0.85);
+            float diamond = abs(fract(p.x * 5.0 + p.y * 8.0) - 0.5) + abs(fract(p.x * 5.0 - p.y * 8.0) - 0.5);
+            float lead = smoothstep(0.06, 0.12, abs(diamond - 0.5));
+            float mullion = smoothstep(0.02, 0.045, abs(p.x - 0.5)) * smoothstep(0.015, 0.035, abs(p.y - 0.52));
+            vec3 col = base * (0.45 + 0.55 * lead * mullion);
+            gl_FragColor = vec4(col, 0.78 * mask);
+          }
+        `
+      });
+      this.stainedGlassMat = glassMat;
+
+      const shaftMat = new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        side: T.DoubleSide,
+        vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `
+          varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+          void main(){
+            float edge = pow(abs(dot(vNormal, vView)), 1.7);
+            float fade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.2, vUv.y);
+            gl_FragColor = vec4(0.58, 0.78, 1.0, 0.11 * edge * fade);
+          }
+        `
+      });
+
+      [-4.2, 0, 4.2].forEach((wx, idx) => {
+        const frame = new T.Mesh(new T.BoxGeometry(2.15, 6.4, 0.35), this.matGold);
+        frame.position.set(wx, 4.7, -12.75);
+        this.scene.add(frame);
+
+        const glass = new T.Mesh(new T.PlaneGeometry(1.85, 6.0), glassMat);
+        glass.position.set(wx, 4.7, -12.54);
+        this.scene.add(glass);
+
+        const shaft = new T.Mesh(new T.ConeGeometry(2.7, 13.5, 24, 1, true), shaftMat);
+        shaft.position.set(wx * 0.72, 2.7, -6.4);
+        shaft.rotation.x = Math.PI * 0.34;
+        this.scene.add(shaft);
+      });
+    }
+
+    buildCandlesAndDust() {
+      this.candles = [];
+      const waxGeo = new T.CylinderGeometry(0.055, 0.06, 0.55, 8);
+      const waxMat = new T.MeshStandardMaterial({ color: 0xf1e6cc, roughness: 0.7 });
+      const flameGeo = new T.ConeGeometry(0.045, 0.14, 8);
+      const flameMat = new T.MeshBasicMaterial({ color: 0xffe49e });
+
+      for (let i = 0; i < 32; i++) {
+        const g = new T.Group();
+        const wax = new T.Mesh(waxGeo, waxMat);
+        const flame = new T.Mesh(flameGeo, flameMat);
+        flame.position.y = 0.36;
+        const halo = new T.Sprite(new T.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xffc66e,
+          transparent: true,
+          opacity: 0.7,
+          blending: T.AdditiveBlending,
+          depthWrite: false
+        }));
+        halo.scale.set(0.65, 0.65, 1);
+        halo.position.y = 0.37;
+        g.add(wax, flame, halo);
+
+        const x = ((i % 8) - 3.5) * 1.55 + Math.sin(i * 2.3) * 0.4;
+        const y = 3.8 + (i % 5) * 0.65;
+        const z = -9.5 + Math.floor(i / 8) * 4.8 + Math.cos(i * 1.7) * 0.8;
+        g.position.set(x, y, z);
+        this.scene.add(g);
+        this.candles.push({ group: g, halo, baseY: y, phase: i * 0.9, sway: 0 });
+      }
+
+      // 3D floating golden dust motes
+      const count = 300;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 18;
+        pos[i * 3 + 1] = 0.3 + Math.random() * 8.5;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+      }
+      const pGeo = new T.BufferGeometry();
+      pGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
+      this.dustPoints = new T.Points(pGeo, new T.PointsMaterial({
+        size: 0.14,
+        map: this.glowTex,
+        color: 0xf4d38a,
+        transparent: true,
+        opacity: 0.72,
+        blending: T.AdditiveBlending,
+        depthWrite: false
+      }));
+      this.scene.add(this.dustPoints);
+    }
+
+    buildWandMesh(woodHex = 0x7c4a2d, coreHex = 0xffcf70, style = "reed") {
+      const g = new T.Group();
+      g.userData.wandStyle = style;
+      const wood = new T.MeshStandardMaterial({ color: woodHex, roughness: 0.42 });
+      const metal = new T.MeshStandardMaterial({ color: style === "crescent" ? 0xd8e5ff : 0xd8a559, metalness: 0.74, roughness: 0.27 });
+      const gem = new T.MeshStandardMaterial({ color: coreHex, emissive: coreHex, emissiveIntensity: 0.65, roughness: 0.12 });
+      function add(geometry, material, x, y = 0, z = 0) {
+        const m = new T.Mesh(geometry, material);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        g.add(m);
+        return m;
+      }
+      function shaft(x, length, base, end, sides, material) {
+        const m = add(new T.CylinderGeometry(end, base, length, sides), material, x);
+        m.rotation.z = -Math.PI / 2;
+      }
+      function tube(points, radius, material) {
+        const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
+        return add(new T.TubeGeometry(curve, 28, radius, 7, false), material, 0);
+      }
+      function coil(a, b, radius, turns, phase, width, material) {
+        const path = Array.from({ length: 33 }, (_, i) => {
+          const t = i / 32, ang = Math.PI * 2 * turns * t + phase;
+          return [a + (b - a) * t, radius * Math.cos(ang), radius * Math.sin(ang)];
+        });
+        tube(path, width, material);
+      }
+      shaft(-0.72, 0.70, 0.10, 0.075, style === "crescent" ? 6 : 12, wood);
+      if (style === "thorn") {
+        tube([[-0.40, 0, 0], [0.02, 0.14, 0.08], [0.35, -0.09, 0], [0.72, 0.13, -0.08], [1.15, 0, 0]], 0.077, wood);
+        [[0.03, 0.14, 1], [0.35, -0.09, -1], [0.71, 0.13, 1]].forEach(([x, y, d]) => {
+          tube([[x, y, 0], [x+0.11, y+d*0.17, 0.03], [x+0.29, y+d*0.23, 0]], 0.035, wood);
+          const bud = add(new T.OctahedronGeometry(0.086), gem, x+0.29, y+d*0.23);
+          bud.scale.set(1.35, 0.7, 0.8);
+        });
+        coil(-0.99, -0.39, 0.106, 2, 0, 0.026, wood);
+      } else if (style === "crescent") {
+        shaft(0.10, 1.0, 0.082, 0.1, 6, wood);
+        for (const side of [-1, 1]) {
+          tube([[0.56, 0, 0], [0.77, side*0.27, 0], [1.08, side*0.34, 0], [1.37, side*0.12, 0]], 0.057, metal);
+        }
+        add(new T.OctahedronGeometry(0.17), gem, 1.15);
+        shaft(-0.95, 0.16, 0.13, 0.10, 6, metal);
+      } else if (style === "orbit") {
+        shaft(-0.13, 0.50, 0.13, 0.055, 8, wood);
+        for (const phase of [0, Math.PI]) coil(-0.35, 0.91, 0.14, 1, phase, 0.054, metal);
+        for (const tilt of [-0.85, 0.85]) {
+          const ring = add(new T.TorusGeometry(0.34, 0.032, 8, 32), metal, 1.14);
+          ring.rotation.y = tilt;
+          ring.rotation.x = tilt * 0.68;
+        }
+        const crystal = add(new T.OctahedronGeometry(0.19), gem, 1.15);
+        crystal.scale.x = 1.35;
+        add(new T.OctahedronGeometry(0.15), metal, -1.08);
+      } else {
+        shaft(0.38, 1.53, 0.068, 0.022, 12, wood);
+        for (const x of [-0.97, -0.43]) shaft(x, 0.065, 0.104, 0.104, 12, metal);
+      }
+      add(new T.SphereGeometry(0.047, 10, 8), gem, 1.15);
+      const halo = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: coreHex, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false }));
+      halo.scale.set(0.50, 0.50, 1);
+      halo.position.x = 1.15;
+      g.add(halo);
+      return g;
+    }
+
+    removeWand(wand) {
+      if (!wand) return;
+      if (this.bond?.points.parent === wand) this.clearBond();
+      wand.parent?.remove(wand);
+      const materials = new Set(), geometries = new Set();
+      wand.traverse(o => {
+        if (o.isMesh) geometries.add(o.geometry);
+        if (o.material) materials.add(o.material);
+      });
+      geometries.forEach(g => g.dispose());
+      materials.forEach(m => m.dispose());
+    }
+
+    equipWand(wizard, look) {
+      const key = [look.form,look.wood,look.core].join("/");
+      if (wizard.look === key) return;
+      const catalog = root.MagicCatalog;
+      const wood = catalog.WOODS.find(w => w.id === look.wood) || catalog.WOODS[0];
+      const next = this.buildWandMesh(wood.tone, catalog.CORES[look.core]?.aura || "#ffdf96", look.form);
+      next.position.copy(wizard.wand.position);
+      next.rotation.copy(wizard.wand.rotation);
+      next.scale.copy(wizard.wand.scale);
+      this.removeWand(wizard.wand);
+      wizard.armPivot.add(next);
+      wizard.wand = next;
+      wizard.look = key;
+    }
+
+    buildCeremonyStage() {
+      this.ceremonyGroup = new T.Group();
+      this.scene.add(this.ceremonyGroup);
+
+      // Oak & Brass Counter
+      const counter = new T.Mesh(new T.BoxGeometry(6.8, 1.0, 2.2), this.matWood);
+      counter.position.set(0, 0.5, 0);
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      const trim = new T.Mesh(new T.BoxGeometry(6.92, 0.08, 2.32), this.matGold);
+      trim.position.set(0, 1.0, 0);
+      this.ceremonyGroup.add(counter, trim);
+
+      // 3 Velvet Wand Cases
+      this.wandCases = [];
+      const velvetColors = [0x6e1d26, 0x162945, 0x18382c];
+      [-1.95, 0, 1.95].forEach((x, idx) => {
+        const boxGroup = new T.Group();
+        boxGroup.position.set(x, 1.12, 0);
+        const base = new T.Mesh(new T.BoxGeometry(1.45, 0.16, 0.56), new T.MeshStandardMaterial({ color: velvetColors[idx], roughness: 0.7 }));
+        const frame = new T.Mesh(new T.BoxGeometry(1.5, 0.12, 0.6), this.matGold);
+        frame.position.y = -0.02;
+        const lidPivot = new T.Group();
+        lidPivot.position.set(0, 0.08, -0.27);
+        const lid = new T.Mesh(new T.BoxGeometry(1.46, 0.1, 0.56), new T.MeshStandardMaterial({ color: 0x382014, roughness: 0.4 }));
+        lid.position.set(0, 0.05, 0.27);
+        const crest = new T.Mesh(new T.OctahedronGeometry(0.08, 0), this.matGold);
+        crest.position.set(0, 0.12, 0.27);
+        lidPivot.add(lid, crest);
+
+        boxGroup.add(base, frame, lidPivot);
+        this.ceremonyGroup.add(boxGroup);
+        this.wandCases.push({ group: boxGroup, lidPivot, hovered: false, open: 0 });
+      });
+
+      this.revealedWand = null;
+    }
+
+    showRevealedWand(woodHex, coreHex, style) {
+      this.removeWand(this.revealedWand);
+      this.revealedWand = this.buildWandMesh(woodHex, coreHex, style);
+      this.revealedWand.position.set(0, 2.05, 0.35);
+      this.revealedWand.scale.setScalar(0.82);
+      this.ceremonyGroup.add(this.revealedWand);
+    }
+
+    buildPassportModel() {
+      // Held upright like a wand: long edge vertical, screen turned to the left,
+      // the three keys on the edge that faces the player, thumb on the middle key.
+      // The bottom key is OK; holding it for 3 s leaves Gamepad mode, so the game never asks for it.
+      this.passportGroup = new T.Group();
+      this.passportGroup.position.set(0, 1.15, 0.4);
+      this.passportGroup.visible = false;
+      this.scene.add(this.passportGroup);
+
+      const device = new T.Group();
+      device.position.y = 0.8;
+      device.rotation.y = -1.05;
+      this.passportGroup.add(device);
+
+      const bodyMat = new T.MeshStandardMaterial({ color: 0x1c2029, metalness: 0.5, roughness: 0.35 });
+      const body = new T.Mesh(new T.BoxGeometry(0.95, 1.6, 0.2), bodyMat);
+      const bezel = new T.Mesh(new T.BoxGeometry(0.84, 1.2, 0.21), new T.MeshStandardMaterial({ color: 0x090c12, metalness: 0.2, roughness: 0.2 }));
+      bezel.position.set(0, 0.12, 0);
+
+      this.lcdCanvas = document.createElement("canvas");
+      this.lcdCanvas.width = 240;
+      this.lcdCanvas.height = 320;
+      this.lcdTex = new T.CanvasTexture(this.lcdCanvas);
+      this.lcdTex.colorSpace = T.SRGBColorSpace;
+      this.updatePassportLCD("HOLD UPRIGHT", "Thumb on middle key");
+
+      const screen = new T.Mesh(
+        new T.PlaneGeometry(0.78, 1.04),
+        new T.MeshBasicMaterial({ map: this.lcdTex })
+      );
+      screen.position.set(0, 0.12, 0.11);
+
+      const keyMat = new T.MeshStandardMaterial({ color: 0xf08a24, emissive: 0x5a2600, emissiveIntensity: 0.4, roughness: 0.45 });
+      this.okKeyMat = new T.MeshStandardMaterial({ color: 0xffa640, emissive: 0xff8a1a, emissiveIntensity: 0.6, roughness: 0.35 });
+      [0.62, 0.38, 0.14].forEach((ky, idx) => {
+        const key = new T.Mesh(new T.BoxGeometry(0.05, 0.17, 0.1), idx === 1 ? this.okKeyMat : keyMat);
+        key.position.set(0.49, ky, 0);
+        device.add(key);
+      });
+      this.okRing = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffb54a, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+      this.okRing.scale.set(0.42, 0.42, 1);
+      this.okRing.position.set(0.55, 0.38, 0);
+      device.add(this.okRing);
+
+      const beam = new T.Mesh(
+        new T.ConeGeometry(0.16, 1.2, 16, 1, true),
+        new T.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })
+      );
+      beam.position.set(0, 1.42, 0);
+      beam.rotation.x = Math.PI;
+      const tipOrb = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+      tipOrb.scale.set(0.55, 0.55, 1);
+      tipOrb.position.set(0, 0.86, 0);
+
+      device.add(body, bezel, screen, beam, tipOrb);
+      this.wandTilt = { x: 0, y: 0 };
+    }
+
+    updatePassportLCD(title, sub, color = "#f2d28b") {
+      if (!this.lcdCanvas) return;
+      const ctx = this.lcdCanvas.getContext("2d");
+      ctx.fillStyle = "#08101c";
+      ctx.fillRect(0, 0, 240, 320);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, 220, 300);
+      ctx.fillStyle = color;
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FOLO MAGIC", 120, 68);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(title, 120, 158);
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = "15px sans-serif";
+      ctx.fillText(sub, 120, 206);
+      this.lcdTex.needsUpdate = true;
+    }
+
+    buildPracticeStage() {
+      this.practiceGroup = new T.Group();
+      this.practiceGroup.visible = false;
+      this.scene.add(this.practiceGroup);
+
+      // Pedestal on right-center
+      const ped = new T.Mesh(new T.CylinderGeometry(1.15, 1.35, 1.1, 16), this.matStone);
+      ped.position.set(2.2, 0.55, 0);
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      const pedTop = new T.Mesh(new T.CylinderGeometry(1.25, 1.25, 0.08, 24), this.matGold);
+      pedTop.position.set(2.2, 1.12, 0);
+      this.practiceGroup.add(ped, pedTop);
+
+      this.propHolder = new T.Group();
+      this.propHolder.position.set(2.2, 1.18, 0);
+      this.practiceGroup.add(this.propHolder);
+
+      this.activePropId = null;
+      this.propAnimT = 0;
+      this.propTriggered = false;
+    }
+
+    setPracticeProp(spellId) {
+      this.activePropId = spellId;
+      this.propTriggered = false;
+      this.propAnimT = 0;
+      this.practiceShot = null;
+      if (this.fxSets) this.hideFxSet(this.fxSets[2]);
+      while (this.propHolder.children.length) {
+        this.propHolder.remove(this.propHolder.children[0]);
+      }
+
+      const g = this.propHolder;
+      switch (spellId) {
+        case "terra": {
+          const stones = new T.Group();
+          for (let i = 0; i < 6; i++) {
+            const stone = new T.Mesh(new T.DodecahedronGeometry(0.26), this.matStone);
+            const a = i * Math.PI / 3;
+            stone.position.set(0.65 * Math.cos(a), 0.13, 0.65 * Math.sin(a));
+            stone.scale.set(0.85, 1.45, 0.85);
+            stones.add(stone);
+          }
+          g.add(stones);
+          g.userData = { stones };
+          break;
+        }
+        case "protego": {
+          const bludger = new T.Mesh(new T.SphereGeometry(0.26, 18, 16), new T.MeshStandardMaterial({ color: 0x3b1f1a, metalness: 0.8, roughness: 0.3 }));
+          bludger.position.set(-2.4, 0.9, 0.2);
+          const shield = new T.Mesh(
+            new T.IcosahedronGeometry(1.15, 1),
+            new T.MeshBasicMaterial({ color: 0x7fe3a8, wireframe: true, transparent: true, opacity: 0.25 })
+          );
+          shield.position.y = 0.9;
+          g.add(bludger, shield);
+          g.userData = { bludger, shield };
+          break;
+        }
+        case "stupefy": {
+          const crystal = new T.Group();
+          const cMat = new T.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0x7a091c, emissiveIntensity: 0.8, roughness: 0.15, metalness: 0.3 });
+          const mainC = new T.Mesh(new T.OctahedronGeometry(0.52, 0), cMat);
+          mainC.scale.set(0.75, 1.5, 0.75);
+          mainC.position.y = 0.95;
+          crystal.add(mainC);
+          const shards = new T.Group();
+          for (let i = 0; i < 10; i++) {
+            const s = new T.Mesh(new T.TetrahedronGeometry(0.16), cMat);
+            s.userData.vel = new T.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4);
+            s.position.set(0, 0.95, 0);
+            shards.add(s);
+          }
+          shards.visible = false;
+          g.add(crystal, shards);
+          g.userData = { crystal, shards };
+          break;
+        }
+        case "expelliarmus": {
+          const dummy = this.buildWizardModel(0x7c5634, true);
+          dummy.group.position.set(0, 0, 0);
+          g.add(dummy.group);
+          g.userData = { dummy };
+          break;
+        }
+        case "patronum": {
+          const dementor = new T.Mesh(
+            new T.ConeGeometry(0.65, 1.9, 14),
+            new T.MeshStandardMaterial({ color: 0x090b10, roughness: 0.9 })
+          );
+          dementor.position.y = 1.0;
+          const stag = new T.Group();
+          const pMat = new T.MeshBasicMaterial({ color: 0xbef0ff, transparent: true, opacity: 0.9 });
+          const torso = new T.Mesh(new T.BoxGeometry(0.45, 0.4, 0.95), pMat);
+          torso.position.y = 0.85;
+          const neck = new T.Mesh(new T.CylinderGeometry(0.12, 0.16, 0.55, 8), pMat);
+          neck.position.set(0, 1.25, 0.35);
+          neck.rotation.x = 0.4;
+          const head = new T.Mesh(new T.ConeGeometry(0.14, 0.38, 6), pMat);
+          head.position.set(0, 1.5, 0.52);
+          head.rotation.x = Math.PI / 2;
+          const antlerL = new T.Mesh(new T.CylinderGeometry(0.02, 0.03, 0.65, 6), pMat);
+          antlerL.position.set(-0.22, 1.78, 0.42);
+          antlerL.rotation.z = 0.48;
+          const antlerR = antlerL.clone();
+          antlerR.position.x = 0.22;
+          antlerR.rotation.z = -0.48;
+          stag.add(torso, neck, head, antlerL, antlerR);
+          stag.visible = false;
+          g.add(dementor, stag);
+          g.userData = { dementor, stag };
+          break;
+        }
+      }
+    }
+
+    triggerPractice3D(spellId) {
+      this.setPracticeProp(spellId);
+      if (spellId === "protego") {
+        this.practiceImpact(spellId);
+        return;
+      }
+      // The same spell effect as in a duel flies from the caster's side to the prop, then the prop reacts.
+      const floor = spellId === "terra";
+      this.practiceShot = {
+        spell: spellId, t: 0, landed: false,
+        dur: floor ? 0.62 : spellId === "expelliarmus" ? 0.36 : 0.5,
+        lane: { from: new T.Vector3(-2.4, floor ? 0.03 : 1.75, 0.9), to: new T.Vector3(2.2, floor ? 0.03 : 1.95, 0) }
+      };
+    }
+
+    stepPracticeShot(dt) {
+      const shot = this.practiceShot;
+      if (!shot) return;
+      const set = this.fxSets[2];
+      this.hideFxSet(set);
+      shot.t += dt;
+      const f = Math.min(1, shot.t / shot.dur);
+      const linger = shot.spell === "terra" || shot.spell === "expelliarmus" ? 0.28 : 0;
+      if (f < 1 || shot.t < shot.dur + linger) {
+        this.drawSpell(set, shot.spell, shot.lane, 0, f, f < 1 ? 1 : 1 - (shot.t - shot.dur) / linger);
+      }
+      if (f >= 1 && !shot.landed) {
+        shot.landed = true;
+        this.practiceImpact(shot.spell);
+      }
+      if (shot.t > shot.dur + linger) {
+        this.practiceShot = null;
+        this.hideFxSet(set);
+      }
+    }
+
+    practiceImpact(spellId) {
+      this.propTriggered = true;
+      this.propAnimT = 0;
+      const sp = root.MagicCatalog.byId(spellId);
+      this.spellLight.color.set(sp?.color || "#ffe89e");
+      this.spellLight.intensity = 9;
+      this.spellLight.position.set(2.2, 2.4, 0.8);
+      if (spellId === "patronum") this.ambientBoost = 0.8;
+      this.shake = spellId === "expelliarmus" || spellId === "patronum" ? 0.16 : 0.07;
+      this.spawn3DBurst(new T.Vector3(2.2, 2.1, 0.2), sp?.color || "#ffe89e", 45);
+      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.28; });
+    }
+
+    buildWizardModel(accentHex = 0xe86a4a, isDummy = false) {
+      const g = new T.Group();
+      const robeMat = new T.MeshStandardMaterial({ color: isDummy ? 0x6b4728 : 0x121624, roughness: 0.7 });
+      const accentMat = new T.MeshStandardMaterial({ color: accentHex, roughness: 0.4, metalness: 0.35 });
+
+      const robe = new T.Mesh(new T.ConeGeometry(0.48, 1.55, 16), robeMat);
+      robe.position.y = 0.78;
+      robe.castShadow = true;
+
+      const sash = new T.Mesh(new T.TorusGeometry(0.22, 0.03, 10, 20), accentMat);
+      sash.rotation.x = Math.PI / 2;
+      sash.position.y = 1.08;
+
+      const head = new T.Mesh(new T.SphereGeometry(0.22, 16, 14), new T.MeshStandardMaterial({ color: isDummy ? 0xa37850 : 0xebd9c3, roughness: 0.6 }));
+      head.position.y = 1.72;
+      head.castShadow = true;
+
+      const hatGroup = new T.Group();
+      if (!isDummy) {
+        const brim = new T.Mesh(new T.CylinderGeometry(0.42, 0.44, 0.04, 18), robeMat);
+        const cone = new T.Mesh(new T.ConeGeometry(0.24, 0.68, 14), robeMat);
+        cone.position.y = 0.34;
+        cone.rotation.z = -0.1;
+        const band = new T.Mesh(new T.TorusGeometry(0.23, 0.03, 8, 16), accentMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = 0.04;
+        hatGroup.add(brim, cone, band);
+        hatGroup.position.y = 1.88;
+      }
+
+      const armPivot = new T.Group();
+      armPivot.position.set(0.32, 1.38, 0.12);
+      const sleeve = new T.Mesh(new T.CylinderGeometry(0.08, 0.12, 0.55, 10), robeMat);
+      sleeve.position.set(0, -0.22, 0);
+      const wand = this.buildWandMesh(0x5c3d2e, accentHex);
+      wand.scale.setScalar(0.55);
+      wand.position.set(0.22, -0.42, 0.32);
+      wand.rotation.y = -Math.PI / 2;
+      // A glow on the wand tip shows that this wizard has locked in a spell.
+      const charge = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+      charge.scale.set(0.5, 0.5, 1);
+      charge.position.set(0.22, -0.42, 0.95);
+      armPivot.add(sleeve, wand, charge);
+
+      const shield = new T.Mesh(
+        new T.IcosahedronGeometry(1.18, 1),
+        new T.MeshBasicMaterial({ color: 0x69d2ff, wireframe: true, transparent: true, opacity: 0.55 })
+      );
+      shield.position.y = 1.1;
+      shield.visible = false;
+
+      const duck = new T.Mesh(new T.SphereGeometry(0.25, 12, 10), new T.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.4 }));
+      duck.position.set(0.35, 1.35, 0.45);
+      duck.visible = false;
+
+      g.add(robe, sash, head, hatGroup, armPivot, shield, duck);
+      return { group: g, armPivot, wand, shield, duck, robe, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0 };
+    }
+
+    buildDuelStage() {
+      this.duelGroup = new T.Group();
+      this.duelGroup.visible = false;
+      this.scene.add(this.duelGroup);
+
+      // Raised Dueling Dais
+      const dais = new T.Mesh(new T.BoxGeometry(11.5, 0.32, 3.2), this.matStone);
+      dais.position.set(0, 0.16, 0);
+      dais.receiveShadow = true;
+      const daisTrim = new T.Mesh(new T.BoxGeometry(11.6, 0.08, 3.3), this.matGold);
+      daisTrim.position.set(0, 0.33, 0);
+      this.duelGroup.add(dais, daisTrim);
+
+      this.wiz1 = this.buildWizardModel(0xe86a4a);
+      this.wiz1.group.position.set(-4.1, 0.35, 0);
+      this.wiz1.group.rotation.order = "YXZ";
+      this.wiz1.group.rotation.y = Math.PI / 2;
+
+      this.wiz2 = this.buildWizardModel(0x57d99a);
+      this.wiz2.group.position.set(4.1, 0.35, 0);
+      this.wiz2.group.rotation.order = "YXZ";
+      this.wiz2.group.rotation.y = -Math.PI / 2;
+
+      this.duelGroup.add(this.wiz1.group, this.wiz2.group);
+    }
+
+    spawn3DBurst(origin, colorHex, count = 30, opts = {}) {
+      const speed = opts.speed ?? 1;
+      const size = opts.size ?? 0.25;
+      const mat = new T.SpriteMaterial({ map: this.glowTex, color: colorHex, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false });
+      for (let i = 0; i < count; i++) {
+        const sp = new T.Sprite(mat);
+        const s = 0.16 + Math.random() * size;
+        sp.scale.set(s, s, 1);
+        sp.position.copy(origin);
+        this.scene.add(sp);
+        const life = (opts.life ?? 1.05) * (0.5 + Math.random() * 0.5);
+        this.particles.push({
+          sprite: sp,
+          vel: new T.Vector3((Math.random() - 0.5) * 5.2, 0.5 + Math.random() * 4.2, (Math.random() - 0.5) * 5.2).multiplyScalar(speed),
+          gravity: opts.gravity ?? 4.2,
+          life,
+          maxLife: opts.life ?? 1.05
+        });
+      }
+    }
+
+    setCameraMode(mode, instant = false) {
+      this.cameraMode = mode;
+      this.ceremonyGroup.visible = mode === "hall" || mode === "draw" || mode === "wand_reveal";
+      this.passportGroup.visible = mode === "calibrate";
+      this.practiceGroup.visible = mode === "practice";
+      this.duelGroup.visible = mode === "duel";
+
+      if (mode === "hall") {
+        this.targetCamPos.set(0, 3.6, 10.6);
+        this.targetCamLook.set(0, 2.0, -2.0);
+      } else if (mode === "draw") {
+        this.targetCamPos.set(0, 3.3, 5.2);
+        this.targetCamLook.set(0, 1.35, 0);
+      } else if (mode === "wand_reveal") {
+        this.targetCamPos.set(0, 2.5, 4.1);
+        this.targetCamLook.set(0, 1.95, 0.2);
+      } else if (mode === "calibrate") {
+        this.targetCamPos.set(-1.3, 2.2, 4.3);
+        this.targetCamLook.set(-0.35, 1.85, 0.4);
+      } else if (mode === "practice") {
+        this.targetCamPos.set(0.3, 2.85, 7.2);
+        this.targetCamLook.set(1.35, 1.75, 0);
+      } else if (mode === "duel") {
+        this.targetCamPos.set(0, 3.15, 9.6);
+        this.targetCamLook.set(0, 1.4, 0);
+      }
+      if (instant) {
+        this.camPos.copy(this.targetCamPos);
+        this.camLook.copy(this.targetCamLook);
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+      }
+    }
+
+    // xDeg: tip to the right (+); yDeg: tip toward the screen / down (+).
+    syncWandTilt(xDeg, yDeg) {
+      const clamp = v => Math.max(-50, Math.min(50, v || 0));
+      this.wandTilt.x = clamp(xDeg);
+      this.wandTilt.y = clamp(yDeg);
+    }
+
+    resetTrials() {
+      this.clearBond();
+      this.houseGlow = null;
+      this.removeWand(this.trialWand?.mesh);
+      this.trialWand = null;
+      this.removeWand(this.revealedWand);
+      this.revealedWand = null;
+      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; });
+    }
+
+    presentTrialWand(idx, woodHex, coreHex, style) {
+      this.removeWand(this.trialWand?.mesh);
+      this.wandCases.forEach((c, i) => { c.open = i === idx ? 1 : 0; c.hovered = false; });
+      const box = this.wandCases[idx].group.position;
+      const mesh = this.buildWandMesh(woodHex, coreHex, style);
+      mesh.scale.setScalar(0.62);
+      mesh.position.set(box.x, box.y + 0.12, box.z);
+      this.ceremonyGroup.add(mesh);
+      this.trialWand = { mesh, idx, mode: "rise", t: 0, home: mesh.position.clone() };
+    }
+
+    trialTipWorld() {
+      const tip = new T.Vector3(1.15, 0, 0);
+      return this.trialWand ? this.trialWand.mesh.localToWorld(tip) : new T.Vector3(0, 1.8, 0);
+    }
+
+    trialMisfire() {
+      if (!this.trialWand) return;
+      const tip = this.trialTipWorld();
+      this.spawn3DBurst(tip, 0xff4a2e, 60, { speed: 1.5 });
+      this.spawn3DBurst(tip, 0xffb03a, 30, { speed: 1.2 });
+      this.spellLight.color.set(0xff5a3a);
+      this.spellLight.intensity = 11;
+      this.spellLight.position.copy(tip).add(new T.Vector3(0, 0.4, 0.6));
+      this.shake = 0.24;
+      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.6; });
+      this.trialWand.mode = "jitter";
+      this.trialWand.t = 0;
+    }
+
+    trialFizzle() {
+      if (!this.trialWand) return;
+      const tip = this.trialTipWorld();
+      this.spawn3DBurst(tip, 0x8a8f99, 26, { speed: 0.35, gravity: -0.6, life: 1.6, size: 0.45 });
+      this.trialWand.mode = "sag";
+      this.trialWand.t = 0;
+    }
+
+    clearBond() {
+      const bond = this.bond;
+      if (!bond) return;
+      bond.points.parent.remove(bond.points);
+      bond.points.geometry.dispose();
+      bond.points.material.dispose();
+      this.bond = null;
+    }
+
+    trialChosen(coreHex) {
+      if (!this.trialWand) return;
+      const tw = this.trialWand;
+      tw.mode = "chosen";
+      tw.t = 0;
+      tw.from = tw.mesh.position.clone();
+      this.ambientBoost = 0.36;
+      this.spellLight.color.set(0xffd27a);
+      this.clearBond();
+      const geometry = new T.BufferGeometry();
+      const count = 42;
+      const positions = new Float32Array(count * 3);
+      const colours = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) new T.Color(i % 4 ? 0xffdf96 : coreHex).toArray(colours, i * 3);
+      geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new T.BufferAttribute(colours, 3));
+      const points = new T.Points(geometry, new T.PointsMaterial({ map: this.glowTex, vertexColors: true, size: 0.095,
+        transparent: true, depthWrite: false, opacity: 0, blending: T.AdditiveBlending }));
+      points.frustumCulled = false;
+      points.position.x = 1.15;
+      tw.mesh.add(points);
+      this.bond = { points, positions, age: 0, tip: new T.Vector3() };
+    }
+
+    // A soft house-coloured light around the chosen wand while picking a house.
+    setHouseGlow(hex) {
+      this.houseGlow = hex;
+    }
+
+    houseChosen(hex) {
+      this.houseGlow = hex;
+      this.ambientBoost = Math.max(this.ambientBoost, 0.7);
+      this.spellLight.intensity = 14;
+      this.spawn3DBurst(new T.Vector3(0, 2.05, 0.35), hex, 70, { speed: 0.9 });
+      this.spawn3DBurst(new T.Vector3(0, 2.05, 0.35), 0xffe49e, 30, { speed: 0.6 });
+      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.3; });
+    }
+
+    // ---------- Duel spell effects ----------
+    // Each spell keeps one look everywhere: the lesson prop, practice and both sides of a duel.
+    buildSpellFx() {
+      this.fxColors = Object.fromEntries(root.MagicElements.elements.map(e => [e.spell, new T.Color(e.color)]));
+      this.unitBeam = new T.CylinderGeometry(1, 1, 1, 7, 1, true);
+      this.fxTmp = [new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3()];
+      this.fxSets = [this.makeFxSet(this.duelGroup), this.makeFxSet(this.duelGroup), this.makeFxSet(this.practiceGroup)];
+      this.clashFx = this.makeClashFx();
+      this.practiceShot = null;
+      this.holdProgress = 0;
+      this.clashSparkAt = 0;
+    }
+
+    makeFxSet(parent) {
+      const C = this.fxColors;
+      const set = { parts: [] };
+      const additive = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false });
+      const part = name => {
+        const group = new T.Group();
+        group.visible = false;
+        parent.add(group);
+        const p = { group, mats: [] };
+        set[name] = p;
+        set.parts.push(p);
+        return p;
+      };
+      const sprite = (p, color, size, opacity, holder = p.group) => {
+        const s = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false }));
+        s.scale.set(size, size, 1);
+        holder.add(s);
+        p.mats.push({ m: s.material, base: opacity });
+        return s;
+      };
+      const track = (p, material) => {
+        p.mats.push({ m: material, base: material.opacity });
+        return material;
+      };
+
+      // Starbolt (metal): a silver meteor with a fading tail.
+      const bolt = part("bolt");
+      bolt.core = new T.Mesh(new T.OctahedronGeometry(0.2), track(bolt, additive(0xffffff, 0.95)));
+      bolt.core.scale.set(2.8, 0.75, 0.75);
+      bolt.group.add(bolt.core);
+      sprite(bolt, C.stupefy, 1.3, 0.95);
+      for (let i = 0; i < 7; i++) sprite(bolt, C.stupefy, 0.62 - i * 0.06, 0.75 - i * 0.09).position.x = -(i + 1) * 0.24;
+
+      // Thunder Snatch (fire): jagged orange lightning from the wand tip.
+      const zap = part("zap");
+      const outer = track(zap, additive(C.expelliarmus, 0.6)), inner = track(zap, additive(0xfff1c2, 0.95));
+      zap.segs = Array.from({ length: 9 }, () => {
+        const pair = [new T.Mesh(this.unitBeam, outer), new T.Mesh(this.unitBeam, inner)];
+        zap.group.add(...pair);
+        return pair;
+      });
+      zap.glow = sprite(zap, C.expelliarmus, 1.15, 0.9);
+
+      // Earth Seal (earth): stone spikes burst out of the floor along the way.
+      const rock = new T.MeshStandardMaterial({ color: 0x8a6a45, emissive: C.terra, emissiveIntensity: 0.22, roughness: 0.8 });
+      const spikeGeo = new T.ConeGeometry(0.17, 0.8, 5);
+      spikeGeo.translate(0, 0.4, 0);
+      const spikes = part("spikes");
+      spikes.cones = Array.from({ length: 13 }, () => {
+        const cone = new T.Mesh(spikeGeo, rock);
+        cone.castShadow = true;
+        spikes.group.add(cone);
+        return cone;
+      });
+      spikes.glow = sprite(spikes, C.terra, 1.0, 0.85);
+      const pillarGeo = new T.CylinderGeometry(0.15, 0.22, 1.35, 6);
+      pillarGeo.translate(0, 0.675, 0);
+      const pillars = part("pillars");
+      pillars.cols = Array.from({ length: 6 }, (_, i) => {
+        const col = new T.Mesh(pillarGeo, rock);
+        const a = (i / 6) * Math.PI * 2;
+        col.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
+        col.rotation.set(Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18);
+        col.castShadow = true;
+        pillars.group.add(col);
+        return col;
+      });
+
+      // Star Halo (water): a spinning ring of starlight.
+      const halo = part("halo");
+      halo.ring = new T.Group();
+      halo.group.add(halo.ring);
+      halo.ring.add(new T.Mesh(new T.TorusGeometry(0.42, 0.055, 10, 48), track(halo, additive(C.patronum, 0.95))));
+      sprite(halo, C.patronum, 1.3, 0.5);
+      halo.sparks = Array.from({ length: 6 }, () => sprite(halo, 0xe8f8ff, 0.24, 0.95, halo.ring));
+
+      // Starshield (wood): a green dome in front of the caster.
+      const shield = part("shield");
+      const domeGeo = new T.IcosahedronGeometry(1, 1);
+      shield.dome = new T.Group();
+      shield.group.add(shield.dome);
+      shield.dome.add(new T.Mesh(domeGeo, track(shield, new T.MeshBasicMaterial({ color: C.protego, wireframe: true, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false }))));
+      shield.dome.add(new T.Mesh(domeGeo, track(shield, new T.MeshBasicMaterial({ color: C.protego, transparent: true, opacity: 0.13, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }))));
+      return set;
+    }
+
+    makeClashFx() {
+      const additive = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false });
+      const group = new T.Group();
+      group.visible = false;
+      this.duelGroup.add(group);
+      const beams = [0, 1].map(() => {
+        const beam = { outer: new T.Mesh(this.unitBeam, additive(0xffffff, 0.6)), inner: new T.Mesh(this.unitBeam, additive(0xffffff, 0.95)) };
+        group.add(beam.outer, beam.inner);
+        return beam;
+      });
+      const ring = new T.Group();
+      const ringMat = additive(0xffffff, 0.95);
+      const big = new T.Mesh(new T.TorusGeometry(0.42, 0.075, 10, 48), ringMat);
+      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.04, 8, 36), ringMat);
+      const glow = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+      ring.add(big, small, glow);
+      group.add(ring);
+      return { group, beams, ring, big, small, glow, ringMat };
+    }
+
+    setAlpha(p, alpha) {
+      for (const { m, base } of p.mats) m.opacity = base * Math.max(0, Math.min(1, alpha));
+    }
+
+    hideFxSet(set) {
+      for (const p of set.parts) p.group.visible = false;
+    }
+
+    placeBeam(mesh, a, b, radius) {
+      const dir = this.fxTmp[3].subVectors(b, a);
+      const len = dir.length();
+      mesh.visible = len > 1e-3;
+      if (!mesh.visible) return;
+      mesh.position.addVectors(a, b).multiplyScalar(0.5);
+      mesh.scale.set(radius, len, radius);
+      mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.multiplyScalar(1 / len));
+    }
+
+    // Draws one travelling spell; f0 is where this leg started, f is the head, both along the lane.
+    drawSpell(set, spell, lane, f0, f, alpha) {
+      const [head, origin, dir] = this.fxTmp;
+      head.copy(lane.from).lerp(lane.to, f);
+      origin.copy(lane.from).lerp(lane.to, f0);
+      dir.subVectors(lane.to, lane.from).multiplyScalar(f >= f0 ? 1 : -1).normalize();
+      if (spell === "stupefy") {
+        const p = set.bolt;
+        p.group.visible = true;
+        p.group.position.copy(head);
+        p.group.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), dir);
+        p.core.rotation.x = this.time * 9;
+        this.setAlpha(p, alpha);
+      } else if (spell === "expelliarmus") {
+        const p = set.zap;
+        p.group.visible = true;
+        const seed = Math.floor(this.time * 24);
+        const px = -(head.y - origin.y), py = head.x - origin.x, pl = Math.hypot(px, py) || 1;
+        const reach = Math.min(1, origin.distanceTo(head) / 2);
+        const a = new T.Vector3().copy(origin), b = new T.Vector3();
+        p.segs.forEach((pair, i) => {
+          b.lerpVectors(origin, head, (i + 1) / p.segs.length);
+          if (i < p.segs.length - 1) {
+            const o = (rnd(seed, i) - 0.5) * 0.6 * reach;
+            b.x += (px / pl) * o;
+            b.y += (py / pl) * o;
+            b.z += (rnd(i, seed) - 0.5) * 0.25 * reach;
+          }
+          this.placeBeam(pair[0], a, b, 0.075);
+          this.placeBeam(pair[1], a, b, 0.026);
+          a.copy(b);
+        });
+        p.glow.position.copy(head);
+        this.setAlpha(p, alpha * (0.75 + 0.25 * rnd(seed, 99)));
+      } else if (spell === "terra") {
+        const p = set.spikes;
+        p.group.visible = true;
+        const reach = Math.abs(head.x - origin.x);
+        p.cones.forEach((cone, i) => {
+          const d = 0.25 + i * 0.58;
+          const ahead = reach - d;
+          cone.visible = ahead > -0.02 && reach > 0.01;
+          if (!cone.visible) return;
+          cone.position.lerpVectors(origin, head, d / reach);
+          cone.position.z += (rnd(i, 7) - 0.5) * 0.4;
+          const rise = smooth(ahead / 0.3 + 0.2) * (1 - smooth((ahead - 2.2) / 0.7));
+          cone.scale.set(1, Math.max(0.01, rise * (0.75 + 0.5 * rnd(i, 3)) * alpha), 1);
+          cone.rotation.z = (rnd(i, 5) - 0.5) * 0.5;
+        });
+        p.glow.position.copy(head);
+        p.glow.position.y += 0.08;
+        this.setAlpha(p, alpha);
+      } else if (spell === "patronum") {
+        const p = set.halo;
+        p.group.visible = true;
+        p.group.position.copy(head);
+        p.group.position.y += Math.sin(this.time * 6) * 0.04;
+        p.group.scale.setScalar(0.8 + Math.abs(f - f0) * 0.45);
+        p.ring.rotation.set(0, dir.x > 0 ? 0.95 : -0.95, 0);
+        p.sparks.forEach((s, i) => {
+          const a = this.time * 5 + (i * Math.PI) / 3;
+          s.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0);
+        });
+        this.setAlpha(p, alpha);
+      }
+    }
+
+    drawShield(set, x, k, flare, alpha) {
+      const p = set.shield;
+      p.group.visible = k > 0.01 && alpha > 0.01;
+      if (!p.group.visible) return;
+      p.group.position.set(x, 1.45, 0.05);
+      p.group.scale.set(0.42 * k, 1.15 * k, 1.15 * k);
+      p.dome.rotation.x = this.time * 0.7;
+      p.mats[0].m.opacity = (0.55 + 0.45 * flare) * alpha;
+      p.mats[1].m.opacity = (0.13 + 0.32 * flare) * alpha;
+    }
+
+    lane(side, spell) {
+      const dir = side ? -1 : 1;
+      const floor = spell === "terra";
+      return {
+        from: new T.Vector3(-FX.TIP_X * dir, floor ? FX.FLOOR : 1.92, floor ? 0.1 : -0.45 * dir),
+        to: new T.Vector3(FX.END_X * dir, floor ? FX.FLOOR : 1.55, 0)
+      };
+    }
+
+    /* spec.moves: [left spell, right spell]. Works out when each spell meets, breaks, is blocked
+     * or lands, so the screen always shows the outcome the duel engine scored. */
+    planExchange(spec) {
+      const E = root.MagicElements;
+      const moves = spec.moves;
+      const el = moves.map(id => E.bySpell[id].id);
+      const rel = spec.rel || [E.relation(el[0], el[1]), E.relation(el[1], el[0])];
+      const plan = { moves, rel, shots: [null, null], shields: [null, null], events: [], clash: rel[0] === "clash" };
+      if (plan.clash) return plan;
+      const C = FX.CAST;
+      const speed = s => FX.SPEED[moves[s]] / FX.TRAVEL;
+      for (const s of [0, 1]) {
+        if (moves[s] === "protego") plan.shields[s] = { up: C, breakAt: Infinity, flare: [] };
+        else plan.shots[s] = { spell: moves[s], lane: this.lane(s, moves[s]), legs: [], hit: null };
+      }
+      const leg = (s, f0, f1, t0, v) => {
+        const t1 = t0 + Math.abs(f1 - f0) / v;
+        plan.shots[s].legs.push({ f0, f1, t0, t1 });
+        return t1;
+      };
+      const ev = (kind, side, at, extra = {}) => {
+        const e = { id: "e" + plan.events.length, kind, side, at, ...extra };
+        plan.events.push(e);
+        return e;
+      };
+      const shieldX = s => (s ? 1 : -1) * FX.SHIELD_FRONT;
+      const r = rel[0];
+      if (r === "trade") {
+        for (const s of [0, 1]) plan.shots[s].hit = ev("hit", 1 - s, leg(s, 0, 1, C, speed(s)), { spell: moves[s], from: s });
+      } else if (r === "counter" || r === "countered") {
+        const w = r === "counter" ? 0 : 1, l = 1 - w;
+        const tm = (2 * FX.TIP_X) / (LANE_LEN * (speed(0) + speed(1)));
+        leg(l, 0, speed(l) * tm, C, speed(l));
+        const lane = plan.shots[w].lane;
+        ev("break", l, C + tm, { spell: moves[l], by: moves[w], x: lane.from.x + (lane.to.x - lane.from.x) * speed(w) * tm });
+        plan.shots[w].hit = ev("hit", l, leg(w, 0, 1, C, speed(w)), { spell: moves[w], from: w });
+      } else if (r === "pierce" || r === "pierced") {
+        const w = r === "pierce" ? 0 : 1, l = 1 - w;
+        const tb = leg(w, 0, SHIELD_F, C, speed(w));
+        plan.shields[l].breakAt = tb;
+        ev("break", l, tb, { spell: moves[l], by: moves[w], x: shieldX(l) });
+        plan.shots[w].hit = ev("hit", l, leg(w, SHIELD_F, 1, tb, speed(w)), { spell: moves[w], from: w });
+      } else {
+        // block / blocked / reflect / reflected: the attacker's spell stops at the shield.
+        const sh = r === "block" || r === "reflect" ? 0 : 1, a = 1 - sh;
+        const reflect = r === "reflect" || r === "reflected";
+        const tb = leg(a, 0, SHIELD_F, C, speed(a));
+        plan.shields[sh].flare.push(tb);
+        ev("block", sh, tb, { spell: moves[a], reflect, x: shieldX(sh) });
+        if (reflect) plan.shots[a].hit = ev("hit", a, leg(a, SHIELD_F, -0.12, tb, FX.RETURN), { spell: moves[a], from: a, reflected: true });
+      }
+      ev("done", -1, Math.max(...plan.events.map(e => e.at)) + 0.95);
+      plan.events.sort((x, y) => x.at - y.at);
+      return plan;
+    }
+
+    clashEvents(spec, plan) {
+      const cl = spec.clash || {};
+      const lockAt = FX.CAST + FX.LOCK;
+      const list = [{ id: "c-lock", kind: "lock", side: -1, at: lockAt }];
+      if (cl.endT != null) {
+        const end = Math.max(cl.endT, lockAt);
+        if (cl.winner >= 0) {
+          list.push({ id: "c-hit", kind: "hit", side: 1 - cl.winner, from: cl.winner, spell: "clash", at: end + 0.45 });
+          list.push({ id: "c-done", kind: "done", side: -1, at: end + 1.25 });
+        } else {
+          list.push({ id: "c-even", kind: "break", side: -1, spell: plan.moves[0], at: end, x: this.clashX(cl.pos) });
+          list.push({ id: "c-done", kind: "done", side: -1, at: end + 1.0 });
+        }
+      }
+      return list;
+    }
+
+    clashX(pos) {
+      return -3.3 + 6.6 * Math.max(0.08, Math.min(0.92, pos ?? 0.5));
+    }
+
+    // Same spell on both sides: two beams lock, and the ring between them shows who is pushing harder.
+    drawClash(spec, plan, t) {
+      const cf = this.clashFx, cl = spec.clash || {};
+      const lockAt = FX.CAST + FX.LOCK;
+      if (t < FX.CAST) return;
+      const color = this.fxColors[plan.moves[0]];
+      const colors = spec.colors || [0xffd27a, 0x7fd0ff];
+      const tips = [new T.Vector3(-FX.TIP_X, 1.92, -0.45), new T.Vector3(FX.TIP_X, 1.92, 0.45)];
+      const centre = new T.Vector3(0, 1.85 + Math.sin(this.time * 23) * 0.035, 0);
+      let ringOn = true;
+      const ends = [centre.clone(), centre.clone()];
+      const beamOn = [true, true];
+      if (t < lockAt) {
+        const k = smooth((t - FX.CAST) / FX.LOCK);
+        ends[0].x = -FX.TIP_X * (1 - k);
+        ends[1].x = FX.TIP_X * (1 - k);
+        ringOn = false;
+      } else if (cl.endT == null || t < cl.endT) {
+        centre.x = this.clashX(cl.pos);
+        ends[0].copy(centre);
+        ends[1].copy(centre);
+      } else if (cl.winner >= 0) {
+        const k = smooth((t - cl.endT) / 0.45);
+        if (k >= 1) return;
+        centre.x = this.clashX(cl.pos) + ((cl.winner === 0 ? FX.END_X : -FX.END_X) - this.clashX(cl.pos)) * k;
+        centre.y = 1.85 - 0.3 * k;
+        ends[cl.winner].copy(centre);
+        beamOn[1 - cl.winner] = false;
+      } else return;
+      cf.group.visible = true;
+      cf.beams.forEach((beam, i) => {
+        beam.outer.visible = beam.inner.visible = beamOn[i];
+        if (!beamOn[i]) return;
+        beam.outer.material.color.setHex(colors[i]);
+        const wobble = 1 + Math.sin(this.time * 31 + i * 2) * 0.18;
+        this.placeBeam(beam.outer, tips[i], ends[i], 0.09 * wobble);
+        this.placeBeam(beam.inner, tips[i], ends[i], 0.032);
+      });
+      cf.ring.visible = true;
+      cf.ring.position.copy(centre);
+      cf.ringMat.color.copy(color);
+      cf.glow.material.color.copy(color);
+      const pulse = 1 + Math.sin(this.time * 14) * 0.12;
+      cf.big.visible = cf.small.visible = ringOn;
+      cf.big.rotation.z = this.time * 3;
+      cf.small.rotation.set(0.5, 0, -this.time * 5);
+      cf.ring.scale.setScalar(ringOn ? pulse : 0.55);
+      cf.glow.scale.set(1.7 * pulse, 1.7 * pulse, 1);
+      if (ringOn && this.time - this.clashSparkAt > 0.06) {
+        this.clashSparkAt = this.time;
+        this.spawn3DBurst(centre, color, 3, { speed: 0.55, life: 0.45, size: 0.1, gravity: 1 });
+      }
+    }
+
+    knockWand(wiz, dt) {
+      const k = Math.min(1, dt / 0.85);
+      wiz.wand.position.set(0.22, -0.42 + Math.sin(k * Math.PI) * 1.5 - 0.8 * k, 0.32 - 1.9 * k);
+      wiz.wand.rotation.set(Math.min(dt, 0.85) * 15, -Math.PI / 2, 0);
+    }
+
+    homeWand(wiz) {
+      wiz.wand.position.set(0.22, -0.42, 0.32);
+      wiz.wand.rotation.set(0, -Math.PI / 2, 0);
+    }
+
+    /* Stateless per frame: the app owns the clock t (seconds since both spells were revealed),
+     * so a paused duel freezes. Events fire once each through spec.fired and spec.onEvent. */
+    renderExchange(spec, t) {
+      const plan = spec.plan || (spec.plan = this.planExchange(spec));
+      this.hideFxSet(this.fxSets[0]);
+      this.hideFxSet(this.fxSets[1]);
+      this.clashFx.group.visible = false;
+      const events = plan.clash ? this.clashEvents(spec, plan) : plan.events;
+      const done = events.find(e => e.kind === "done")?.at ?? Infinity;
+      for (const s of [0, 1]) {
+        const set = this.fxSets[s];
+        const shot = plan.shots[s];
+        if (shot) {
+          const legs = shot.legs, lastLeg = legs[legs.length - 1];
+          let leg = legs.find(l => t >= l.t0 && t < l.t1), f, alpha = 1;
+          if (leg) f = leg.f0 + ((leg.f1 - leg.f0) * (t - leg.t0)) / (leg.t1 - leg.t0);
+          else if (t >= lastLeg.t1) {
+            const linger = shot.hit && (shot.spell === "stupefy" || shot.spell === "patronum") ? 0 : FX.FADE * (shot.spell === "terra" ? 2.5 : 1);
+            leg = lastLeg;
+            f = leg.f1;
+            alpha = linger ? 1 - (t - leg.t1) / linger : 0;
+          }
+          if (leg && alpha > 0) this.drawSpell(set, shot.spell, shot.lane, leg.f0, f, alpha);
+        }
+        const sh = plan.shields[s];
+        if (sh && t >= sh.up && t < sh.breakAt) {
+          const flare = sh.flare.reduce((m, at) => Math.max(m, t >= at ? 1 - Math.min(1, (t - at) / 0.45) : 0), 0);
+          this.drawShield(set, (s ? 1 : -1) * FX.SHIELD_X, smooth((t - sh.up) / 0.16), flare, 1 - smooth((t - (done - 0.4)) / 0.35));
+        }
+      }
+      for (const s of [0, 1]) {
+        const wiz = s ? this.wiz2 : this.wiz1;
+        let lift = smooth(t / FX.CAST) * (1 - smooth((t - (done - 0.5)) / 0.4));
+        let lean = 0;
+        this.homeWand(wiz);
+        for (const e of events) {
+          if (e.kind !== "hit" || e.side !== s || t < e.at) continue;
+          const dt = t - e.at;
+          lean = -0.42 * (dt < 0.1 ? dt / 0.1 : Math.max(0, 1 - (dt - 0.1) / 0.55));
+          lift *= 1 - smooth(dt / 0.3);
+          const set = this.fxSets[e.from];
+          if (e.spell === "terra") this.drawPillars(set, s ? 4.1 : -4.1, smooth(dt / 0.18) * (1 - smooth((t - (done - 0.35)) / 0.3)));
+          else if (e.spell === "expelliarmus") this.knockWand(wiz, dt);
+          else if (e.spell === "patronum" && dt < 0.75) {
+            const p = set.halo;
+            p.group.visible = true;
+            p.group.position.set(s ? 4.1 : -4.1, 1.45, 0);
+            p.group.scale.setScalar(1.25 + dt * 2.6);
+            p.ring.rotation.set(0, 0.5, this.time * 4);
+            this.setAlpha(p, 1 - dt / 0.75);
+          }
+        }
+        const locked = plan.clash && t >= FX.CAST + FX.LOCK && (spec.clash?.endT == null || t < spec.clash.endT);
+        wiz.pose = { lift, lean, shake: locked ? 0.05 : 0 };
+      }
+      if (plan.clash) this.drawClash(spec, plan, t);
+      const fired = spec.fired || (spec.fired = new Set());
+      for (const e of events) {
+        if (t < e.at || fired.has(e.id)) continue;
+        fired.add(e.id);
+        this.fireEvent(e, plan);
+        spec.onEvent?.(e);
+      }
+    }
+
+    drawPillars(set, x, k) {
+      const p = set.pillars;
+      p.group.visible = k > 0.01;
+      p.group.position.set(x, FX.FLOOR, 0);
+      p.cols.forEach((col, i) => col.scale.set(1, Math.max(0.01, k * (0.8 + 0.4 * rnd(i, 11))), 1));
+    }
+
+    fireEvent(e, plan) {
+      const color = id => this.fxColors[id === "clash" ? plan.moves[0] : id] || new T.Color(0xffe49e);
+      const flash = (at, c, power) => {
+        this.spellLight.color.copy(c);
+        this.spellLight.position.copy(at).add(new T.Vector3(0, 0.6, 1));
+        this.spellLight.intensity = Math.max(this.spellLight.intensity, power);
+      };
+      if (e.kind === "hit") {
+        const at = new T.Vector3(e.side ? 4.0 : -4.0, 1.5, 0);
+        this.spawn3DBurst(at, color(e.spell), 46, { speed: 1.25 });
+        this.spawn3DBurst(at, 0xffffff, 14, { speed: 0.8, size: 0.18 });
+        this.shake = Math.max(this.shake, 0.26);
+        flash(at, color(e.spell), 14);
+      } else if (e.kind === "break") {
+        const at = new T.Vector3(e.x ?? 0, e.spell === "terra" ? 0.6 : 1.8, 0);
+        this.spawn3DBurst(at, color(e.spell), 36, { speed: 1.1 });
+        if (e.by) this.spawn3DBurst(at, color(e.by), 18, { speed: 0.7 });
+        this.shake = Math.max(this.shake, 0.12);
+        flash(at, color(e.by || e.spell), 9);
+      } else if (e.kind === "block") {
+        const at = new T.Vector3(e.x, e.spell === "terra" ? 0.7 : 1.75, 0.1);
+        this.spawn3DBurst(at, this.fxColors.protego, 26, { speed: 0.8 });
+        this.spawn3DBurst(at, color(e.spell), 16, { speed: 0.6 });
+        this.shake = Math.max(this.shake, 0.08);
+        flash(at, this.fxColors.protego, 7);
+      } else if (e.kind === "lock") {
+        const at = new T.Vector3(0, 1.85, 0);
+        this.spawn3DBurst(at, color(plan.moves[0]), 40, { speed: 1 });
+        this.shake = Math.max(this.shake, 0.14);
+        flash(at, color(plan.moves[0]), 10);
+      }
+    }
+
+    clearExchange() {
+      this.hideFxSet(this.fxSets[0]);
+      this.hideFxSet(this.fxSets[1]);
+      this.clashFx.group.visible = false;
+      for (const wiz of [this.wiz1, this.wiz2]) {
+        wiz.pose = { lift: 0, lean: 0, shake: 0 };
+        this.homeWand(wiz);
+      }
+    }
+
+    setCharge(side, on) {
+      (side ? this.wiz2 : this.wiz1).chargeOn = !!on;
+    }
+
+    setHoldProgress(k) {
+      this.holdProgress = Math.max(0, Math.min(1, k || 0));
+    }
+
+    // Screen position (0..1 within the canvas) just above a duelling wizard's hat.
+    project(side) {
+      const v = new T.Vector3(side ? 4.1 : -4.1, 2.75, 0).project(this.camera);
+      return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
+    }
+
+    resize() {
+      const rect = this.canvas.parentElement?.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(rect.height));
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.zoom = Math.min(1, this.camera.aspect / 1.4);
+      this.camera.updateProjectionMatrix();
+    }
+
+    step(dt) {
+      this.time += dt;
+      this.skyMat.uniforms.uTime.value = this.time;
+      this.ambientBoost = Math.max(0, this.ambientBoost - dt * 0.08);
+      this.skyMat.uniforms.uBoost.value = this.ambientBoost;
+      this.hemi.intensity = 0.65 + this.ambientBoost * 1.1;
+      this.spellLight.intensity = Math.max(0, this.spellLight.intensity - dt * 6);
+      this.shake *= Math.pow(0.02, dt);
+
+      // Gentle breathing camera + mode interpolation
+      const driftX = Math.sin(this.time * 0.45) * 0.18;
+      const driftY = Math.cos(this.time * 0.35) * 0.09;
+      this.camPos.lerp(new T.Vector3(this.targetCamPos.x + driftX, this.targetCamPos.y + driftY, this.targetCamPos.z), Math.min(1, dt * 4.5));
+      this.camLook.lerp(this.targetCamLook, Math.min(1, dt * 5));
+      this.camera.position.copy(this.camPos);
+      if (this.shake > 0.005) {
+        this.camera.position.x += (Math.random() - 0.5) * this.shake;
+        this.camera.position.y += (Math.random() - 0.5) * this.shake;
+      }
+      this.camera.lookAt(this.camLook);
+
+      this.astroTicks.rotation.y = this.time * 0.09;
+
+      // Candles & dust
+      for (const c of this.candles) {
+        c.sway *= Math.pow(0.1, dt);
+        c.group.position.y = c.baseY + Math.sin(this.time * 1.5 + c.phase) * 0.14;
+        c.group.rotation.z = c.sway + Math.sin(this.time * 2 + c.phase) * 0.03;
+        const s = 0.58 + Math.sin(this.time * 11 + c.phase) * 0.08 + this.ambientBoost * 0.4;
+        c.halo.scale.set(s, s, 1);
+      }
+
+      // Revealed Wand turntable
+      if (this.revealedWand) {
+        this.revealedWand.rotation.y += dt * 0.9;
+        const p = this.revealedWand.position;
+        const k = Math.min(1, dt * 3);
+        p.x += (0 - p.x) * k;
+        p.z += (0.35 - p.z) * k;
+        p.y += (2.05 + Math.sin(this.time * 2.2) * 0.08 - p.y) * k;
+        const sc = this.revealedWand.scale.x;
+        this.revealedWand.scale.setScalar(sc + (0.82 - sc) * k);
+      }
+
+      this.stepTrials(dt);
+
+      if (this.houseGlow != null && this.cameraMode === "wand_reveal") {
+        this.spellLight.color.setHex(this.houseGlow);
+        this.spellLight.position.set(0, 2.4, 1.1);
+        this.spellLight.intensity = Math.max(this.spellLight.intensity, 5 + Math.sin(this.time * 3) * 1.2);
+      }
+
+      if (this.passportGroup.visible) {
+        // Tip forward (toward the screen) leans the model away from the camera.
+        const rx = (-this.wandTilt.y * Math.PI) / 180;
+        const rz = (-this.wandTilt.x * Math.PI) / 180;
+        this.passportGroup.rotation.x += (rx - this.passportGroup.rotation.x) * Math.min(1, dt * 14);
+        this.passportGroup.rotation.z += (rz - this.passportGroup.rotation.z) * Math.min(1, dt * 14);
+        const hold = this.holdProgress;
+        const ring = 0.5 + hold * 0.7 + Math.sin(this.time * 6) * 0.06;
+        this.okRing.scale.set(ring, ring, 1);
+        this.okRing.material.opacity = hold > 0 ? 0.75 + hold * 0.25 : 0.5 + Math.sin(this.time * 5) * 0.4;
+      }
+
+      // Wand boxes hover & open lid animation
+      if (this.wandCases) {
+        this.wandCases.forEach(c => {
+          const target = c.open > 0 ? 1.35 : c.hovered ? 0.38 : 0;
+          c.lidPivot.rotation.x += (target - c.lidPivot.rotation.x) * Math.min(1, dt * 8);
+        });
+      }
+
+      // Practice 3D prop animation
+      if (this.practiceGroup.visible) {
+        this.stepPracticeShot(dt);
+        this.animatePracticeProp(dt);
+      }
+
+      // Duel wizards: idle sway plus the pose set by the current exchange.
+      if (this.duelGroup.visible) {
+        [this.wiz1, this.wiz2].forEach((wiz, i) => {
+          const pose = wiz.pose;
+          const idle = Math.sin(this.time * 2 + i * 1.6) * 0.06;
+          wiz.armPivot.rotation.x = idle - pose.lift * 0.62 + (pose.shake ? Math.sin(this.time * 47 + i) * pose.shake : 0);
+          wiz.group.rotation.x = pose.lean;
+          const target = wiz.chargeOn ? 0.62 + Math.sin(this.time * 7) * 0.28 : 0;
+          wiz.charge.material.opacity += (target - wiz.charge.material.opacity) * Math.min(1, dt * 10);
+          const s = 0.42 + (wiz.chargeOn ? Math.sin(this.time * 7) * 0.12 : 0);
+          wiz.charge.scale.set(s, s, 1);
+        });
+      }
+
+      // 3D particles
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        p.sprite.position.addScaledVector(p.vel, dt);
+        p.vel.y -= (p.gravity ?? 4.2) * dt;
+        p.sprite.material.opacity = Math.max(0, p.life / p.maxLife);
+        if (p.life <= 0) {
+          this.scene.remove(p.sprite);
+          this.particles.splice(i, 1);
+        }
+      }
+
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    stepTrials(dt) {
+      const tw = this.trialWand;
+      if (tw) {
+        tw.t += dt;
+        const m = tw.mesh;
+        const lift = new T.Vector3(tw.home.x, tw.home.y + 0.62, tw.home.z + 0.25);
+        if (tw.mode === "rise") {
+          const k = Math.min(1, dt * 3.2);
+          m.position.lerp(new T.Vector3(lift.x, lift.y + Math.sin(this.time * 2.4) * 0.05, lift.z), k);
+          m.rotation.z = Math.sin(this.time * 1.7) * 0.06;
+        } else if (tw.mode === "jitter") {
+          m.position.set(lift.x + (Math.random() - 0.5) * 0.08, lift.y + (Math.random() - 0.5) * 0.08, lift.z);
+          m.rotation.z = (Math.random() - 0.5) * 0.5;
+          if (tw.t > 0.9) { tw.mode = "drop"; tw.t = 0; }
+        } else if (tw.mode === "sag") {
+          m.rotation.z += (-0.35 - m.rotation.z) * Math.min(1, dt * 2);
+          if (tw.t > 1.1) { tw.mode = "drop"; tw.t = 0; }
+        } else if (tw.mode === "drop") {
+          m.position.lerp(tw.home, Math.min(1, dt * 5));
+          m.rotation.z *= Math.pow(0.05, dt);
+          if (tw.t > 0.5) this.wandCases[tw.idx].open = 0;
+        } else if (tw.mode === "chosen") {
+          const t = Math.min(1, tw.t / 1.6);
+          const e = t * t * (3 - 2 * t);
+          m.position.lerpVectors(tw.from, new T.Vector3(0, 2.05, 0.35), e);
+          m.position.y += Math.sin(e * Math.PI) * 0.4;
+          m.scale.setScalar(0.62 + (0.82 - 0.62) * e);
+          m.rotation.y = -0.35 * e;
+          m.rotation.z += (0.18 - m.rotation.z) * Math.min(1, dt * 3);
+          if (tw.t > 1.6) {
+            this.wandCases[tw.idx].open = 0;
+            this.revealedWand = m;
+            this.trialWand = null;
+          }
+        }
+      }
+
+      const bond = this.bond;
+      if (!bond) return;
+      bond.age += dt;
+      const t = bond.age;
+      if (t >= 3.9) { this.clearBond(); return; }
+      for (let j = 0; j < bond.positions.length; j += 3) {
+        const i = j / 3;
+        const a = i * 2.39996 + t * 0.42;
+        const r = 0.08 + (1 - Math.min(1, t / 1.7)) * (0.48 + i % 7 * 0.085) + Math.max(0, t - 1.7) * 0.22;
+        bond.positions[j] = r * Math.cos(a);
+        bond.positions[j + 1] = r * Math.sin(a) * 0.64 + Math.max(0, t - 1.7) * (i % 5) * 0.02;
+        bond.positions[j + 2] = r * Math.sin(i * 1.73 + t * 0.3) * 0.55;
+      }
+      bond.points.geometry.attributes.position.needsUpdate = true;
+      const fade = Math.min(1, t / 0.45, (3.9 - t) / 1.0);
+      bond.points.material.opacity = fade;
+      bond.points.getWorldPosition(bond.tip);
+      this.spellLight.position.copy(bond.tip);
+      this.spellLight.intensity = 3.5 * fade * (1 + 0.18 * Math.sin(t * 3));
+    }
+
+    animatePracticeProp(dt) {
+      const u = this.propHolder.userData || {};
+      if (!this.propTriggered) {
+        this.propHolder.rotation.y += dt * 0.35;
+        if (u.bludger) {
+          u.bludger.position.x = -2.4 + ((this.time * 1.4) % 2.1);
+        }
+        return;
+      }
+      this.propAnimT += dt;
+      const t = this.propAnimT;
+      if (t > 5.5) this.propTriggered = false;
+
+      switch (this.activePropId) {
+        case "terra":
+          u.stones.children.forEach((s, i) => { s.position.y = 0.13 + Math.sin(Math.min(1, t * 1.6) * Math.PI / 2) * (0.3 + i % 3 * 0.15); });
+          break;
+        case "protego":
+          if (u.shield) {
+            u.shield.rotation.y += dt * 2.5;
+            u.shield.material.opacity = 0.85;
+          }
+          if (u.bludger) {
+            u.bludger.position.x = -1.2 - Math.abs(Math.sin(t * 3.5)) * 1.8;
+          }
+          break;
+        case "stupefy":
+          if (u.crystal && u.shards) {
+            u.crystal.visible = false;
+            u.shards.visible = true;
+            u.shards.children.forEach(s => {
+              s.position.addScaledVector(s.userData.vel, dt);
+              s.userData.vel.y -= 6 * dt;
+              s.rotation.x += dt * 6;
+            });
+          }
+          break;
+        case "expelliarmus":
+          if (u.dummy) {
+            u.dummy.wand.position.x = 0.22 + Math.min(2.8, t * 3.6);
+            u.dummy.wand.position.y = -0.42 + Math.sin(Math.min(1, t) * Math.PI) * 1.6;
+            u.dummy.wand.rotation.z += dt * 14;
+          }
+          break;
+        case "patronum":
+          if (u.dementor && u.stag) {
+            u.dementor.scale.setScalar(Math.max(0.01, 1 - t * 0.55));
+            u.stag.visible = true;
+            u.stag.position.y = Math.sin(t * 3) * 0.18;
+            u.stag.rotation.y = Math.sin(t * 1.2) * 0.35;
+          }
+          break;
+      }
+    }
+  }
+
+  root.MagicWorld3D = MagicWorld3D;
+})(typeof window !== "undefined" ? window : globalThis);

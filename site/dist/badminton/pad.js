@@ -13,18 +13,36 @@
     return bytes;
   }
   const powerFromSpeed = dps => Math.max(.12, Math.min(1,.20+(dps-95)/690));
+  // Inside the AI Passport motion zone the zone page owns the one Bluetooth link
+  // (window.PassportZone.device). P1 borrows it without a chooser; leaving a game
+  // releases the claim ([1,1,0]) instead of disconnecting, so the pad keeps choosing games.
+  const zone=(()=>{try{return window.parent!==window && window.parent.PassportZone || null;}catch(e){return null;}})();
+  const links=[];
+  const zoneDevice=()=>{const d=zone&&zone.device;return d&&d.gatt.connected?d:null;};
   class PadLink {
     constructor(slot, onState, onStroke, isUsed) {
       Object.assign(this,{slot,onState,onStroke,isUsed});
       this.generation=0; this.phase="idle"; this.name=""; this.flags=0;
       this.message="待配对"; this.revision=0;
+      links.push(this);
+      if(zone && slot===0)setTimeout(()=>this.joinZone(),0);
     }
+    // Borrow the zone's link when it is free; true if this link is now connecting to it.
+    joinZone() {
+      const device=zoneDevice();
+      if(!device || this.phase==="connecting" || this.phase==="paired" || this.isUsed(device.id) ||
+         links.some(other=>other!==this && other.device===device))return false;
+      this.resume(device);
+      return true;
+    }
+    get wireSlot() { return (this.slot % 2) + 1; }
     get ready() { return this.phase==="paired" && !(this.flags&4) && (!(this.flags&1)||!!(this.flags&2)); }
     changed(phase,message) {
       this.phase=phase; this.message=message; this.onState(this);
     }
     async pair() {
       if (this.phase==="connecting" || this.phase==="paired") return;
+      if (this.joinZone()) return;
       if (!navigator.bluetooth || !window.isSecureContext) {
         this.changed("error","请在电脑 Chrome / Edge 打开此文件；iPad 请用随包的球场启动器。"); return;
       }
@@ -37,14 +55,21 @@
         if (gen!==this.generation) return;
         await this.attach(device,gen,30000);
       } catch(e) {
-        if(gen===this.generation)this.close(e.name==="NotFoundError"?"尚未选择手柄。列表里找不到？手柄同时只能连一台设备，请先在原来的电脑或网页点「断开手柄」，或重启手柄后再配对":e.message);
+        if(gen!==this.generation)return;
+        let message=e.message;
+        if(e.name==="NotFoundError")message="尚未选择手柄。若列表里找不到它，请先断开与其他网页或电脑的连接。";
+        if(e.name==="SecurityError"&&!navigator.userActivation?.isActive)message="请在电脑上点配对按钮，打开系统蓝牙列表。";
+        this.close(message);
       }
     }
     // Devices this browser already has permission for (Chrome with the Web Bluetooth
     // permissions backend). Reconnecting to one skips the device chooser entirely.
     static async known() {
-      try { return navigator.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : []; }
-      catch(e) { return []; }
+      let list=[];
+      try { list=navigator.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : []; }
+      catch(e) {}
+      const device=zoneDevice();
+      return device ? [device,...list.filter(d=>d.id!==device.id)] : list;
     }
     async resume(device) {
       if (this.phase==="connecting" || this.phase==="paired") return;
@@ -52,20 +77,21 @@
       const gen=++this.generation;
       this.step="link";
       this.changed("connecting","正在连接 "+(device.name||"手柄")+"…");
-      try { await this.attach(device,gen,9000,"未找到上次的手柄，请确认已开机，或点「配对手柄」重新选择"); }
-      catch(e) { if(gen===this.generation)this.close("未找到上次的手柄，请确认已开机，或点「配对手柄」重新选择"); }
+      try { await this.attach(device,gen,9000,"未找到上次的手柄，请确认手柄停在「体感手柄」页，或点「配对手柄」重新选择"); }
+      catch(e) { if(gen===this.generation)this.close("未找到上次的手柄，请确认手柄停在「体感手柄」页，或点「配对手柄」重新选择"); }
     }
     // Open GATT on a chosen device. Shared by first pairing, quick resume and auto-reconnect.
-    async attach(device,gen,timeout,timeoutMessage="连接超时，请确认手柄已开机并重试") {
-      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选第二只。");
+    async attach(device,gen,timeout,timeoutMessage="连接超时，请确认手柄停在「体感手柄」页并重试") {
+      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选择另一只。");
       this.device=device; this.name=device.name || "AI Passport";
+      this.hosted=!!zone && device===zone.device;
       this.lost=()=>{if(gen===this.generation)this.dropped("手柄已断开，请重新连接");};
       device.addEventListener("gattserverdisconnected",this.lost);
       this.step="link";
       if(this.phase!=="reconnecting")this.changed("connecting","正在配对；如系统弹窗，请点「配对」");
       this.deadline=setTimeout(()=>{if(gen===this.generation)this.attemptFailed(timeoutMessage);},timeout);
       const server=await device.gatt.connect();
-      if(gen!==this.generation) { if(!this.device || this.device!==device)device.gatt.disconnect(); return; }
+      if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device)device.gatt.disconnect(); return; }
       const service=await server.getPrimaryService(uuid(1));
       const input=await service.getCharacteristic(uuid(2));
       const output=await service.getCharacteristic(uuid(3));
@@ -129,9 +155,9 @@
       }).catch(()=>{if(gen===this.generation)this.dropped("写入手柄失败，请重新连接");});
       return this.queue;
     }
-    ping() { return this.write([1,1,this.slot+1]); }
+    ping() { return this.write([1,1,this.wireSlot]); }
     packet(v) {
-      if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.slot+1) {
+      if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.wireSlot) {
         clearTimeout(this.deadline); this.lastAck=performance.now();
         const flags=v.getUint8(3), first=this.phase!=="paired";
         if(first || this.flags!==flags) {
@@ -142,11 +168,12 @@
         const speed=v.getUint16(1,true);
         this.onStroke(this.slot,powerFromSpeed(speed),Math.max(-1,Math.min(1,(v.getUint8(3)-127)/127)),speed,false);
       } else if(this.ready && v.byteLength===2 && v.getUint8(0)===3 && v.getUint8(1)<3) {
-        const key=v.getUint8(1); this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true);
+        const key=v.getUint8(1); this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true,key);
       }
     }
     display(lines) {
       if(this.phase!=="paired")return;
+      if(window.MotionI18n?.lcd)lines=window.MotionI18n.lcd(lines);
       const key=JSON.stringify(lines);
       if(this.screenKey===key)return;
       this.screenKey=key; this.pending=lines;
@@ -169,8 +196,10 @@
       if(this.input)this.input.removeEventListener("characteristicvaluechanged",this.received);
       if(this.device) {
         this.device.removeEventListener("gattserverdisconnected",this.lost);
-        if(this.device.gatt.connected)this.device.gatt.disconnect();
+        if(this.hosted) { if(this.out && this.device.gatt.connected)this.out.writeValueWithResponse(Uint8Array.of(1,1,0)).catch(()=>{}); }
+        else if(this.device.gatt.connected)this.device.gatt.disconnect();
       }
+      this.hosted=false;
       this.input=this.out=this.device=this.pending=null; this.screenKey=""; this.drawing=false;
       this.layoutKey=this.valuesKey=""; this.valuesBusy=false; this.valuesNext=null;
       this.flags=0; this.step="";
@@ -189,8 +218,9 @@
       this.layoutKey=key;
       const rev=this.layoutRev=((this.layoutRev||0)+1)&255;
       list.forEach((w,i)=>{
-        const label=fieldBytes(w.label||"",14);
-        if(label.length<encoder.encode(w.label||"").length)console.warn("Pad widget label truncated to 14 bytes:",w.label);
+        const text=window.MotionI18n?.lcdLabel?window.MotionI18n.lcdLabel(w.label||""):(w.label||"");
+        const label=fieldBytes(text,14);
+        if(label.length<encoder.encode(text).length)console.warn("Pad widget label truncated to 14 bytes:",text);
         this.write([0x20,rev,i,w.type,w.src||0,Math.max(0,Math.min(255,Math.round(w.range||0))),...label]);
       });
       this.write([0x21,rev,list.length,rotation&3]);
@@ -222,5 +252,10 @@
   }
   PadLink.W=Object.freeze({TEXT:1,NUMBER:2,BAR:3,METER:4,KEYS:5,GUARD:6});
   PadLink.SRC_ROLL=0x10; PadLink.SRC_PITCH=0x11;
+  // The zone calls these when it switches games (pagehide also leaves) or reconnects.
+  PadLink.zone=!!zone;
+  PadLink.leaveZone=()=>{for(const link of links)if(link.hosted)link.close("已返回专区");};
+  PadLink.joinZone=()=>links.some(link=>link.slot===0 && link.joinZone());
+  if(zone)window.addEventListener("pagehide",PadLink.leaveZone);
   window.PassportPad=PadLink;
 })();

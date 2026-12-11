@@ -1,0 +1,507 @@
+/* Bilingual EN/ZH layer for AI PASSPORT Motion Arcade (.com defaults to EN, toggleable to ZH). */
+(() => {
+  "use strict";
+  const KEY = "ap_motion_lang";
+  const params = new URLSearchParams(location.search);
+  const q = params.get("lang");
+  if (q === "en" || q === "zh") {
+    try { localStorage.setItem(KEY, q); } catch (e) {}
+  }
+  let lang = "en";
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (q === "en" || q === "zh") lang = q;
+    else if (typeof window !== "undefined" && (window.__AP_LANG === "en" || window.__AP_LANG === "zh")) lang = window.__AP_LANG;
+    else if (saved === "en" || saved === "zh") lang = saved;
+    else lang = location.hostname.endsWith(".cn") ? "zh" : "en";
+  } catch (e) {
+    lang = location.hostname.endsWith(".cn") ? "zh" : "en";
+  }
+
+  const isEn = lang === "en";
+  const DICT = {
+    "体感游戏专区 · AI PASSPORT": "Motion Arcade · AI PASSPORT",
+    "海湾竞速 · AI PASSPORT 体感游戏": "Bay Run · AI PASSPORT Motion Arcade",
+    "潮汐羽球 · AI PASSPORT 体感游戏": "Tideline Badminton · AI PASSPORT Motion Arcade",
+    "体感游戏专区": "Motion Arcade",
+    "体感游戏": "Motion Arcade",
+    "← 返回专区": "← Back to Arcade",
+    "手柄未连接": "Gamepad idle",
+    "连接手柄": "Connect Gamepad",
+    "断开手柄": "Disconnect",
+    "连接中…": "Connecting…",
+    "手柄：上键 / 中键切换，下键进入": "Gamepad: UP/MID switch, BOT open",
+    "点击卡片开始游戏": "Click a card to play",
+    "换游戏不用重新配对。手柄上按上键、中键切换游戏，下键进入。": "Pair once for all games. Press UP/MID on your Passport to switch, BOT to launch.",
+    "连一次手柄，": "Pair once,",
+    "专区里的游戏都能直接玩": "play every game in the arcade",
+    "设备首页进入": "Open",
+    "「体感手柄」": "\"Gamepad\"",
+    "点右上角": "Click top-right",
+    "「连接手柄」": "\"Connect Gamepad\"",
+    "在列表里选择": "Select",
+    "【Passport-XXXX】": "\"Passport-XXXX\"",
+    "手柄首页没有「体感手柄」？": "No \"Gamepad\" tile?",
+    "安装手柄固件": "Install Gamepad Firmware",
+    "，所有体感游戏共用，装一次就行。": " — shared across all Motion games.",
+    "全部游戏": "All Games",
+    "需电脑 Chrome / Edge 打开 · 手柄长按下键 3 秒退出手柄模式": "Use Chrome / Edge on desktop · Hold BOT 3s on device to exit Gamepad mode",
+    "海湾竞速": "Bay Run",
+    "竞速": "Race",
+    "潮汐羽球": "Tideline Badminton",
+    "羽球": "Badminton",
+    "Folo 魔法学院": "Folo Academy of Magic",
+    "魔法": "Magic",
+    "驾驶": "Driving",
+    "挥拍": "Racket",
+    "1–4 人": "1–4 Players",
+    "1–2 人": "1–2 Players",
+    "横握 · 倾斜转向": "Horizontal · Tilt to steer",
+    "竖握 · 挥动击球": "Vertical · Swing to hit",
+    "竖握 · 手势施法": "Upright · Gesture cast",
+    "Motion 版 · 默认固件「体感手柄」": "Motion Edition · Default \"Gamepad\"",
+    "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。": "3-lap coastal race. Tilt to steer, lean forward for throttle, pull back to brake.",
+    "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。": "Practice forehand, backhand, drop & smash swings. First to 7 points wins.",
+    "首次入学时魔杖会选中你。学习五行手势，挑战电脑，或用房间码与朋友对招。": "Meet your wand at enrolment. Learn the five elements, challenge the computer or duel a friend with a room code.",
+    "开始游戏": "Play Now",
+    "开始比赛": "Start Race",
+    "练习模式": "Practice",
+    "玩法说明": "How to Play",
+    "新手教学": "Tutorial",
+    "测试手柄": "Test Gamepad",
+    "声音设置": "Audio",
+    "发车车库": "Starting Garage",
+    "前视": "Front",
+    "侧视": "Side",
+    "后视": "Rear",
+    "赛道预览": "Track Preview",
+    "灯塔海岸": "Lighthouse Coast",
+    "3 圈": "3 Laps",
+    "6 车同场": "6 Cars",
+    "外观改装": "Customise",
+    "车漆": "Paint",
+    "配件": "Aero Kit",
+    "海岸球场": "Tideline Court",
+    "选择对战": "Match Mode",
+    "先得 7 分获胜": "First to 7 wins",
+    "1 人": "1P",
+    "挑战电脑": "vs AI",
+    "2 人": "2P",
+    "双人单打": "2P Singles",
+    "3 人": "3P",
+    "电脑补位": "3P + AI",
+    "4 人": "4P",
+    "四人双打": "4P Doubles",
+    "人机对战": "Solo vs AI",
+    "P1 对阵电脑": "P1 vs AI",
+    "单屏 · 1 只手柄": "Single screen · 1 Gamepad",
+    "电脑难度": "AI Level",
+    "入门": "Shore",
+    "进阶": "Tide",
+    "挑战": "Swell",
+    "已就绪 0 / 1": "Ready 0 / 1",
+    "挥拍练习": "Swing Drill",
+    "首页": "Home",
+    "玩法社区": "Plays",
+    "城市活动": "Events",
+    "个性定制": "Customize",
+    "教程": "Guides",
+    "官方动态": "Updates",
+    "刷机工具": "Web Flasher",
+    "加入社群": "Community",
+    "立即购买": "Shop",
+    "登录": "Sign in",
+    "探索": "Explore",
+    "创作": "Create",
+    "支持": "Support",
+    "创作者中心": "Creator Hub",
+    "玩法开发": "Build a Play",
+    "使用支持": "Getting Started",
+    "桌面版下载": "Desktop App",
+    "用户协议": "Terms",
+    "隐私与安全": "Privacy",
+    "发车": "LAUNCH",
+    "教学": "DRILL",
+    "准备": "READY",
+    "车型": "CAR",
+    "取消": "Cancel",
+    "返回": "Back",
+    "继续": "Continue",
+    "完成": "Done",
+    "确认": "Confirm",
+    "重试": "Retry",
+    "跳过": "Skip",
+    "仅支持 Motion 版": "Motion Edition Only",
+    "仅支持 Motion 版 · 默认固件「体感手柄」": "Motion Edition Only · Default \"Gamepad\"",
+    "仅支持带陀螺仪的 AI PASSPORT Motion 版（标准版 P-10 不支持）。换游戏不用重新配对，手柄按上/中键切换、下键进入。": "Requires AI PASSPORT Motion Edition (with built-in gyroscope; not supported on Standard P-10). Pair once to switch games using UP/MID and BOT.",
+    "手柄已连接": "Pad Ready",
+    "正在连接": "Connecting...",
+    "正在配对…": "Pairing…",
+    "断开": "Disconnect",
+    "待配对": "Waiting",
+    "已准备": "Ready",
+    "已就绪": "Ready",
+    "手柄未就绪": "Pad not ready",
+    "第一只手柄": "First pad",
+    "第二只手柄": "Second pad",
+    "第3只手柄": "Pad 3",
+    "第4只手柄": "Pad 4",
+    "测试挥拍": "Test Swing",
+    "没有「体感手柄」？安装手柄固件": "No \"Gamepad\" tile? Setup Guide",
+    "音效 开": "Sound On",
+    "音效 关": "Sound Off",
+    "准备发球": "Ready to serve",
+    "海岸单打": "Coastal Singles",
+    "双人对战": "2P Duel",
+    "你": "You",
+    "电脑": "CPU",
+    "对手": "Opponent",
+    "左路": "Left",
+    "挥拍": "Swing",
+    "右路": "Right",
+    "现在挥拍": "Swing Now!",
+    "轻挥发球": "Soft swing to serve",
+    "轻挥手柄发球": "Swing gently to serve",
+    "挥动手柄、按空格或点「挥拍」": "Swing pad, press Space, or tap Swing",
+    "准备接球": "Get ready",
+    "准备下一拍": "Prepare next shot",
+    "等待对手发球": "Opponent serving...",
+    "你得分": "Point to You!",
+    "对手得分": "Point to Opponent",
+    "出界": "Out!",
+    "触网": "Net!",
+    "羽球触网": "Shuttle hit net",
+    "扣杀": "SMASH!",
+    "高远球": "Clear!",
+    "吊球": "Drop Shot",
+    "队友发球": "Partner serve",
+    "队友接球": "Partner shot",
+    "对手接球": "Opponent return",
+    "对手接球中": "Opponent returning",
+    "来球飞向近场": "Coming to near court",
+    "来球飞向远场": "Coming to far court",
+    "比赛暂停": "Match Paused",
+    "返回准备": "Resume",
+    "返回球场首页": "Back to Lobby",
+    "再来一局": "Play Again",
+    "跳过测试，开始比赛": "Skip Test & Start",
+    "完成测试": "Finish Test",
+    "完成练习": "Finish Drill",
+    "正手挥拍": "Forehand",
+    "反手挥拍": "Backhand",
+    "轻挥吊球": "Soft Drop",
+    "加速快挥": "Fast Smash",
+    "练习完成": "Drill Complete!",
+    "安装手柄固件 · 关闭": "Setup Guide · Close",
+    "关闭": "Close",
+    "去连接手柄": "Connect Pad",
+    "当前浏览器不能连接蓝牙手柄，请用电脑 Chrome / Edge 打开。游戏也可以先用键盘或触屏试玩。": "Web Bluetooth requires Chrome or Edge on desktop. You can still preview with keyboard or touch.",
+    "手柄已断开。在设备首页进入「体感手柄」后重新连接": "Gamepad disconnected. Open \"Gamepad\" on your Motion unit to reconnect.",
+    "连接失败，请确认设备停在「体感手柄」页": "Connection failed — open \"Gamepad\" on your Motion unit first.",
+    "连接失败，请重试": "Connection failed — please retry.",
+    "开始！": "GO!",
+    "请把手柄平放": "Hold pad flat",
+    "已暂停": "Paused",
+    "重开一局": "Restart",
+    "返回车库": "Back to Garage",
+    "连接": "Connect",
+    "圈数": "Lap",
+    "名次": "Pos",
+    "道具空槽": "No Item",
+    "加速": "Gas",
+    "减速": "Brake",
+    "结束练习": "End Practice",
+    "继续比赛": "Resume Match",
+    "重新开局": "Restart Match",
+    "返回专区": "Back to Arcade",
+    "跳过这一步": "Skip",
+    "知道了": "Got it",
+    "打开网页刷机 →": "Open Web Flasher →",
+    "已配对 · 体感就绪": "Paired · Motion Ready",
+    "已配对 · 按键模式": "Paired · Button Mode",
+    "已配对 · 请平放手柄": "Paired · Hold Pad Flat",
+    "已连上，正在确认手柄模式…": "Connected, verifying Motion mode…",
+    "正在配对；如系统弹窗，请点「配对」": "Pairing… Confirm the system Bluetooth prompt if shown.",
+    "请在蓝牙列表中选择手柄": "Select your controller in the Bluetooth list",
+    "尚未选择手柄。若列表里找不到它，请先断开与其他网页或电脑的连接。": "No controller selected. Disconnect from other pages or computers first if missing.",
+    "写入手柄失败，请重新连接": "Failed to write to controller. Please reconnect.",
+    "手柄响应超时，请重新连接": "Controller timed out. Please reconnect.",
+    "手柄已断开，请重新连接": "Controller disconnected. Please reconnect.",
+    "这只手柄已分配给另一位玩家，请选择另一只。": "This controller is already assigned to another player.",
+    "连接超时，请确认手柄停在「体感手柄」页并重试": "Connection timed out — keep Passport on \"Gamepad\" and retry.",
+    "采集中，请长按确认退出": "Sampling motion — hold OK to exit.",
+    "（自动重连未成功）": "(Auto-reconnect failed)",
+    "已返回专区": "Returned to Arcade",
+    "未找到上次的手柄，请确认手柄停在「体感手柄」页，或点「配对手柄」重新选择": "Previous controller not found. Open \"Gamepad\" on Passport or pair again.",
+    "挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。": "Hold upright like a racket to swing; hold sideways (UP/DOWN select, MID OK) for menus.",
+    "底边左右键选择，中键确认。": "Use UP/DOWN to select, MID to confirm.",
+    "挥动手柄开始练习": "Swing your controller to start the drill",
+    "人物会自动移动到来球附近": "Player moves toward incoming shuttle automatically",
+    "留意对面的发球方向": "Watch your opponent's serve direction",
+    "瞄准对方空当": "Aim for the open court",
+    "挥拍落点": "Shot Placement",
+    "挥早了 · 球还没到": "Too early — shuttle not in reach",
+    "挥晚了 · 球已过身": "Too late — shuttle already passed",
+    "已挥拍 · 等球入拍": "Swung — waiting for contact",
+    "回球出界": "Return out!",
+    "回球触网": "Return hit the net",
+    "回球触网，落在本方": "Hit the net on your side",
+    "平抽": "Drive",
+    "前场": "front court",
+    "后场": "back court",
+    "界内": "In",
+    "落地": "Landed",
+    "吊球 · 落在网前": "Drop shot · lands near the net",
+    "平抽 / 扣杀": "Drive / Smash",
+    "太快了，放轻一点": "Too fast — swing gentler",
+    "再用力一点": "Swing a little faster",
+    "还是正手那一侧，换到身体另一侧挥": "That was still your forehand side — swing from the opposite side",
+    "中等力度挥 2 次": "2 medium swings",
+    "轻挥 2 次": "2 soft swings",
+    "快挥 2 次": "2 fast swings",
+    "朝正手的另一侧挥 2 次": "2 swings on your backhand side",
+    "手心朝前，从持拍手这一侧向前上方挥出，像打高远球。": "Palm forward: swing up and forward on your racket side like a high clear.",
+    "手背朝前，从身体另一侧向前挥出。球会飞向和正手相反的一路。": "Back of hand forward: swing forward across the opposite side.",
+    "放慢手腕，轻轻一送，球会落在网前。": "Slow your wrist and push gently so the shuttle drops near the net.",
+    "小臂带动手腕快速甩出：挥得越快，球速越快、落点越深；高点迎球就是扣杀。": "Snap your wrist fast for deeper speed; meet the shuttle high for a smash.",
+    "无法启动 3D 球场": "Unable to start 3D court",
+    "请使用支持 WebGL 的浏览器，并在浏览器设置中启用图形加速，然后重新打开游戏。": "Please enable WebGL / hardware acceleration in your browser and reload.",
+    "P1 对阵 P2": "P1 vs P2",
+    "P1、P3 对阵 P2、电脑": "P1 & P3 vs P2 & CPU",
+    "P1、P3 对阵 P2、P4": "P1 & P3 vs P2 & P4",
+    "P2 / 电脑": "P2 / CPU",
+    "正在等待配对…": "Waiting for pairing…",
+    "等待 Mac 配对": "Waiting for Mac pairing",
+    "在 Mac 配对": "Pair on Mac",
+    "为 iPad 配对手柄": "Pair Controllers for iPad",
+    "电脑请用 Chrome / Edge 打开离线文件。iPad Safari 请在同网 Mac 双击「iPad球场.command」。": "Use Chrome or Edge on desktop; iPad Safari uses the companion Mac launcher.",
+    "请在电脑 Chrome / Edge 打开此文件；iPad 请用随包的球场启动器。": "Open in desktop Chrome or Edge; iPad Safari uses the companion launcher."
+  };
+
+  function translateText(s) {
+    if (!isEn || !s) return s;
+    const trimmed = s.trim();
+    if (!trimmed) return s;
+    if (DICT[trimmed]) return s.replace(trimmed, DICT[trimmed]);
+    if (!/[\u4e00-\u9fff]/.test(trimmed)) return s;
+    let out = trimmed
+      .replace(/^配对\s*P(\d+)$/, "Pair P$1")
+      .replace(/^连接\s*P(\d+)$/, "Connect P$1")
+      .replace(/^测试\s*P(\d+)$/, "Test P$1")
+      .replace(/^第\s*(\d+)\s*只手柄$/, "Pad $1")
+      .replace(/^跳过测试，连接下一只\s*P(\d+)$/, "Skip & Pair P$1")
+      .replace(/^连接下一只手柄\s*P(\d+)$/, "Pair Next Pad P$1")
+      .replace(/^(\d+)\s*只手柄已就绪$/, "$1 Pad(s) Ready")
+      .replace(/^(\d+)\s*只就绪$/, "$1 Ready")
+      .replace(/^(\d+)\s*\/\s*(\d+)\s*手柄$/, "$1 / $2 Pads")
+      .replace(/^已准备\s*(\d+)\s*\/\s*(\d+)$/, "Ready $1 / $2")
+      .replace(/^连接第\s*(\d+)\s*只手柄$/, "Connect Pad $1")
+      .replace(/^正在连接\s*(.*)$/, "Connecting $1")
+      .replace(/^手柄连接中断，正在自动重连（第\s*(\d+)\s*次）…$/, "Connection lost, reconnecting (#$1)…")
+      .replace(/^正在重连（第\s*(\d+)\s*次）…$/, "Reconnecting (#$1)…")
+      .replace(/^练习完成！最快一拍约\s*([\d.]+)\s*km\/h。可以开始比赛了。$/, "Drill complete! Fastest swing ~$1 km/h — ready for a match.")
+      .replace(/^(.+?)\s*的回球落向本方场地$/, "$1's return landed on your court")
+      .replace(/^(.+?)\s*准备接球$/, "$1 get ready")
+      .replace(/^(.+?)\s*的手柄$/, "$1's Controller")
+      .replace(/^给\s*P(\d+)\s*分配一只独立的.*$/, "Assign an individual AI Passport to P$1. Open Gamepad on the device and pick Passport-XXXX.")
+      .replace(/^击中\s*·\s*(.+)$/, "Hit · $1")
+      .replace(/^正手\s*·\s*(.+)$/, "Forehand · $1")
+      .replace(/^反手\s*·\s*(.+)$/, "Backhand · $1")
+      .replace(/^快挥\s*·\s*球速约\s*(.+)$/, "Fast swing · ~$1")
+      .replace(/^再快一点（这拍约\s*(.+)$/, "Faster (this swing ~$1")
+      .replace(/本回合\s*(\d+)\s*拍/g, "Rally: $1 shots")
+      .replace(/回球落在对方\s*(前场|后场|场内)?/g, "Returned to opponent's court")
+      .replace(/最长回合\s*(\d+)\s*拍\s*·\s*成功接球\s*(\d+)\s*次/g, "Longest rally $1 · $2 returns")
+      .replace(/先到\s*7\s*分/g, "First to 7")
+      .replace(/得分方发下一球/g, "Winner serves")
+      .replace(/单屏/g, "Single Screen")
+      .replace(/左右分屏/g, "Split Screen")
+      .replace(/三人分屏，右下留空/g, "3P Split")
+      .replace(/四人四分屏/g, "4P Quad Split")
+      .replace(/双人对战/g, "2P Duel")
+      .replace(/人机对战/g, "Solo vs AI")
+      .replace(/三人双打/g, "3P Doubles")
+      .replace(/四人双打/g, "4P Doubles")
+      .replace(/潮汐羽球/g, "Tideline Badminton")
+      .replace(/海湾竞速/g, "Bay Run")
+      .replace(/体感手柄/g, "Gamepad")
+      .replace(/手柄已连接/g, "Pad Ready")
+      .replace(/连接手柄/g, "Connect Pad")
+      .replace(/安装手柄固件/g, "Setup Guide")
+      .replace(/挥拍练习/g, "Swing Drill")
+      .replace(/开始比赛/g, "Start Match")
+      .replace(/上拍\s*/g, "Last: ")
+      .replace(/挥拍\s*/g, "Swing: ")
+      .replace(/第\s*(\d+)\s*名/g, "Rank #$1")
+      .replace(/第\s*(\d+)\s*位/g, "#$1")
+      .replace(/用微信小程序或\s*App\s*连上设备/g, "Connect via the AI PASSPORT App");
+    return out === trimmed ? s : s.replace(trimmed, out);
+  }
+
+  // Pad LCD lines (18 UTF-8 bytes each). Games write Chinese; the .com edition pushes
+  // English. These are the strings the firmware's passport_pad_zh.c maps back to Chinese,
+  // so an overseas pad set to Chinese still shows Chinese.
+  const LCD_EN = {
+    "左右选 确认": "L/R PICK  MID OK", "左右选 保存": "L/R PICK  MID SAVE",
+    "挥拍练习": "SWING DRILL", "跳过练习": "SKIP STEP", "完成练习": "DONE DRILL", "练习完成": "PRACTICE DONE",
+    "测试挥拍": "TEST SWING", "完成测试": "DONE TEST", "开始比赛": "START MATCH", "下一手柄": "NEXT PAD",
+    "返回主页": "HOME", "配对手柄": "PAIR PAD", "继续比赛": "RESUME", "重新开始": "RESTART", "再来一局": "PLAY AGAIN",
+    "请在网页选择": "SELECT ON WEB", "请在网页操作": "SELECT ON WEB", "现在挥拍": "SWING NOW", "等待上场": "STANDBY",
+    "触网失误": "NET FAULT", "球出界": "SHUTTLE OUT", "界内得分": "LANDED IN", "击球下网": "HIT NET", "羽球触网": "HIT NET",
+    "队友发球": "TEAMMATE SERVES", "队友接球": "TEAMMATE RECEIVES", "轻挥发球": "LIGHT SERVE", "等待对手发球": "FOE SERVES",
+    "对手接球": "FOE RECEIVES", "准备接球": "GET READY", "准备就绪": "READY", "平放手柄": "LAY PAD FLAT",
+    "等待比赛": "WAIT FOR MATCH", "iPad 球场": "IPAD COURT", "等待网页": "WAITING FOR WEB",
+    "正手挥拍": "FOREHAND", "反手挥拍": "BACKHAND", "轻挥吊球": "LIGHT DROP", "加速快挥": "FAST SWING",
+    "海湾车库": "BAY RUN / GARAGE", "车库": "GARAGE", "车型": "CAR", "车漆": "PAINT", "配件": "KIT", "发车": "START",
+    "准备": "READY", "取消准备": "CANCEL READY", "练习": "PRACTICE", "选择": "SELECT", "返回": "BACK",
+    "上次手柄": "LAST PAD", "电脑配对": "PAIR ON COMPUTER", "已连接": "CONNECTED", "已暂停": "PAUSED", "已完成": "DONE",
+    "保持居中": "HOLD CENTER", "请保持静止": "HOLD STILL", "请逐个按三键": "TRY ALL 3 KEYS", "请稍候": "PLEASE WAIT",
+    "测试输入": "TEST INPUT", "核对网页显示": "MATCH ON WEB", "倾斜或按键": "TILT / PRESS KEYS", "倾斜控制方向": "TILT TO DRIVE",
+    "拾取道具箱": "FIND ITEM BOX", "三键朝下横握": "KEYS DOWN USB-C UP", "查看网页": "CHECK ON WEB", "做得好": "NICE!",
+    "新手教学": "TUTORIAL", "握好手柄": "HOLD PAD", "向左转": "STEER LEFT", "向右转": "STEER RIGHT", "回拉刹车": "PULL TO BRAKE",
+    "前压加速": "ACCELERATE", "使用道具": "USE ITEM", "屏幕朝自己": "SCREEN TO YOU", "左手压低": "LEFT HAND DOWN",
+    "右手压低": "RIGHT HAND DOWN", "上边回拉": "PULL TOP BACK", "上边前压": "PUSH TOP FORWARD", "按最左键": "PRESS LEFT KEY",
+    "按下键用道具": "PRESS BOTTOM KEY", "屏幕朝上": "SCREEN FACE UP", "返回准备": "BACK TO READY", "三键朝下": "KEYS DOWN",
+    "左侧压低": "LEFT EDGE DOWN", "右侧压低": "RIGHT EDGE DOWN", "左手压低左转": "LEFT HAND DOWN", "左侧压低左转": "LEFT EDGE DOWN",
+    "向左转向": "STEER LEFT", "右手压低右转": "RIGHT HAND DOWN", "右侧压低右转": "RIGHT EDGE DOWN", "向右转向": "STEER RIGHT",
+    "上边前压加速": "PUSH TOP FORWARD", "上边回拉刹车": "PULL TOP BACK", "最左键用道具": "LEFT KEY = ITEM",
+    "撞问号补给箱": "DRIVE THRU ? BOX", "跑完3圈获胜": "3 LAPS, BE FIRST",
+    "中键设置": "MID: SETUP", "中键完成": "MID: DONE", "中键进入": "MID: ENTER", "中键发车": "MID: START",
+    "中键确认": "MID: CONFIRM", "中键选车": "MID: SELECT CAR", "中键继续": "MID: RESUME",
+    "教学": "TUTORIAL", "回库": "GARAGE", "再跑": "RACE AGAIN", "报告": "REPORT", "调校": "TUNING", "声音": "SOUND",
+    "手柄": "CONTROLLER", "结束": "END PRACTICE", "继续": "RESUME", "确认": "SELECT",
+    "潮汐 GT": "TIDE GT", "极光 V8": "AURORA V8", "珊瑚敞篷": "CORAL SPYDER", "雷霆 RS": "THUNDER RS", "蔚蓝 EV": "AZURE EV",
+    "法国蓝": "COBALT BLUE", "竞速红": "RACING RED", "赛道黄": "TRACK YELLOW", "钛银": "TITANIUM", "青绿": "LAGOON TEAL",
+    "珍珠白": "PEARL WHITE", "珊瑚橙": "CORAL ORANGE", "兰花紫": "ORCHID PURPLE",
+    "原厂套件": "STOCK KIT", "竞速尾翼": "RACE WING", "拉力灯架": "RALLY LIGHTS"
+  };
+  // After a seat tag such as "P1 " or "2P ".
+  const LCD_SEAT_EN = {
+    "海湾车库": "/ GARAGE", "车库": "/ GARAGE", "体感手柄": "/ CONTROLLER", "冲线": "/ FINISH", "暂停": "/ PAUSE",
+    "准备发车": "/ START GRID", "自由练习": "/ PRACTICE", "练习完成": "PRACTICE DONE", "手柄校准": "/ CALIBRATION",
+    "按键检测": "/ KEY TEST", "等待中": "/ WAIT", "手柄测试": "/ PAD TEST", "已配对": "PAIRED", "已就绪": "READY",
+    "挥拍测试": "SWING TEST", "挥拍练习": "SWING DRILL", "潮汐羽球": "BADMINTON", "你赢了": "YOU WIN", "你输了": "YOU LOSE",
+    "你得分": "POINT!", "对手得分": "FOE SCORES"
+  };
+  const LCD_ITEMS = { "加速": "BOOST", "护盾": "SHIELD", "龟壳": "SHELL", "油渍": "OIL", "无敌": "STAR" };
+  const LCD_WIDGET_EN = {
+    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|右|左": "ITEM|R >|< L", "三键朝下": "KEYS DOWN!",
+    "上|确认|下": "PREV|OK|NEXT", "-|保存|-": "-|SAVE|-"
+  };
+  // A few action labels are still English in the game code; the .cn edition shows them in Chinese.
+  const LCD_ZH = {
+    "ADD PLAYER": "添加玩家", "BACK": "返回", "CANCEL": "取消", "CAR": "车型", "CONTINUE": "继续", "DISCONNECT": "断开",
+    "PAD TEST": "手柄测试", "PAIR": "配对", "SKIP": "跳过", "STOP RETRY": "停止重试", "TEST KEYS": "按键检测",
+    "HOLD ENTER": "按住回车", "HOLD LEFT": "按住左箭头", "HOLD RIGHT": "按住右箭头", "HOLD DOWN": "按住下箭头",
+    "HOLD UP": "按住上箭头", "PRESS SPACE": "按空格键"
+  };
+  const CJK = /[\u3000-\u9fff\uff00-\uffef]/;
+
+  function lcdEn(line) {
+    const s = String(line == null ? "" : line).trim();
+    if (!s || !CJK.test(s)) return line == null ? "" : String(line);
+    if (LCD_EN[s]) return LCD_EN[s];
+    let m;
+    if ((m = s.match(/^(P\d|\dP) (.+)$/))) {
+      const rest = m[2];
+      if (LCD_SEAT_EN[rest]) return m[1] + " " + LCD_SEAT_EN[rest];
+      let r;
+      if ((r = rest.match(/^(\d+)\/(\d+)圈 第(\d+)名$/))) return `${m[1]} LAP ${r[1]}/${r[2]} POS ${r[3]}/6`;
+      if ((r = rest.match(/^添加(\d+)P$/))) return `${m[1]} / ADD ${r[1]}P`;
+      return m[1] + " " + lcdEn(rest);
+    }
+    if ((m = s.match(/^(\d+) 公里\/时$/))) return `${m[1]} KM/H`;
+    if ((m = s.match(/^(\d+) 秒$/))) return `${m[1]} SEC`;
+    if ((m = s.match(/^第 (\d+) \/ (\d+) 名$/))) return `POS ${m[1]} / ${m[2]}`;
+    if ((m = s.match(/^挥拍 (\d+)$/))) return `HITS ${m[1]}`;
+    if ((m = s.match(/^配对 (P\d+)$/))) return `PAIR ${m[1]}`;
+    if ((m = s.match(/^检测 (P\d+|\dP)$/))) return `KEY TEST ${m[1]}`;
+    if ((m = s.match(/^添加(\d+)P$/))) return `ADD ${m[1]}P`;
+    if ((m = s.match(/^练习 (\d+\/\d+)$/))) return `PRACTICE ${m[1]}`;
+    if ((m = s.match(/^教学 (\d+\/\d+)$/))) return `TUTORIAL ${m[1]}`;
+    if ((m = s.match(/^道具：(.+)$/))) return `ITEM: ${LCD_ITEMS[m[1]] || m[1]}`;
+    if ((m = s.match(/^车库 · (.+)$/))) return `GARAGE / ${LCD_EN[m[1]] || m[1]}`;
+    if ((m = s.match(/^(?:中键 |中:)(.+)$/))) return `MID: ${lcdEn(m[1])}`;
+    if ((m = s.match(/^(\d+\/\d+) (.+)$/))) return `${m[1]} ${LCD_EN[m[2]] || m[2]}`;
+    if ((m = s.match(/^(.+) (\d+\/\d+)$/)) && LCD_EN[m[1]]) return `${LCD_EN[m[1]]} ${m[2]}`;
+    if (/^[好\-\s]+$/.test(s)) return s.replace(/好/g, "OK");
+    return s;
+  }
+
+  function lcdZh(line) {
+    const s = String(line == null ? "" : line);
+    if (LCD_ZH[s]) return LCD_ZH[s];
+    const m = s.match(/^中键 ([A-Z ]+)$/);
+    if (m && LCD_ZH[m[1]]) return "中键 " + LCD_ZH[m[1]];
+    return s;
+  }
+
+  const lcd = lines => (lines || []).map(isEn ? lcdEn : lcdZh);
+  const lcdLabel = label => (isEn ? LCD_WIDGET_EN[label] || label : label);
+
+  function applyNode(root) {
+    if (!isEn || !root) return;
+    if (root.nodeType === 3) {
+      const next = translateText(root.nodeValue);
+      if (next !== root.nodeValue) root.nodeValue = next;
+      return;
+    }
+    if (root.nodeType !== 1) return;
+    if (root.hasAttribute && root.hasAttribute("data-pad-lcd")) {
+      const v = root.getAttribute("data-pad-lcd");
+      if (DICT[v]) root.setAttribute("data-pad-lcd", DICT[v]);
+    }
+    if (root.tagName === "A" && root.href && root.href.includes("ai-passport.folotoy.cn") && !location.hostname.endsWith(".cn")) {
+      root.href = root.href.replace("https://ai-passport.folotoy.cn", "https://ai-passport.folotoy.com");
+    }
+    if (root.tagName === "IMG" && root.src && root.src.includes("ai-passport.folotoy.cn") && !location.hostname.endsWith(".cn")) {
+      root.src = root.src.replace("https://ai-passport.folotoy.cn", "https://ai-passport.folotoy.com");
+    }
+    for (const child of root.childNodes) applyNode(child);
+  }
+
+  function mountToggle() {
+    const host = document.querySelector(".header-actions") || document.querySelector(".play-pad");
+    if (!host || document.getElementById("ap-motion-lang-btn")) return;
+    const btn = document.createElement("button");
+    btn.id = "ap-motion-lang-btn";
+    btn.type = "button";
+    btn.textContent = isEn ? "中文" : "EN";
+    btn.title = isEn ? "切换到中文" : "Switch to English";
+    btn.style.cssText = "margin-left:8px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:inherit;font-size:12px;font-weight:600;cursor:pointer;";
+    btn.onclick = () => {
+      const next = isEn ? "zh" : "en";
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+      const url = new URL(location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", next);
+        location.replace(url.href);
+      } else location.reload();
+    };
+    host.appendChild(btn);
+  }
+
+  function init() {
+    document.documentElement.lang = isEn ? "en" : "zh-CN";
+    if (isEn) {
+      document.title = translateText(document.title);
+      if (!location.hostname.endsWith(".cn")) {
+        document.querySelectorAll(".footer-beian, a[href*='beian.miit.gov.cn']").forEach(el => { el.style.display = "none"; });
+      }
+      applyNode(document.body);
+      const obs = new MutationObserver(muts => {
+        for (const m of muts) {
+          for (const n of m.addedNodes) applyNode(n);
+          if (m.type === "characterData") applyNode(m.target);
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    mountToggle();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+
+  window.MotionI18n = { lang, isEn, t: (zh, en) => (isEn ? en : zh), applyNode, lcd, lcdLabel, lcdEn };
+})();

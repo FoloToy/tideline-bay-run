@@ -11,7 +11,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
   const errors=[];
   try{
-    const p=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+    const p=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1}); await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on('pageerror',e=>errors.push(e.message));
     await p.addInitScript(gamepadMock);
     await p.goto(pathToFileURL(html).href);
@@ -20,13 +20,14 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     await p.locator('#connect').click();
     await p.getByRole('button',{name:'配对手柄',exact:true}).click();
-    await p.waitForFunction(()=>rig.frames.includes('CONNECTED'));
+    await p.waitForFunction(()=>rig.frames.includes('已连接'));
     assert.equal(await connectLabel(),'手柄已连接');
     await p.locator('#close').click();
     await p.evaluate(()=>{rig.angle=0;rig.drive();window.driveTimer=setInterval(rig.drive,40);});
 
     await p.locator('#go').click();
-    await p.getByRole('button',{name:'跳过引导，直接比赛'}).click();
+    await p.locator('.grid-seat[data-slot="1"] [data-action="ready"]').click();
+    await p.locator('.grid-launch').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
 
     // A single failed write is retried instead of dropping the controller.

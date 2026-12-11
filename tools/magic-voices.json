@@ -1,0 +1,52 @@
+{
+  "voices": {
+    "zh": {
+      "mentor": "zh_female_xiaohe_uranus_bigtts",
+      "keeper": "zh_male_m191_uranus_bigtts"
+    },
+    "en-GB": {
+      "mentor": "en_female_authoritative-british_uranus_bigtts",
+      "keeper": "en_male_father-christmas_uranus_bigtts"
+    }
+  },
+  "lines": {
+    "sample-mentor": ["mentor","别急，让它先认识你。握稳了，轻轻挥一下。","Take your time. Hold the wand lightly. That's it. Now give it a little wave."],
+    "sample-keeper": ["keeper","别急，让它先认识你。握稳了，轻轻挥一下。","Take your time. Hold the wand lightly. That's it. Now give it a little wave."],
+    "grip": ["mentor","把魔杖竖起来，三个键朝着自己。大拇指按住中间那颗键，拿稳别动，等圆圈走满一秒就好。","Hold your wand upright, buttons facing you. Rest your thumb on the middle button and press and hold it. Keep still for a second, until the ring fills."],
+    "teach-stupefy": ["mentor","先试试流星击。从左往右，利落地扫一下。","Let's try Starbolt. A quick sweep from left to right. That's all."],
+    "teach-protego": ["mentor","来，举个盾。自下往上一挑，就是星盾术。","Now for Starshield. Lift straight up, as though you're raising a shield."],
+    "teach-expelliarmus": ["mentor","这一招有点像闪电。先向右，斜着往左下，再向右，一笔连起来。","Think of a flash of lightning. Right, diagonally down to the left, then right again. One stroke."],
+    "teach-patronum": ["mentor","最后是星辉光环。慢慢画个圈，回到起点。","One more. Star Halo. Draw a nice round circle, right back to where you started."],
+    "choose": ["keeper","每支魔杖的脾气都不一样。来，试试这一支。","Every wand has a mind of its own. Here, give this one a try."],
+    "misfire": ["keeper","哎哟！火星倒是不少。再试一支。","Goodness! A few too many sparks. Let's try another."],
+    "fizzle": ["keeper","嗯，只冒了点烟。换这支吧。","Hmm. Just a wisp of smoke. Try this one."],
+    "wand-chose-you": ["keeper","是魔杖选择巫师，它选中了你","It is the wand that chooses the wizard. And it has chosen you."],
+    "teach-terra": ["mentor","试试镇岳印。把杖尖从上往下轻轻一点，像给泥土盖个章。","Let's try the Earth Seal. Draw straight down, as if you're pressing a seal into soft clay."],
+    "cast-terra": ["mentor","镇岳印！","Earth Seal!"],
+    "core-terra": ["keeper","杖芯是一枚琥珀。你落杖时稳稳当当，它喜欢。","Amber at its heart. It liked that steady downward stroke of yours."],
+    "house-wand": ["mentor","该你选了。杖尖指向喜欢的学院颜色，然后按住中间键，等光条走满。","Your turn to choose. Point your wand at your house colour, then press and hold the middle button until the bar fills."],
+    "clash": ["mentor","同招相撞！快挥魔杖，把光环推过去！","Same spell! Wave your wand. Push the halo back!"],
+    "house-touch": ["mentor","这次由你来选。点一下你喜欢的学院颜色吧。","This choice is yours. Tap the colour of the house you'd like to join."],
+    "join-ember": ["mentor","欢迎来到赤焰院。","Welcome to Ember House."],
+    "join-tide": ["mentor","欢迎来到沧澜院。","Welcome to Tide House."],
+    "join-grove": ["mentor","欢迎来到青林院。","Welcome to Grove House."],
+    "join-harvest": ["mentor","欢迎来到金穗院。","Welcome to Harvest House."],
+    "wood-walnut": ["keeper","黑胡桃木。眼光准，最喜欢出手果断的人。","Black walnut. A keen judge of character. It likes a decisive hand."],
+    "wood-holly": ["keeper","冬青木。越到紧要关头，它就越沉得住气。","Holly. Calm in a tight spot. A good wand to have on your side."],
+    "wood-hawthorn": ["keeper","山楂木。既能守，也能攻，倒是很像你。","Hawthorn. As handy in defence as it is in attack. Rather like you."],
+    "wood-oak": ["keeper","橡木，性子稳。一旦认了主人，就会一直跟着你。","Oak. Steady and true. Once you've earned its loyalty, it's yours for life."],
+    "wood-yew": ["keeper","紫杉木。遇到险境的时候，它才显出真正的本事。","Yew. It keeps its finest magic for the moment you need it most."],
+    "wood-cherry": ["keeper","樱桃木。看着温和，可别小瞧它的锋芒。","Cherry wood. Gentle at first, with quite an edge beneath."],
+    "core-stupefy": ["keeper","杖芯是流星铁。刚才那一挥，又快又准，它记住了。","There's meteor iron at its heart. It noticed that quick, clean sweep of yours."],
+    "core-protego": ["keeper","里面是月光石。你举盾时那份沉稳，正合它的心意。","A moonstone core. It liked how steady you were when you raised that shield."],
+    "core-expelliarmus": ["keeper","杖芯是雷晶。它喜欢你转腕那一下的果断。","Storm crystal at the centre. It took a liking to that sharp change of direction."],
+    "core-patronum": ["keeper","星尘杖芯。你画的那个圆，和它的节奏正好合拍。","Stardust at its heart. That circle of yours had just the right rhythm."],
+    "cast-stupefy": ["mentor","流星击！","Starbolt!"],
+    "cast-protego": ["mentor","星盾术！","Starshield!"],
+    "cast-expelliarmus": ["mentor","雷霆夺杖！","Thunder Snatch!"],
+    "cast-patronum": ["mentor","星辉光环！","Star Halo!"],
+    "duel": ["mentor","魔杖拿好。准备，开始！","Wands at the ready. And… begin!"],
+    "victory": ["mentor","赢了！刚才那一下，真漂亮。","You did it! Lovely bit of spellwork."],
+    "defeat": ["mentor","差了一点。歇口气，咱们再来一局。","Ah, nearly. Take a breath. Ready for another go?"]
+  }
+}

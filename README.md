@@ -1,18 +1,24 @@
 # 海湾竞速 · Tideline Bay Run
 
-海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。游戏与[潮汐羽球](https://github.com/FoloToy/tideline-club)共用 QMI8658A 版 AI Passport 和 1.5.0-drive.1 固件。
+海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。游戏与[潮汐羽球](https://github.com/FoloToy/tideline-club)共用 QMI8658A 版 AI Passport 和 1.5.1-party.1 固件。
 
 ## 试玩和开发
+
+在[下载页](https://github.com/FoloToy/tideline-bay-run/releases)获取离线试玩包，解压后用桌面 Chrome 或 Edge 打开 `Bay-Run.html`（赛车）或 `Tideline-Club.html`（羽球）。两款游戏都可在本机运行，手柄也在本机配对。用 iPad 玩羽球时，先在同一局域网的 Mac 运行包内的 `iPad球场.command`，再到 iPad 球场选择一至四人。
 
 克隆后可以直接启动本地静态服务器。
 
 ```sh
-git clone https://github.com/FoloToy/tideline-bay-run.git
+git clone --branch feature/local-multiplayer https://github.com/FoloToy/tideline-bay-run.git
 cd tideline-bay-run
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 ```
 
-在桌面 Chrome 或 Edge 打开 [本地车库](http://localhost:8000/)。用方向键转向和控速，空格使用道具。使用手柄时从「连接手柄」配对，在「练习与调校」里跟随动画校准。修改 `site/dist/` 后刷新即可看到效果。固件文件和配套刷机说明都在仓库内。[上手与刷机](上手与刷机.txt)
+魔法学院入口是 `/magic/`。魔咒学习、电脑决斗和双人同屏支持静态试玩。真实设备的一次性入学与跨屏好友房使用官网的同源 Go API。本地联调时，在官网仓库用独立开发数据库启动 `passport-api`（端口 8789，`AI_PASSPORT_ORIGIN=http://127.0.0.1:8788`），并为测试账号开放体感专区。然后在本仓库运行 `python3 tools/serve-arcade.py`，打开 [本机魔法学院](http://127.0.0.1:8788/magic/)。两位玩家各自进入「双人 PK」，一人开房，另一人输入房间码。两个独立浏览器会话可以在本机验证房间和重连。
+
+在桌面 Chrome 或 Edge 打开[本地车库](http://localhost:8000/)。点「开始比赛」进入四席准备区，每位车手在自己的空位添加手柄，左右选车型、车漆与装饰，中键确认。车手可独立练习或准备，全员准备后按中键或点击「开始比赛」发车。键盘 / 触屏可加入第一席。两人左右分屏，三至四人用四宫格。每位玩家有独立视角、道具和小屏。
+
+车库里的「练习模式」和每席的练习按钮都提供握姿、左转、右转、刹车、加速及道具动画。完成后回到本席准备。羽球首页可直接选择一至四人和查看组队关系，预挥时立即出拍，羽球进入有效击球范围时才结算碰球。固件和升级说明见[上手与刷机](上手与刷机.txt)。
 
 用桌面 Chrome 或 Edge 打开 `site/dist/index.html`。便携试玩包中的两个 HTML 可离线运行。车库、车型卡和赛道共用同一套三维资产。选择车漆、配件或观察角度后，网页重新渲染该车型的缩略图。所有性能按游戏平衡设定。
 
@@ -21,7 +27,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 - `site/dist/circuit.js` 建立海湾赛道及按距离、横向偏移采样的位置和朝向。
 - `site/dist/race-model.js` 处理自动加速、路肩减速、碰撞、AI、道具、圈数与名次。
 - `site/dist/race-view.js` 渲染车库和追尾视角，`race.js` 连接网页、手柄和游戏状态。
-- `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。
+- `site/dist/badminton/` 保留羽球的配对、人机、分屏和局域网中继逻辑。羽球首页和「已准备」菜单有「挥拍练习」：正手、反手、轻挥吊球、加速快挥各两次，小球场按比赛规则显示落点和球速（`badminton/drill.js`）。
+- `site/dist/motion/` 是体感游戏专区：专区页持有唯一的手柄连接，游戏在同源 iframe 里借用，换游戏不用重新配对。未进游戏时手柄上键 / 中键切换、下键进入；「返回专区」或浏览器后退会释放认领、保留连接。本地打开 [http://localhost:8000/motion/](http://localhost:8000/motion/)（iframe 共享连接需要 http 源，不能用 file://）。所有体感游戏共用 AI PASSPORT 默认固件里的「体感手柄」，安装说明只有一份（`motion/pad-setup.js`）：专区每张游戏卡、赛车和羽球的配对面板都有「安装手柄固件」入口，`/motion/#setup` 也会直接打开。安装地址集中在该文件的 `LINKS` 里。专区页头页脚沿用官网样式：`motion/site-chrome.css` 由官网 CSS 生成（只取页头、页脚和基础规则，勿手改），字体按官网同域的 `/assets/fonts/` 引用，部署到别的域名时回退系统字体；进游戏后只保留专区顶栏。
 - `firmware/` 为 ESP-IDF 5.5.3 完整工程，通过 dependencies.lock 锁定依赖。
 
 在本目录执行以下命令生成便携页面、验证两种比赛与体感数据。浏览器回归使用 Playwright，可用 CHROME_BIN 指定 Chrome 可执行文件。iPad球场.command 应与生成的 Tideline-Club.html 同目录。
@@ -29,6 +36,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 ```sh
 python3 build_offline.py
 node tests/race-physics.cjs
+node tests/local-multiplayer-physics.cjs
+node tests/race-party-browser.cjs playtest/Bay-Run.html
+node tests/starting-grid-browser.cjs playtest/Bay-Run.html
+node tests/seat-practice-browser.cjs
+node tests/race-split-browser.cjs
+node tests/race-audio.cjs
 node tests/rival-visibility.cjs
 node tests/garage-pad-browser.cjs playtest/Bay-Run.html
 node tests/tuning-test.cjs
@@ -36,6 +49,11 @@ node tests/handling-test.cjs
 node tests/driving-school-browser.cjs playtest/Bay-Run.html
 node court-tests/match.cjs
 node court-tests/duel.cjs
+node court-tests/doubles.cjs
+node court-tests/lcd.cjs
+node court-tests/swing-window.cjs
+node court-tests/browser-swing.cjs playtest/Tideline-Club.html
+node court-tests/browser-doubles.cjs playtest/Tideline-Club.html
 node court-tests/balance.cjs
 python3.10 evaluation/verify_onboard.py
 node tests/race-browser.cjs playtest/Bay-Run.html
@@ -71,4 +89,4 @@ UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响�
 
 ## 视觉资源
 
-威龙 16.4、Aventador、458 Spider 和 918 Spyder 由署名作者的授权模型改编，赛力斯 SF5 为参考 2021 款实车外观制作的游戏模型。棚内反射使用 Poly Haven 的 Studio Small 09。详细作者、原作链接、许可和改编记录见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。
+潮汐 GT、极光 V8、珊瑚敞篷、雷霆 RS 和蔚蓝 EV 五款车型为本作原创参数化模型（`site/dist/models/original-cars.js`），未使用第三方车辆模型。棚内反射使用 Poly Haven 的 Studio Small 09。车型说明及光照、赛道素材的作者、链接和许可见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。

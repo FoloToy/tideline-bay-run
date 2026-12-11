@@ -1,0 +1,20 @@
+.seat-practice {color:#f5f6f2;min-width:0}
+.seat-practice .sp-top {display:flex;gap:.7rem;align-items:baseline;margin:.4rem 0}
+.seat-practice .sp-title {font-weight:750;line-height:1.25;font-family:inherit;font-size:clamp(1.15rem,2vw,1.6rem);margin:0}
+.seat-practice .sp-count {font:700 .82rem/1.3 var(--mono,monospace);color:var(--mp-accent,#20e47c)}
+.seat-practice .sp-segments {display:flex;gap:4px;margin:.6rem 0 .75rem}
+.seat-practice .sp-segments i {flex:1;height:4px;border-radius:2px;background:#454c48}
+.seat-practice .sp-segments [data-state="done"] {background:var(--mp-accent,#20e47c)}
+.seat-practice .sp-segments [data-state="active"] {background:var(--mp-text,#f5f6f2)}
+.seat-practice .sp-art {width:100%;overflow:hidden;border-radius:10px;background:#202321}
+.seat-practice .sp-hint,.seat-practice .sp-legacy {line-height:1.5;margin:.65rem 0}
+.seat-practice .sp-legacy {color:#b0b5b2;font-size:.82rem}
+.seat-practice .sp-status {display:flex;align-items:center;gap:.6rem;color:#7cf0b0;font-size:.86rem}
+.seat-practice .sp-meter {flex:1;min-width:3rem;height:6px;accent-color:#20e47c}
+.seat-practice .sp-touch {min-height:44px;margin:.65rem 0 0;padding:.5rem 1.1rem;border:1px solid var(--mp-accent,#20e47c);border-radius:10px;background:var(--mp-accent,#20e47c);color:var(--mp-on-accent,#092113);font:inherit;font-weight:750;touch-action:none;user-select:none}
+.seat-practice .sp-keyboard {position:relative;display:grid;grid-template-columns:repeat(3,minmax(2.6rem,3.9rem));grid-template-rows:repeat(3,2.15rem);justify-content:center;gap:.4rem;padding:1.4rem .4rem 1.55rem;background:linear-gradient(130deg,#202321,#2a2e2c)}
+.seat-practice .sp-key {display:grid;place-items:center;align-self:stretch;border:1px solid #58605b;border-bottom-width:4px;border-radius:5px;color:#f5f6f2;background:#202321;font:650 1.05rem/1 var(--mono,monospace)}
+.sp-key[data-key="grip"] {grid-area:1/3}.sp-key[data-key="up"] {grid-area:1/2}.sp-key[data-key="left"] {grid-area:2/1}.sp-key[data-key="down"] {grid-area:2/2}.sp-key[data-key="right"] {grid-area:2/3}.sp-key[data-key="item"] {grid-area:3/1/4/4}
+.seat-practice .sp-key-active {color:var(--mp-on-accent,#092113);background:var(--mp-accent,#20e47c);border-color:#0f7a43;animation:sp-keypress 1.7s infinite}
+@keyframes sp-keypress {0%,12%,100% {transform:translateY(0)}40%,75% {transform:translateY(3px);border-bottom-width:1px}}
+@media(prefers-reduced-motion:reduce){.seat-practice .sp-key-active {animation:none}}

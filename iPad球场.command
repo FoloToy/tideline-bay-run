@@ -116,7 +116,7 @@ def main():
                 if not 0<n<=1200:raise ValueError
                 event=json.loads(self.rfile.read(n))
                 allowed=('state','stroke') if role=='host' else ('screen',)
-                if not isinstance(event,dict) or event.get('type') not in allowed or event.get('side') not in (0,1):raise ValueError
+                if not isinstance(event,dict) or event.get('type') not in allowed or event.get('side') not in (0,1,2,3):raise ValueError
                 if event['type']=='screen' and not (isinstance(event.get('lines'),list) and len(event['lines'])==3 and
                     all(isinstance(s,str) and len(s)<=32 for s in event['lines'])):raise ValueError
             except (TypeError,ValueError):

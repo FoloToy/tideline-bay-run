@@ -4,6 +4,7 @@ const {resolve, dirname, join} = require("node:path");
 const {spawn} = require("node:child_process");
 const {createInterface} = require("node:readline");
 const {chromium} = require("playwright");
+const verifyLCD=require("./lcd.cjs");
 
 // Only the browser's Bluetooth boundary is replaced. The bundled game's chooser,
 // session, packet decoder, display writer, physics, scene and UI run unmodified.
@@ -17,7 +18,7 @@ function mockBluetooth() {
       this.out={writeValueWithResponse:async bytes=>{
         if(!this.gatt.connected || bytes.length>20)throw Error("invalid GATT write");
         if(bytes[0]===1) {
-          this.slot=bytes[2];this.ack();return;
+          this.slot=bytes[2];if(this.slot<1 || this.slot>2)throw Error("unsupported firmware slot");this.ack();return;
         }
         const field=bytes[0]-16,revision=bytes[1];
         if(field===0)this.frame={revision,lines:[]};
@@ -42,7 +43,7 @@ function mockBluetooth() {
     ack(){this.notify([1,this.version,this.slot,this.flags]);}
     swing(speed,aim=127){this.notify([2,speed&255,speed>>8,aim]);}
   }
-  window.rig={selected:"A001",devices:{A001:new Device("A001"),B002:new Device("B002")}};
+  window.rig={selected:"A001",devices:{A001:new Device("A001"),B002:new Device("B002"),C003:new Device("C003"),D004:new Device("D004")}};
   Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async options=>{
     if(options.filters[0].services[0]!==uuid(1))throw Error("wrong filter");
     const dev=rig.devices[rig.selected];
@@ -55,7 +56,7 @@ async function run() {
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",args:["--enable-unsafe-swiftshader"]});
   const errors=[];
   async function newPage() {
-    const p=await browser.newPage({viewport:{width:1100,height:680}});
+    const p=await browser.newPage({viewport:{width:1100,height:680}}); await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on("pageerror",e=>errors.push(e.message));
     await p.addInitScript(mockBluetooth);
     return p;
@@ -65,23 +66,22 @@ async function run() {
     const page=await newPage();
     await page.goto(pathToFileURL(html).href);
     const play=page.locator("#play");
-    await page.keyboard.press("7");await page.keyboard.press("Space");assert.ok(await play.isDisabled());
-    await page.evaluate(()=>rig.selected=null);await page.locator("#link0").click();
+    await play.click();await page.getByRole("heading",{name:"连接 P1 手柄"}).waitFor();
+    await page.evaluate(()=>rig.selected=null);await page.getByRole("button",{name:"连接 P1 手柄"}).click();
     await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("尚未选择"));
     await page.evaluate(()=>{rig.selected="A001";rig.devices.A001.version=9;});
-    await page.locator("#link0").click();
-    await page.waitForFunction(()=>rig.devices.A001.slot===1);assert.ok(await play.isDisabled());
+    await page.getByRole("button",{name:"连接 P1 手柄"}).click();
+    await page.waitForFunction(()=>rig.devices.A001.slot===1);assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.version=1;d.flags=1;d.ack();});
     await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("平放"));
-    assert.ok(await play.isDisabled());
+    assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.flags=3;d.ack();});
-    await page.waitForFunction(()=>!document.querySelector("#play").disabled);
-    await page.locator('[data-mode="duel"]').click();assert.ok(await play.isDisabled());
-    await page.locator("#link1").click();
+    await page.getByRole("heading",{name:"P1 已准备"}).waitFor();await page.locator("#close").click();
+    await page.locator('[data-mode="duel"]').click();await page.locator("#link1").click();
     await page.waitForFunction(()=>document.querySelector("#paddle-1").textContent.includes("另一位玩家"));
-    await page.evaluate(()=>rig.selected="B002");await page.locator("#link1").click();
-    await page.waitForFunction(()=>!document.querySelector("#play").disabled);
-    await play.click();
+    await page.evaluate(()=>rig.selected="B002");await page.getByRole("button",{name:"连接 P2 手柄"}).click();
+    await page.getByRole("heading",{name:"P2 已准备"}).waitFor();
+    await page.getByRole("button",{name:"跳过测试，开始比赛"}).click();
     await page.waitForFunction(()=>rig.devices.B002.frames.at(-1)?.[2]==="等待对手发球");
     assert.ok(await page.locator("#split-hud").isVisible());
     await page.evaluate(()=>rig.devices.B002.swing(500));assert.equal(await page.locator("#cue").textContent(),"P1发球");
@@ -95,7 +95,7 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector("#resume")?.disabled);
     assert.ok(await page.locator("#sheet").isVisible());
     await page.evaluate(()=>rig.selected="A001");await page.locator("#relink").click();
-    await page.waitForFunction(()=>!document.querySelector("#resume").disabled);await page.locator("#resume").click();
+    await page.waitForFunction(()=>!document.querySelector("#resume").disabled);await page.evaluate(()=>rig.devices.A001.notify([3,1]));
     await page.waitForFunction(()=>document.querySelector("#cpu").textContent==="1");
     while(await page.locator("#cpu").textContent()!=="7") {
       await page.waitForFunction(()=>document.querySelector("#cue").textContent==="P2发球");
@@ -103,12 +103,13 @@ async function run() {
       await page.waitForFunction(()=>document.querySelector("#cue").textContent==="P2得分");
     }
     await page.waitForFunction(()=>rig.devices.A001.frames.at(-1)?.[0]==="P1 你输了" && rig.devices.B002.frames.at(-1)?.[0]==="P2 你赢了");
-    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","比赛结束"]);
-    await page.locator("#exit").click();await page.locator('[data-mode="solo"]').click();
+    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","中:再来一局"]);
+    await page.evaluate(()=>{rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);});await page.locator('[data-mode="solo"]').click();
     await play.click();await page.waitForFunction(()=>document.querySelector("#cue").textContent==="你发球");
     await page.evaluate(()=>rig.devices.A001.notify([3,2]));
     await page.waitForFunction(()=>document.querySelector("#rally").textContent.includes("1 拍"));
-    assert.ok(await page.locator("#split-hud").isHidden());await page.close();
+    assert.ok(await page.locator("#split-hud").isHidden());for(const lines of await page.evaluate(()=>Object.values(rig.devices).flatMap(d=>d.frames)))verifyLCD(lines);
+    await page.close();
     console.log("Desktop: pairing gate, wrong version, calibration, distinct P1/P2, speeds, split court, reconnection, both LCD results and solo button passed.");
 
     bridge=spawn(process.env.PYTHON||"python3",[join(dirname(html),"iPad球场.command"),"--bind","127.0.0.1","--no-open"],{stdio:["ignore","pipe","inherit"]});
@@ -122,18 +123,34 @@ async function run() {
     const host=await newPage(), court=await newPage();
     await host.goto(urls[0]);await court.goto(urls[1]);
     await host.locator("#link0").click();
-    await court.waitForFunction(()=>!document.querySelector("#play").disabled);
+    await court.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("就绪"));
     await court.locator("#play").click();
     await host.waitForFunction(()=>rig.devices.A001.frames.at(-1)?.[2]==="轻挥发球");
     await host.evaluate(()=>rig.devices.A001.swing(395,200));
     await court.waitForFunction(()=>document.querySelector("#rally").textContent.includes("1 拍"));
     await host.waitForFunction(()=>rig.devices.A001.frames.some(f=>f[2]==="对手接球"));
+    // Reopen the iPad court while the Mac keeps the first BLE connection.
+    await court.reload();await court.locator('[data-mode="four"]').click();
+    for(const [slot,id] of ["B002","C003","D004"].entries()){
+      await host.evaluate(id=>{rig.selected=id;},id);
+      await host.locator("#link"+(slot+1)).click();
+    }
+    await court.waitForFunction(()=>document.querySelector("#input-status").textContent==="4 只手柄已就绪");
+    await host.evaluate(()=>rig.devices.D004.notify([3,1]));
+    await court.getByRole("heading",{name:"P4 已准备"}).waitFor();
+    await host.evaluate(()=>{rig.devices.D004.notify([3,0]);rig.devices.D004.notify([3,1]);});
+    await court.locator("#court").waitFor({state:"visible"});
+    assert.equal(await court.locator("#split-hud>div").count(),4);
+    await host.waitForFunction(()=>Object.values(rig.devices).every((d,i)=>d.frames.at(-1)?.[0]==="P"+(i+1)+" 潮汐羽球"));
+    await host.evaluate(()=>rig.devices.A001.swing(350,120));
+    await court.waitForFunction(()=>document.querySelector("#rally").textContent.includes("1 拍"));
     await host.close();
     await court.waitForFunction(()=>document.querySelector("#resume")?.disabled);
     assert.deepEqual(errors,[]);
-    console.log("Tablet relay: two browser sessions, real local HTTP/SSE, pairing, swing, reverse LCD frames and host-loss pause passed.");
+    console.log("Tablet relay: two browser sessions, real local HTTP/SSE, solo and four-player play, P4 menu input, four LCDs and host-loss pause passed.");
   } finally {
     if(bridge)bridge.kill();await browser.close();
   }
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={mockBluetooth};
