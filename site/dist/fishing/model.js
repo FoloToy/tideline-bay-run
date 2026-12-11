@@ -1,0 +1,468 @@
+/* Pure fishing simulation and motion protocol; shared by browser and Node tests. */
+(function (root) {
+  'use strict';
+  const CircleReel=typeof module!=='undefined'&&module.exports?require('./orbit.js').CircleReel:root.CircleReel;
+  const LURES=(typeof module!=='undefined'&&module.exports?require('./lures.js'):root.FishingLures).LURES;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // Species-inspired game balancing values, not measured biological force data.
+  const fish = (id, name, kg, power, run, period, leap, shape, back, color, pattern, style) =>
+    ({ id, name, kg, power, run, period, leap, shape, back, color, pattern, style, habitat: 'marine',
+      bursts: ['tuna','jack','slender','bill','sail'].includes(shape) ? 2 : 1,
+      dive: shape === 'grouper' ? .9 : shape === 'tuna' ? .65 : .25 });
+  const FISH = [
+    fish('sparus_aurata','金头鲷',1.8,.78,.32,7.5,.1,'deep','#3e6771','#ccd8cf','gold','试探吃口 · 间歇下潜'),
+    fish('pagrus_major','真鲷',3.2,.92,.38,7,.15,'deep','#a65b66','#edc5b0','dots','侧身摆尾 · 短促发力'),
+    fish('lutjanus_kasmira','蓝纹笛鲷',2.4,.86,.36,6.8,.12,'deep','#567f7c','#dbdac0','yellow','反复试线 · 轻快游走'),
+    fish('lampris_guttatus','月鱼',16,1.4,.48,6.5,.12,'deep','#6c9998','#e4dcb3','gold','宽身横切 · 持续拉扯'),
+    fish('sebastes_norvegicus','挪威平鲉',2.5,.84,.24,8.2,.02,'grouper','#786451','#bdac83','mottle','近底摆尾 · 沉稳拉力'),
+    fish('epinephelus_lanceolatus','巨石斑鱼',25,1.85,.49,8,.02,'grouper','#8f6354','#d3b58b','spots','爆发钻礁 · 重头摆动'),
+    fish('beryx_decadactylus','金眼鲷',3.8,.95,.36,8.5,.03,'deep','#975e4f','#c7b38a','mottle','持续压竿 · 间歇下潜'),
+    fish('sphyraena_barracuda','大梭鱼',9,1.25,.87,6.1,.72,'slender','#497d79','#ccd2ab','silver','切水长冲 · 出水甩头'),
+    fish('gadus_morhua','大西洋鳕',8.1,1.14,.39,7.8,.01,'bass','#517a83','#d3ddd3','silver','近底游走 · 低频重拉'),
+    fish('anarhichas_lupus','大西洋狼鱼',7.4,1.18,.32,7.4,.01,'slender','#a67d60','#dbc3a1','bars','底层发力 · 沉重摆身'),
+    fish('exocoetus_volitans','斑鳍飞鱼',.8,.58,.55,6.4,.96,'slender','#277a96','#8cd0ca','silver','快速出水 · 展鳍滑跃'),
+    fish('katsuwonus_pelamis','鲣鱼',7.8,1.3,.92,6.2,.45,'tuna','#416d79','#b9d5ce','stripe','成段冲刺 · 横切鱼线'),
+    fish('caranx_ignobilis','浪人鲹（GT）',18,1.72,1.05,5.4,.35,'jack','#344e58','#a4b9b9','silver','蛮力冲刺 · 持续压迫'),
+    fish('hippoglossus_hippoglossus','大西洋庸鲽',20,1.65,.57,8.4,.01,'deep','#5e695e','#a5ac99','mottle','贴底滑行 · 重力下压'),
+    fish('scomber_scombrus','大西洋鲭',1.2,.68,.48,5.6,.32,'slender','#397e91','#bcd9d2','bars','急速短冲 · 轻巧摆动'),
+    fish('clupea_harengus','大西洋鲱',.7,.55,.42,5.2,.3,'slender','#437f8f','#c5d9d6','silver','轻快试饵 · 短促游走'),
+    fish('coryphaena_hippurus','鲯鳅',13,1.48,.91,5.7,.94,'mahi','#237e73','#dce65c','dots','连续跃水 · 亮色翻身'),
+    fish('thunnus_albacares','黄鳍金枪鱼',26,1.82,1.24,6,.3,'tuna','#274c80','#b9d2d5','yellow','深水猛冲 · 耐力拉锯'),
+    fish('dissostichus_eleginoides','小鳞犬牙南极鱼',18,1.58,.54,8.3,.01,'bass','#355c84','#cadbdd','silver','稳步重拉 · 深潜转向'),
+    fish('rachycentron_canadum','军曹鱼',16,1.54,.86,7,.58,'slender','#514f43','#bcbba3','stripe','绕船急转 · 近身反扑'),
+    fish('scophthalmus_maximus','大菱鲆',6,1.05,.35,8.8,.01,'deep','#477e8b','#d7e4de','mottle','贴底滑移 · 偶发重拉'),
+    fish('istiophorus_platypterus','旗鱼',34,1.98,1.45,5.1,.98,'sail','#245e91','#a6d4de','stripe','高帆出水 · 甩头连跳'),
+    fish('makaira_nigricans','蓝枪鱼',52,2.25,1.6,5.7,.9,'bill','#244777','#a6bfcf','stripe','长吻腾跃 · 巨物拉力'),
+    fish('xiphias_gladius','剑鱼',45,2.12,1.33,6.8,.74,'bill','#56726c','#ded8b9','silver','深潜突进 · 重尾出跃'),
+    fish('megalops_atlanticus','海鲢',28,1.88,1.16,5.3,.97,'slender','#537b85','#dce9e8','silver','高频洗鳃 · 连续长冲'),
+    fish('dicentrarchus_labrax','欧洲海鲈',4.8,1.08,.72,6.3,.68,'bass','#526c75','#d8dfdb','silver','短冲横切 · 近岸摆头'),
+    fish('cheilinus_undulatus','曲纹唇鱼（苏眉）',22,1.64,.44,8.6,.01,'grouper','#448c83','#90bbb0','mottle','贴礁下潜 · 沉重拉扯'),
+    fish('sardina_pilchardus','欧洲沙丁鱼',.4,.42,.51,4.7,.16,'slender','#477a94','#ccdbe2','silver','轻快试饵 · 短途急游'),
+    fish('odonus_niger','红牙鳞鲀',1.6,.74,.43,6.6,.03,'deep','#254974','#678eb6','silver','斜向窜动 · 反复试线'),
+    fish('balistoides_conspicillum','小丑鳞鲀',2.2,.88,.38,7.1,.02,'deep','#263632','#d0d3ba','spots','压底摆动 · 间歇重拉'),
+    fish('raja_clavata','刺鳐',12,1.46,.36,9.2,0,'ray','#6b7564','#b6bca5','mottle','贴底滑行 · 持续下压'),
+    fish('takifugu_rubripes','红鳍东方鲀',2.0,.79,.34,7.7,.01,'deep','#576e62','#c9d4ba','mottle','轻啄试探 · 短促摆尾')
+  ];
+  class FishingGame {
+    constructor(random = Math.random) { this.random = random; this.reset(); }
+    reset() {
+      Object.assign(this, { phase: 'ready', clock: 0, phaseTime: 0, distance: 24,
+        stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
+        efficiency: 0, lift: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '',
+        paused: false, surge: 0, combo: false, jump: 0, jumpTime: -1,method:'float',location:'shore',lureId:'metal_jig',
+        lureDepth:0,lureSide:0,lureQuality:0,jerkSerial:0,popSerial:0,lastJerk:-Infinity,strikeShock:0,cooperative:false,fightPace:1.5,reelGearRatio:6.2,retrieveAssist:2,
+        jumpCount: 0, jumpSerial: 0, washRisk: 0, nextFishId: null, fishPull: 0,
+        dragN: 24, lineStrength: 96, lineJerkLoad:0,lastHardJerk:-Infinity,dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,runDurationScale:1,runPlan:null,nextRunAt:.8,lastRunEnd:-Infinity,
+        floatDepth: 0, floatSide: 0, floatTilt: 0, biteStage: '', fishAction: '巡游', dashCount: 0, wasSurging: false,
+        forcedRunTime:0,forcedRunChecked:false,jerkSeriesStart:0,jerkSeriesCount:0,jerkSeriesChecked:false });
+    }
+    cast(power = null) {
+      if (!['ready', 'caught', 'lost'].includes(this.phase)) return false;
+      const suitable=this.method==='lure'?FISH.filter(f=>!['deep','ray'].includes(f.shape)&&f.id!=='sardina_pilchardus'):FISH;
+      const species = FISH.find(f => f.id === this.nextFishId) || suitable[Math.floor(this.random() * suitable.length) % suitable.length];
+      const weight=species.kg*(.8+this.random()*.4);
+      this.fish = { ...species, kg:Math.round(weight*10)/10 };
+      const rnd=()=>clamp(this.random(),0,.999999),choose=items=>items[Math.floor(rnd()*items.length)];
+      const arrival=rnd(),arrivalBand=arrival<.2?'quick':arrival<.78?'normal':'late';
+      const biteAfter=arrivalBand==='quick'?.12+rnd()*.7:arrivalBand==='normal'?.8+rnd()*1.5:2.3+rnd()*1.1;
+      const pool=species.shape==='grouper'?['peck','tap','rest','slowBlack','creep']:
+        species.bursts>1?['tap','travel','slowTravel','black','rest','peck']:['peck','tap','lift','slowBlack','slowTravel','rest','creep'];
+      const durations={peck:[.35,1.3],tap:[.45,1.8],rest:[.6,3.0],travel:[.6,2.2],slowTravel:[1.4,3],black:[.18,.4],slowBlack:[1.2,2.8],lift:[.4,1.8],creep:[.9,2.5]};
+      this.bitePlan=[];
+      const count=rnd()>.88?0:1+Math.floor(rnd()*5);
+      for(let i=0;i<count;i++){
+        const type=choose(pool),[base,range]=durations[type];
+        const black=['black','slowBlack'].includes(type);
+        this.bitePlan.push({type,duration:black?Math.max(2.2,(base+rnd()*range)*.5):(base+rnd()*range)*.5,valid:black});
+        if(type!=='rest'&&rnd()>.52)this.bitePlan.push({type:'rest',duration:(.6+rnd()*3.0)*.5,valid:false});
+      }
+      const committed=rnd()<.9;
+      if(committed){
+        const type=choose(['black','travel','slowBlack','slowTravel','dip','tapHold']);
+        const slow=['slowBlack','slowTravel','tapHold'].includes(type);
+        this.bitePlan.push({type,duration:slow?2.6+rnd()*1.8:1.6+rnd()*1.0,valid:true});
+      }else this.bitePlan.push({type:'rest',duration:(.8+rnd()*1.8)*.5,valid:false});
+      // First committed take (when present) begins within 4.5 s of landing.
+      // Compress only exploratory movements, never the playable strike window.
+      const firstTake=this.bitePlan.findIndex(stage=>stage.valid);
+      const before=this.bitePlan.slice(0,firstTake<0?undefined:firstTake);
+      const lead=before.reduce((sum,stage)=>sum+stage.duration,0);
+      const scale=Math.min(1,Math.max(.1,4.5-biteAfter)/Math.max(.001,lead));
+      before.forEach(stage=>stage.duration*=scale);
+      Object.assign(this, { phase: 'casting', phaseTime: 0, distance: 24,
+        stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
+        reason: '', biteAfter, arrivalBand, committed, paused: false,
+        jump: 0, jumpTime: -1, jumpCount: 0, jumpSerial: 0, washRisk: 0, fishPull: 0, nextJump: 3.2,
+        dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,
+        floatDepth: 0, floatSide: 0, floatTilt: 0, biteStage: '', dashCount: 0, wasSurging: false, forcedRunTime:0, forcedRunChecked:false,
+        biteIndex: 0, biteElapsed: 0,runPlan:null,nextRunAt:.8,lastRunEnd:-Infinity,lineJerkLoad:0,lastHardJerk:-Infinity,
+        jerkSeriesStart:0,jerkSeriesCount:0,jerkSeriesChecked:false });
+      this.committed=this.bitePlan.some(stage=>stage.valid);
+      this.lineHazard=0;this.hookHazard=0;
+      this.lineBudget=.025-Math.log(1-Math.min(.999999,rnd()));this.hookBudget=-Math.log(1-Math.max(.15,rnd()));
+      this.lureProfile=LURES.find(l=>l.id===this.lureId)||LURES[0];
+      const charge=power==null?null:clamp(Number.isFinite(power)?power:0,0,1);
+      this.castPower=charge;
+      this.castDistance=this.method==='lure'?this.lureProfile.minCast+(charge==null?rnd():charge)*(this.lureProfile.maxCast-this.lureProfile.minCast):charge==null?24:14+22*charge;
+      this.distance=this.castDistance;this.lureEncounter=rnd()<.60;this.encounterDistance=this.castDistance*(.20+rnd()*.6);
+      this.lureDepth=0;this.lureSide=0;this.lureQuality=0;this.lastJerk=-Infinity;this.jerkSerial=0;this.popSerial=0;this.strikeShock=0;
+      const variation=rnd();
+      this.runDurationScale=.85+variation*.45;
+      this.hookSeat=Math.floor(variation*3);
+      this.injurySeed=variation;this.injuryExposure=0;this.injury=null;
+      return true;
+    }
+    hook() {
+      if (this.phase !== 'bite') return false;
+      this.phase = 'fight'; this.phaseTime = 0;return true;
+    }
+    step(dt, input = {}) {
+      if (this.paused || !Number.isFinite(dt) || dt <= 0) return;
+      dt = Math.min(dt, .05);
+      this.clock += dt; this.phaseTime += dt;
+      const previousLift = this.lift;
+      const rawLift=clamp(Number.isFinite(input.strikeLift)?input.strikeLift:Number.isFinite(input.lift)?input.lift:0,0,1);
+      const liftSpeed=Number.isFinite(input.liftSpeed)?input.liftSpeed:(rawLift-(this.lastInputLift??this.lift))/dt;
+      const rawStrike=rawLift>.24&&(this.lastInputLift??0)<=.24||input.strike===true;
+      this.lastInputLift=rawLift;
+      const lift = clamp(Number.isFinite(input.lift) ? input.lift : 0, 0, 1);
+      const rate = clamp(Number.isFinite(input.reelRate) ? input.reelRate : 0, 0, 6);
+      this.lift += (lift - this.lift) * (1 - Math.exp(-dt * 12));
+      this.reelRate = rate;
+      if (this.phase === 'casting' && this.phaseTime > (this.method==='lure'?1.8:1.2)) {this.phase=this.method==='lure'?'retrieving':'waiting';this.phaseTime=0;}
+      if(this.phase==='retrieving')this.stepLure(dt,previousLift,rate);
+      if (this.phase === 'waiting' && this.phaseTime > this.biteAfter) {
+        this.phase = 'nibbling'; this.phaseTime = 0;
+      }
+      if (this.phase === 'nibbling') {
+        this.biteElapsed += dt;
+        let stage = this.bitePlan[this.biteIndex];
+        if (this.biteElapsed > stage.duration) { this.biteElapsed = 0; stage = this.bitePlan[++this.biteIndex]; }
+        if(!stage)this.lose('鱼儿试探后离开了，这次没有形成有效吃口');
+        else{
+          this.floatMotion(stage.type, this.biteElapsed, dt);
+          if (stage.valid) { this.phase = 'bite'; this.phaseTime = 0; this.biteWindow = stage.duration; this.biteVisual = stage.type; }
+          if(this.phase==='nibbling'&&rawStrike){this.earlyStrikeTime=this.clock;this.earlyStrikeWasLow=previousLift<.4;}
+          if (this.phase === 'nibbling' && this.lift > .65 && previousLift < .65) {const next=this.bitePlan[this.biteIndex+1],soon=stage.duration-this.biteElapsed<.4&&next?.valid;if(!soon)this.lose('鱼儿还在试探，过早扬竿惊走了它');}
+        }
+      }
+      if (this.phase === 'bite') {
+        this.floatMotion(this.biteVisual, this.phaseTime, dt);
+        const strike = rawStrike||this.lift > .38 && (previousLift <= .38 || this.lift - previousLift > dt * 1.2)||this.earlyStrikeWasLow&&this.clock-this.earlyStrikeTime<.4;
+        if (this.phaseTime > this.biteWindow+.55) this.lose('错过了这次吃口，鱼儿吐饵游走了');
+        else if (strike) {
+          const black=['black','slowBlack'].includes(this.biteVisual);
+          if(this.method==='float'&&black&&this.random()>=.70)this.lose('黑漂扬竿了，但这次鱼钩没有挂牢，再试一次');
+          else this.hook();
+        }
+      }
+      if (this.phase !== 'fight') {if(this.phase!=='retrieving'){this.efficiency=0;this.combo=false;}this.dragActive=false;this.lineOutRate=0;return;}
+      this.updateRun();
+      if (this.surge > .5 && !this.wasSurging) {
+        this.dashCount++;
+        this.forcedRunTime=0;
+        this.forcedRunChecked=false;
+      }
+      this.wasSurging = this.surge > .5;
+      this.updateJump(dt);
+      // Low rod: 8 input turns per spool turn. Raised rod: near 1:1.
+      const raised = this.cooperative?clamp((this.lift - .25) / .35, 0, 1):1;
+      this.efficiency = .125 + .875 * raised;
+      const turns = rate * dt;
+      const output = turns * this.efficiency;
+      this.turns += turns; this.spool += output;
+      this.combo = (!this.cooperative||this.lift > .42) && rate > .15;
+      this.fishAction = this.jump > .05 ? '腾跃洗鳃' : this.surge > .4 ? (this.fish.dive > .6 ? '下潜冲刺' : this.fish.bursts > 1 ? '连续冲刺' : '爆发发力') : this.stamina < .25 ? '体力衰减' : '游走蓄力';
+      // Weight affects game force independently of species temperament. These
+      // values are gameplay Newton-like units, not measured fish biomechanics.
+      const heavy=clamp((this.fish.kg-7)/21,0,1);
+      const massPull=9*Math.pow(Math.max(.1,this.fish.kg),.85)*(1+.72*heavy);
+      const peakPull=8+this.fish.power*10+massPull;
+      const remainingPull=.025+.975*this.stamina**1.27;
+      this.fishPull = (Math.min(peakPull*.22,this.dragN*.65)+peakPull*(this.surge*1.25+this.jump*.28)) * remainingPull;
+      this.dragN = clamp(this.dragN, 12, 68);
+      this.dragActive = this.fishPull > this.dragN;
+      // Reuse per-cast variation so a visual abrasion cannot change bite or line odds.
+      if(this.injurySeed<.29&&!this.injury&&this.dragActive&&(this.surge>.67||this.jump>.24)){
+        this.injuryExposure+=dt;
+        if(this.injuryExposure>1.4+this.injurySeed*8)this.injury={site:this.injurySeed<.11?'flank':'lip',time:this.clock};
+      }
+      // Heavy fresh fish can genuinely outrun assisted retrieve during a burst.
+      // Recovery gaps and fatigue still let the player regain that line.
+      const payoutCap=Math.min(8.5,.9+Math.sqrt(this.fish.kg)*(.65+heavy*.42));
+      this.lineOutRate = this.dragActive ? Math.min(payoutCap,Math.pow((this.fishPull - this.dragN) / this.dragN,.7)*(.8+this.fish.run*.65)*(1+heavy*.85)) : 0;
+      const payout = this.lineOutRate * dt;
+      this.lineOut += payout; this.dragTurns += payout / .9;
+      this.lineJerkLoad=Math.max(0,this.lineJerkLoad-dt);
+      const hardJerk=this.phaseTime>.8&&rawLift>.5&&liftSpeed>4&&this.clock-this.lastHardJerk>.4&&(this.tension>.3||this.fishPull>this.dragN*.65);
+      if(hardJerk){
+        const gap=this.clock-this.lastHardJerk;
+        const repeated=gap<1.5;
+        if(gap>.87){this.jerkSeriesStart=this.clock;this.jerkSeriesCount=0;this.jerkSeriesChecked=false;}
+        this.jerkSeriesCount++;
+        this.lastHardJerk=this.clock;this.lineJerkLoad=Math.min(1.8,this.lineJerkLoad+.55);
+        // Abrupt repeated rod shocks still damage a taut line; a normal
+        // initial hook-set is excluded by the fight-time gate above.
+        if(repeated)this.lineHazard+=(.025+.017*heavy)*clamp(this.fishPull/this.dragN,.5,2.5);
+      }
+      const target = Math.min(this.fishPull, this.dragN * 1.12) / this.lineStrength +
+        this.lift * .16 + rate * (.045 + .15 * (1 - raised)) + this.jump * .055+this.lineJerkLoad*.35;
+      this.tension += (target - this.tension) * (1 - Math.exp(-dt * 3.8));
+      const safe = this.tension < .84;
+      this.strikeShock=Math.max(0,this.strikeShock-dt*1.4);
+      const pace=this.fightPace;
+      const trophy=this.trophyEndurance();
+      const enduranceScale=.155+.305*trophy+.14*heavy*(this.dashCount<2?1:0);
+      const endurance=(.8+Math.min(2,this.fish.kg/10))*(.75+this.fish.run*.22+this.fish.dive*.18)*enduranceScale;
+      const effort=(this.combo&&safe?.036/Math.sqrt(this.fish.power):.002)+(.027+.018*heavy)*this.surge;
+      this.stamina = clamp(this.stamina - dt * pace*effort/endurance, 0, 1);
+      // Assistance changes recovered line, never the sensed crank animation.
+      const reserveRuns=this.reserveRuns();
+      const resisting=this.dragActive?1-heavy*.67:1;
+      const recoveryRatio=this.retrieveAssist*resisting;
+      const nextDistance=this.distance-output*recoveryRatio*(.9+(1-this.stamina)*.6)/Math.sqrt(this.fish.power)+payout;
+      // A fresh big fish within reach holds at the surface briefly before a
+      // reserve run. Each reserve spends its existing stamina.
+      const holding=reserveRuns>this.dashCount&&this.stamina>.34&&nextDistance<1.9;
+      this.distance=clamp(nextDistance,holding?1.9:0,120);
+      if(holding&&!this.dragActive)this.fishAction='近岸蓄力';
+      // High rod plus winding during a head-shaking jump builds hook-loss risk.
+      // Lower the rod moderately (not completely slack) to cushion the landing.
+      const washing = this.jump > .15 && this.lift > .88 && rate > 1.8;
+      this.washRisk = clamp(this.washRisk + dt * (washing ? .8 * this.fish.leap : -.3), 0, 1.2);
+      this.overload = this.tension > .92 ? this.overload + dt : Math.max(0, this.overload - dt * .8);
+      this.slack = this.lift < .08 && rate < .05 ? this.slack + dt : Math.max(0, this.slack - dt * 2);
+      // Accumulate exposure against one random survival threshold per cast.
+      // This does not roll a fresh fixed probability every animation frame.
+      const excess=Math.max(0,this.tension-.94)*6;
+      const forceRatio=this.fishPull/this.dragN;
+      const opposedRun=clamp((forceRatio-1)/1.5,0,1);
+      const windingAgainstRun=opposedRun*(clamp((rate-1.1)/3.8,0,1)*.032+
+        heavy*clamp((rate-.85)/1.65,0,1)**2*(.020+.040*clamp((this.lift-.52)/.32,0,1)));
+      // Drag protects the line, but prolonged strong surges still carry risk.
+      // Tightening the brake reduces that margin; it never guarantees a snap.
+      const surgeShock=clamp(forceRatio-2,0,3)*(.00045+heavy*.0018*clamp((this.dragN-22)/26,0,1));
+      this.lineHazard+=dt*(excess*excess*.15+windingAgainstRun+surgeShock);
+      const shakeRisk=this.jump>.15?this.fish.leap*(washing?.85:.006):0;
+      const slackRisk=this.slack>1.5?.02+Math.pow(this.slack-1.5,2)*.03:0;
+      this.hookHazard+=dt*(shakeRisk+slackRisk);
+      if (this.forcedRunBreak(dt,rate)) this.lose('大鱼正在出线，高扬竿硬收使鱼线绷断了');
+      else if (this.jerkSeriesBreak()) this.lose('连续猛烈抽竿使鱼线绷断了');
+      else if (this.lineHazard>this.lineBudget) this.lose(this.clock-this.lastHardJerk<1?'猛烈抽竿的冲击使鱼线绷断了，下次缓一点':this.dragActive&&rate>1.8?'顶着鱼儿出线持续猛收，鱼线绷断了':'张力过大，鱼线绷断了；下次松些泄力、缓一缓');
+      else if (this.hookHazard>this.hookBudget) this.lose(this.slack>1.5?'鱼线松弛，鱼儿挣脱了鱼钩':'洗鳃时鱼钩被甩脱了');
+      else if (this.distance <= .45&&this.phaseTime>=4.5) {
+        this.phase = 'caught'; this.phaseTime = 0;
+        this.caught.push({ ...this.fish, turns: this.turns, time: this.clock });
+      }
+    }
+    forcedRunBreak(dt,rate){
+      if(this.forcedRunChecked||!this.wasSurging)return false;
+      const forcing=this.fish.kg>=10&&this.dragActive&&rate>=2.2&&(this.lift>=.78||this.clock-this.lastHardJerk<.65);
+      this.forcedRunTime=forcing?this.forcedRunTime+dt:0;
+      if(this.forcedRunTime<.9)return false;
+      this.forcedRunChecked=true;
+      return this.random()<.7;
+    }
+    jerkSeriesBreak(){
+      if(this.jerkSeriesChecked||this.jerkSeriesCount<3||this.clock-this.jerkSeriesStart<1.85||this.clock-this.lastHardJerk>.87)return false;
+      this.jerkSeriesChecked=true;
+      return this.random()<.8;
+    }
+    updateJump(dt){
+      const tendency=this.fish.leap;
+      if(this.jumpTime>=0){
+        this.jumpTime+=dt;
+        const progress=clamp(this.jumpTime/1.55,0,1);
+        this.jump=4*progress*(1-progress);
+        if(progress===1){
+          this.jumpTime=-1;
+          this.nextJump=this.phaseTime+3.1+(1-tendency)*6+this.random()*4.4;
+        }
+        return;
+      }
+      const near=this.distance<9;
+      if(tendency<=0||this.phaseTime<=Math.max(near?4.5:6.4,this.nextJump))return;
+      const nearSurface=near||this.surge>.45;
+      const bonus=nearSurface?1:.72;
+      if(this.random()<tendency*(near?.95:.56)*bonus){
+        this.jumpTime=0;this.jumpCount++;this.jumpSerial++;
+      }else this.nextJump=this.phaseTime+2.4+(1-tendency)*4+this.random()*3.8;
+    }
+    reserveRuns(){
+      return this.fish.kg>=22?4:this.fish.kg>=9?3:0;
+    }
+    trophyEndurance(){
+      return clamp((this.fish.kg-43)/15,0,1)**1.48;
+    }
+    updateRun(){
+      const rnd=()=>clamp(this.random(),0,.999999),kg=Math.max(.1,this.fish.kg);
+      // A fresh heavy fish has a reserve burst when it sees the angler nearby.
+      // It spends ordinary stamina; this is not a refill or an invulnerable phase.
+      if(this.runPlan&&this.phaseTime>=this.runPlan.end){this.lastRunEnd=this.runPlan.end;this.nextRunAt=this.lastRunEnd+this.runPlan.recovery;this.runPlan=null;}
+      if(!this.runPlan&&this.stamina>.34&&this.distance<8&&this.phaseTime>3.2&&this.dashCount<this.reserveRuns()){
+        this.nextRunAt=Math.min(this.nextRunAt,Math.max(this.phaseTime,this.lastRunEnd+1.15));
+      }
+      if(!this.runPlan&&this.phaseTime>=this.nextRunAt){
+        const roll=rnd(),heavy=kg>=9,fast=this.fish.run>.85;
+        const longChance=heavy?(fast?.52:this.fish.dive>.6?.32:.42):kg>=4?.16:.025;
+        let duration;
+        if(roll>1-longChance)duration=roll>.97&&heavy?10:6+rnd()*4;
+        else if(roll>.40&&kg>=2)duration=3+rnd();
+        else duration=1+rnd();
+        // Sample one bout, rather than rerolling its length at every frame.
+        this.runPlan={start:this.phaseTime,end:this.phaseTime+duration,duration,
+          strength:.88+rnd()*.16,recovery:(heavy?(fast?1.8:2.6):3.4)+rnd()*2.8};
+      }
+      const run=this.runPlan;
+      if(!run){this.surge=0;return;}
+      const elapsed=this.phaseTime-run.start,remaining=run.end-this.phaseTime;
+      const attack=clamp(elapsed/.12,0,1),release=clamp(remaining/.18,0,1);
+      const flutter=1-.035*Math.sin(elapsed*(this.fish.bursts>1?15:7))**2;
+      this.surge=run.strength*Math.min(attack,release)*flutter;
+    }
+    stepLure(dt,previousLift,rate){
+      const profile=this.lureProfile||LURES[0],up=(this.lift-previousLift)/dt;
+      const jerk=up>1.0&&this.lift>.2&&this.clock-this.lastJerk>.24;
+      if(jerk){this.lastJerk=this.clock;this.jerkSerial++;if(profile.id==='popper')this.popSerial++;}
+      const since=this.clock-this.lastJerk,recent=since<1.15,paused=rate<.12;
+      let quality=.20;
+      if(profile.id==='metal_jig')quality=.20+(recent?.62:0)+(paused&&since<1.8?.1:0);
+      if(profile.id==='sinking_minnow')quality=rate>.2&&rate<2.2?.65:.28;
+      if(profile.id==='sinking_pencil')quality=.32+(recent?.40:0)+(paused&&since<2?.22:0);
+      if(profile.id==='surface_pencil')quality=.15+(recent?.65:0)+(rate>.2&&rate<1.6?.15:0);
+      if(profile.id==='popper')quality=.18+(recent?.62:0)+(paused&&since<1.8?.15:0);
+      this.lureQuality+=(quality-this.lureQuality)*(1-Math.exp(-dt*4));
+      const turns=rate*dt;this.turns+=turns;this.spool+=turns;this.efficiency=1;this.combo=recent&&rate>.1;
+      this.distance=Math.max(0,this.distance-turns*.95*this.retrieveAssist-(jerk?.18:0));
+      this.lureDepth=profile.surface?.025:clamp(this.lureDepth+dt*(profile.sink-rate*.65)-(jerk?.6:0),.06,this.sceneDepth||20);
+      this.lureSide=profile.id==='surface_pencil'?Math.sin(this.jerkSerial*Math.PI*.5)*Math.exp(-since*2.5)*.35:
+        (recent?Math.sin(since*14)*.13*Math.exp(-since*2):0);
+      this.lureAction=jerk?(profile.id==='popper'?'打出水花':'短抽诱鱼'):paused?(profile.surface?'停顿':'飘落下沉'):'回收搜索';
+      if(this.lureEncounter&&this.distance<this.encounterDistance&&this.distance>2&&this.lureQuality>.40&&(rate>.12||recent)){
+        this.phase='fight';this.phaseTime=0;this.strikeShock=1;this.tension=.72;this.fishPull=(8+this.fish.power*12)*1.4;
+        this.dragActive=this.fishPull>this.dragN;this.fishAction='突袭中饵';this.jump=0;this.nextJump=2.2;
+      }else if(this.distance<=1.5)this.lose('这次回收没有中鱼，换个节奏再抛一竿');
+    }
+    floatMotion(type, t, dt) {
+      const motion = {
+        tap: [Math.max(0,Math.sin(t*13))*.09,Math.sin(t*4)*.04,Math.sin(t*11)*.16],
+        peck: [Math.max(0,Math.sin(t*19))*.045,0,Math.sin(t*8)*.08],
+        rest: [0,0,0], black: [Math.min(.62,t*1.1),t*.12,Math.min(.9,t*1.2)],
+        lift: [-Math.min(.15,t*.2),t*.06,-.32],
+        travel: [.04,t*.65,.6], dip: [Math.max(0,Math.sin(t*4))*.2,t*.3,.25]
+        ,slowBlack:[Math.min(.62,t*.18),t*.045,Math.min(.5,t*.18)]
+        ,slowTravel:[.015+Math.sin(t*2)*.012,t*.18,.28]
+        ,tapHold:[Math.min(.2,t*.1)+Math.max(0,Math.sin(t*5))*.02,t*.03,.12]
+        ,creep:[.03+Math.sin(t*2)*.02,t*.04,.1]
+      }[type] || [0,0,0];
+      const k=1-Math.exp(-dt*10);
+      this.floatDepth+=(motion[0]-this.floatDepth)*k; this.floatSide+=(motion[1]-this.floatSide)*k;
+      this.floatTilt+=(motion[2]-this.floatTilt)*k;
+      this.biteStage={tap:'点漂',peck:'轻啄',rest:'停口',black:'黑漂',lift:'送漂',travel:'走漂',dip:'顿口',slowBlack:'缓慢黑漂',slowTravel:'缓慢横拖',tapHold:'轻点含饵',creep:'轻缓试探'}[type];
+    }
+    lose(reason) { this.phase = 'lost'; this.phaseTime = 0; this.reason = reason; }
+  }
+  const SERVICE = 'f0100001-6c75-4c6f-746f-795469646531';
+  const CHARACTERISTIC = 'f0100002-6c75-4c6f-746f-795469646531';
+  function decodeFrame(value) {
+    const v = value instanceof DataView ? value : new DataView(value.buffer || value, value.byteOffset || 0, value.byteLength);
+    if (v.byteLength !== 20 || v.getUint8(0) !== 1) throw new Error('不支持的体感数据包');
+    return { valid: !!(v.getUint8(1) & 1), calibrated: !!(v.getUint8(1) & 2),
+      buttons: v.getUint8(2), battery: v.getUint8(3), seq: v.getUint16(4, true),
+      time: v.getUint16(6, true),
+      accel: [8, 10, 12].map(i => v.getInt16(i, true) / 4096),
+      gyro: [14, 16, 18].map(i => v.getInt16(i, true) / 16) };
+  }
+  class MotionInput {
+    constructor() { this.reset(); }
+    reset() {
+      this.last = null; this.seq = null; this.time = null; this.received = -Infinity;
+      this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
+      this.lift = 0; this.rate = 0; this.buttons = 0; this.ready = false;
+      this.reelCalibrated = false; this.rodCalibrated = false;
+      this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];
+      this.rawLift=0;this.liftVelocity=0;this.strikeSerial=0;this.lastStrikeTime=-Infinity;this.sensorClock=0;
+      this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';this.spinHistory=[];
+      this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
+    }
+    ingest(frame, now) {
+      if (!frame || !Number.isFinite(now) || !Number.isInteger(frame.seq) ||
+          !Number.isInteger(frame.time) || !Array.isArray(frame.accel) ||
+          !Array.isArray(frame.gyro) || frame.accel.length !== 3 || frame.gyro.length !== 3 ||
+          ![...frame.accel, ...frame.gyro].every(Number.isFinite)) return false;
+      const step = this.seq === null ? 1 : (frame.seq - this.seq + 65536) % 65536;
+      if (step === 0 || step > 32768) return false;
+      const gap = this.received === -Infinity ? 0 : now - this.received;
+      if (gap < 0) return false;
+      const millis = this.time === null ? 0 : (frame.time - this.time + 65536) % 65536;
+      const dt = gap < 250 && millis > 0 && millis < 100 ? millis / 1000 : 0;
+      this.last = frame; this.seq = frame.seq; this.time = frame.time; this.received = now;
+      this.ready = !!(frame.valid && frame.calibrated);
+      this.buttons = this.ready ? frame.buttons : 0;
+      if (!this.ready) { this.rate = 0;this.liftVelocity=0;this.orbit.rate=0;this.orbit.previousPhase=null;this.orbit.history=[];return true; }
+      this.orbit.kind=this.reelGesture==='cone'?'cone':'orbit';this.orbit.ingest(frame.accel,frame.gyro,dt);
+      if(this.reelGesture==='cone')this.orbitFallback.ingest(frame.accel,frame.gyro,dt);
+      if(['orbit','cone'].includes(this.reelGesture)&&(this.orbit.calibrated||this.reelGesture==='cone'&&this.orbitFallback.calibrated))this.reelCalibrated=true;
+      this.previewRate=this.reelGesture==='cone'?Math.hypot(...frame.gyro)>16?clamp(Math.hypot(...frame.gyro)/125,0,6):0:0;
+      for (let i = 0; i < 3; i++) {
+        const g = Math.abs(frame.gyro[i]) < 3 ? 0 : clamp(frame.gyro[i], -1440, 1440);
+        this.angles[i] += g * dt;
+      }
+      const [x, y, z] = frame.accel;
+      const magnitude = Math.hypot(x, y, z);
+      if (magnitude > .75 && magnitude < 1.25) {
+        const vector = [x / magnitude, y / magnitude, z / magnitude];
+        this.poseSamples.push({time:now,vector,speed:Math.hypot(...frame.gyro)});
+        while(this.poseSamples.length&&now-this.poseSamples[0].time>400)this.poseSamples.shift();
+        const along = vector.reduce((s, v, i) => s + v * this.rodTangent[i], 0);
+        const target = clamp(Math.asin(clamp(along,-1,1)) / this.rodSpan, 0, 1);
+        const previousRaw=this.rawLift??this.lift;
+        this.liftVelocity=dt>0?this.liftVelocity+((target-previousRaw)/dt-this.liftVelocity)*(1-Math.exp(-dt*18)):0;
+        this.rawLift=target;this.sensorClock=(this.sensorClock||0)+dt;
+        this.rawHistory??=[];this.rawHistory.push({t:this.sensorClock,v:target});while(this.rawHistory.length>1&&this.sensorClock-this.rawHistory[0].t>.22)this.rawHistory.shift();
+        const rise=target-Math.min(...this.rawHistory.map(p=>p.v));
+        if(this.rodCalibrated&&target>.13&&target>previousRaw+.002&&(rise>.06||target>.24&&previousRaw<=.24)&&this.sensorClock-(this.lastStrikeTime??-Infinity)>.35){this.strikeSerial=(this.strikeSerial||0)+1;this.lastStrikeTime=this.sensorClock;this.rawHistory=[];}
+        this.lift += (target - this.lift) * (1 - Math.exp(-Math.max(dt, .01) * 18));
+      }else this.liftVelocity=0;
+      const speed = frame.gyro[this.axis] * this.sign;
+      this.rate = this.reelGesture==='cone'?this.orbit.calibrated&&this.orbit.rate>.05?this.orbit.rate:this.orbitFallback.calibrated?this.orbitFallback.rate:this.orbit.rate:this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
+      return true;
+    }
+    captureRod(raised = false, averaged = false) {
+      if (!this.last) throw new Error('请先连接鱼竿手柄');
+      if (!this.ready) throw new Error('已收到数据，但静止校准尚未完成；请将工卡放桌面静置两秒');
+      const [x, y, z] = this.last.accel;
+      const mag = Math.hypot(x, y, z);
+      if (mag < .8 || mag > 1.2) throw new Error('请保持手柄静止后重试');
+      let vector = [x / mag, y / mag, z / mag];
+      if(averaged){
+        const poses=this.poseSamples.filter(p=>this.received-p.time<=250);
+        if(poses.length<5||poses.at(-1).speed>20||poses.some(p=>p.speed>25))throw Error('请拿稳工卡约半秒，再点击记录；不必放回桌面');
+        vector=[0,1,2].map(i=>poses.reduce((sum,p)=>sum+p.vector[i],0)/poses.length);
+        const length=Math.hypot(...vector);vector=vector.map(x=>x/length);
+        if(poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)))throw Error('姿势还在变化，请拿稳后重试');
+      }
+      this.liftVelocity=0;
+      if (raised) {
+        if(!this.rodNeutralCaptured)throw Error('请先平握并记录起点，再记录扬竿终点');
+        const neutral=this.pendingRodNeutral||this.neutral;
+        const dot = clamp(vector.reduce((s, v, i) => s + v * neutral[i], 0), -1, 1);
+        const span = Math.acos(dot);
+        if (span < Math.PI / 9 || span > Math.PI * 8 / 9) throw new Error('当前两姿势相差'+Math.round(span*180/Math.PI)+'°，需在20°到160°之间；请抬高工卡前端后重试');
+        this.rodTangent = vector.map((v, i) => (v - dot * neutral[i]) / Math.sin(span));this.neutral=neutral;this.pendingRodNeutral=null;
+        this.rodSpan = span; this.rodCalibrated = true;this.rawLift=1;this.lift=1;
+      } else {this.pendingRodNeutral=vector;this.rodNeutralCaptured=true;if(!this.rodCalibrated){this.neutral=vector;this.rawLift=0;this.lift=0;}}
+    }
+    beginReelCalibration(gesture='gyro') {this.reelGesture=gesture;this.angles = [0, 0, 0];this.orbit.begin();this.orbit.kind=gesture==='cone'?'cone':'orbit';this.orbitFallback.begin();this.orbitFallback.kind='cone-gravity';this.reelCalibrated = false; }
+    finishReelCalibration() {
+      if(['orbit','cone'].includes(this.reelGesture)){try{this.orbit.finish();}catch(error){if(this.reelGesture!=='cone')throw error;this.orbitFallback.finish();}this.orbit.capturing=false;this.orbitFallback.capturing=false;this.reelCalibrated=true;return;}
+      const axis = this.angles.reduce((best, x, i, a) => Math.abs(x) > Math.abs(a[best]) ? i : best, 0);
+      if (Math.abs(this.angles[axis]) < 180) throw new Error('转动不足，请按收线方向完整旋转一圈');
+      this.axis = axis; this.sign = Math.sign(this.angles[axis]); this.reelCalibrated = true;
+    }
+    fresh(now) { return this.ready && now - this.received < 350; }
+  }
+  const api = { FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Tide = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

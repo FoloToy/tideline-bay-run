@@ -1,0 +1,13 @@
+31 imported marine GLB models, engine tier, retained unchanged, plus original tarpon geometry and generated texture.
+https://huggingface.co/datasets/rxr1/world-fish-glb
+Pinned revision: dbe0a257a38c76b407af715a35c59ee6e5b1525a
+Path: engine/<species_id>/<species_id>.glb
+Per-model metadata and CC0 licenses for imported models: sources.json, salt-water entries. Original tarpon provenance is recorded separately in the same file.
+Original fish-kit: @nachat_dayo; packing: CodePawl.
+No photogrammetry, anatomical accuracy or measured fish behavior is claimed.
+Identification references consulted, photographs not redistributed:
+https://www.fisheries.noaa.gov/species/pacific-mahimahi
+https://storage.googleapis.com/nmfs_odp_swfsc/Publications/Files/TM/SWFSC/NOAA-TM-NMFS-SWFSC-624.pdf
+
+Tarpon anatomy reference, photographs not redistributed:
+https://myfwc.com/research/saltwater/tarpon/information/jaw-anatomy/

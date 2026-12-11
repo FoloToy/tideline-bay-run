@@ -1,0 +1,25 @@
+Coast Rocks 05 by Rob Tuytel, Poly Haven, CC0.
+https://polyhaven.com/a/coast_rocks_05
+https://polyhaven.com/license
+
+Source: 2K glTF, original base color, normal and ARM JPG files.
+tools/prepare_fishing_coast.cjs downloads and verifies the listed source MD5s,
+simplifies geometry with meshoptimizer 0.22.0, compacts unused vertices and embeds
+the unchanged JPG bytes in GLB. Exact URLs, hashes and reduction error: source.json.
+771724 source triangles -> 39994 triangles; relative simplification error <0.002.
+No source photographs or texture pixels were repainted or generated.
+
+The game repositions/scales instances for near rocks and distant low islands.
+A 256x256 local height raster drives approximate shallow-water color, opacity
+and surf foam. Wetness modifies material response near water level.
+It is a game environment, not a georeferenced reconstruction of Rottnest Island.
+
+Real-sea visual reference, selected visible sections inspected in browser:
+https://www.douyin.com/video/7713554281583978147
+No footage, stills or audio from that video are redistributed in game assets.
+
+Coast Land Rocks 02 by Rob Tuytel (photography/processing) and Rico Cilliers
+(cleanup), Poly Haven, CC0. Used for the lower reef edges and shallows.
+https://polyhaven.com/a/coast_land_rocks_02
+Original 2K JPGs, geometry simplified for real-time rendering. Download and
+output hashes are in coast_land_rocks_02.source.json.

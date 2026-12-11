@@ -1,0 +1,375 @@
+{
+ "min_psnr": 40.0,
+ "min_ssim": 0.985,
+ "min_data_map_channel_psnr": 42.0,
+ "checks": [
+  {
+   "asset": "offshore_cloud_sky.jpg",
+   "psnr": 44.66,
+   "ssim": 0.9911
+  },
+  {
+   "asset": "harbor_sunset_sky.jpg",
+   "psnr": 46.31,
+   "ssim": 0.99294
+  },
+  {
+   "asset": "offshore_overcast_sky.jpg",
+   "psnr": 46.26,
+   "ssim": 0.99256
+  },
+  {
+   "asset": "concrete_color.jpg",
+   "psnr": 40.81,
+   "ssim": 0.98547
+  },
+  {
+   "asset": "concrete_normal.jpg",
+   "psnr_min_channel": 42.64
+  },
+  {
+   "asset": "concrete_arm.jpg",
+   "psnr_min_channel": 44.73
+  },
+  {
+   "asset": "photoreal-long-forearms-atlas.png",
+   "psnr": 36.96,
+   "ssim": 0.99372
+  },
+  {
+   "asset": "photoreal-long-forearms-atlas.png (lossless)",
+   "psnr": 99.0,
+   "ssim": 1.0
+  },
+  {
+   "asset": "photoreal-closed-cork-grip-v4.png",
+   "psnr": 38.98,
+   "ssim": 0.99391
+  },
+  {
+   "asset": "photoreal-closed-cork-grip-v4.png (lossless)",
+   "psnr": 99.0,
+   "ssim": 1.0
+  },
+  {
+   "asset": "fish/anarhichas_lupus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/anarhichas_lupus.glb",
+   "geometry_max_relative_error": 7.629510948364457e-06
+  },
+  {
+   "asset": "fish/balistoides_conspicillum.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/balistoides_conspicillum.glb",
+   "geometry_max_relative_error": 7.629510948361547e-06
+  },
+  {
+   "asset": "fish/beryx_decadactylus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/beryx_decadactylus.glb",
+   "geometry_max_relative_error": 7.629510948362887e-06
+  },
+  {
+   "asset": "fish/caranx_ignobilis.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/caranx_ignobilis.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/cheilinus_undulatus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/cheilinus_undulatus.glb",
+   "geometry_max_relative_error": 7.629510948354689e-06
+  },
+  {
+   "asset": "fish/clupea_harengus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/clupea_harengus.glb",
+   "geometry_max_relative_error": 7.629510948361904e-06
+  },
+  {
+   "asset": "fish/coryphaena_hippurus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/coryphaena_hippurus.glb",
+   "geometry_max_relative_error": 7.629510948352656e-06
+  },
+  {
+   "asset": "fish/dicentrarchus_labrax.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/dicentrarchus_labrax.glb",
+   "geometry_max_relative_error": 7.629510948359676e-06
+  },
+  {
+   "asset": "fish/dissostichus_eleginoides.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/dissostichus_eleginoides.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/epinephelus_lanceolatus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/epinephelus_lanceolatus.glb",
+   "geometry_max_relative_error": 7.629510948384572e-06
+  },
+  {
+   "asset": "fish/exocoetus_volitans.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/exocoetus_volitans.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/gadus_morhua.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/gadus_morhua.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/hippoglossus_hippoglossus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/hippoglossus_hippoglossus.glb",
+   "geometry_max_relative_error": 7.629510948385411e-06
+  },
+  {
+   "asset": "fish/istiophorus_platypterus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/istiophorus_platypterus.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/katsuwonus_pelamis.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/katsuwonus_pelamis.glb",
+   "geometry_max_relative_error": 7.629510948384698e-06
+  },
+  {
+   "asset": "fish/lampris_guttatus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/lampris_guttatus.glb",
+   "geometry_max_relative_error": 7.629510948369758e-06
+  },
+  {
+   "asset": "fish/lutjanus_kasmira.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/lutjanus_kasmira.glb",
+   "geometry_max_relative_error": 7.629510948401123e-06
+  },
+  {
+   "asset": "fish/makaira_nigricans.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/makaira_nigricans.glb",
+   "geometry_max_relative_error": 7.629510948400288e-06
+  },
+  {
+   "asset": "fish/megalops_atlanticus.glb#image0",
+   "psnr": 37.13,
+   "ssim": 0.99747
+  },
+  {
+   "asset": "fish/megalops_atlanticus.glb#image0 (lossless)",
+   "psnr": 99.0,
+   "ssim": 1.0
+  },
+  {
+   "asset": "fish/megalops_atlanticus.glb",
+   "geometry_max_relative_error": 7.629510948405621e-06
+  },
+  {
+   "asset": "fish/odonus_niger.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/odonus_niger.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/pagrus_major.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/pagrus_major.glb",
+   "geometry_max_relative_error": 7.62951094836328e-06
+  },
+  {
+   "asset": "fish/rachycentron_canadum.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/rachycentron_canadum.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/raja_clavata.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/raja_clavata.glb",
+   "geometry_max_relative_error": 7.62951094836609e-06
+  },
+  {
+   "asset": "fish/sardina_pilchardus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/sardina_pilchardus.glb",
+   "geometry_max_relative_error": 7.629510948379776e-06
+  },
+  {
+   "asset": "fish/scomber_scombrus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/scomber_scombrus.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/scophthalmus_maximus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/scophthalmus_maximus.glb",
+   "geometry_max_relative_error": 7.629510948352e-06
+  },
+  {
+   "asset": "fish/sebastes_norvegicus.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/sebastes_norvegicus.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/sparus_aurata.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/sparus_aurata.glb",
+   "geometry_max_relative_error": 7.629510948368204e-06
+  },
+  {
+   "asset": "fish/sphyraena_barracuda.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/sphyraena_barracuda.glb",
+   "geometry_max_relative_error": 7.629510948375412e-06
+  },
+  {
+   "asset": "fish/takifugu_rubripes.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/takifugu_rubripes.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "fish/thunnus_albacares.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/thunnus_albacares.glb",
+   "geometry_max_relative_error": 7.629510948350583e-06
+  },
+  {
+   "asset": "fish/xiphias_gladius.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "fish/xiphias_gladius.glb",
+   "geometry_max_relative_error": 7.629510948348184e-06
+  },
+  {
+   "asset": "coast/coast_land_rocks_02.glb#image0",
+   "psnr_min_channel": 41.31
+  },
+  {
+   "asset": "coast/coast_land_rocks_02.glb#image0 (q98)",
+   "psnr_min_channel": 43.31
+  },
+  {
+   "asset": "coast/coast_land_rocks_02.glb#image1",
+   "psnr": 41.3,
+   "ssim": 0.98924
+  },
+  {
+   "asset": "coast/coast_land_rocks_02.glb#image2",
+   "psnr_min_channel": 44.02
+  },
+  {
+   "asset": "coast/coast_land_rocks_02.glb",
+   "geometry_max_relative_error": 7.629495842136592e-06
+  },
+  {
+   "asset": "coast/coast_rocks_05.glb#image0",
+   "psnr_min_channel": 41.38
+  },
+  {
+   "asset": "coast/coast_rocks_05.glb#image0 (q98)",
+   "psnr_min_channel": 43.5
+  },
+  {
+   "asset": "coast/coast_rocks_05.glb#image1",
+   "psnr": 40.63,
+   "ssim": 0.99057
+  },
+  {
+   "asset": "coast/coast_rocks_05.glb#image2",
+   "psnr_min_channel": 43.69
+  },
+  {
+   "asset": "coast/coast_rocks_05.glb",
+   "geometry_max_relative_error": 7.629416117889623e-06
+  },
+  {
+   "asset": "props/fishing_boat.glb#image0",
+   "kept": true
+  },
+  {
+   "asset": "props/fishing_boat.glb#image1",
+   "kept": true
+  },
+  {
+   "asset": "props/fishing_boat.glb#image2",
+   "kept": true
+  },
+  {
+   "asset": "props/fishing_boat.glb",
+   "geometry_max_relative_error": 7.629510948363735e-06
+  }
+ ]
+}
