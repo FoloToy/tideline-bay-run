@@ -7,7 +7,7 @@ const dir=path.join(__dirname,'../site/dist');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
   try{
-    const page=await browser.newPage({viewport:{width:820,height:600},hasTouch:true});
+    const page=await browser.newPage({viewport:{width:820,height:600},hasTouch:true}); await page.addInitScript(()=>{window.__AP_LANG="zh";});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.setContent('<main id="a"></main><main id="b"></main>');
     await page.addStyleTag({path:path.join(dir,'seat-practice.css')});

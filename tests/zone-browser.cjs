@@ -57,7 +57,7 @@ async function run(){
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader']});
   const shots=process.env.ZONE_QA;
   try{
-    const p=await browser.newPage({viewport:{width:1180,height:760}}),errors=[];
+    const p=await browser.newPage({viewport:{width:1180,height:760}}),errors=[]; await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockPad);
     await p.goto(base+'/motion/');
     const chip=p.locator('#chip-text'),cards=p.locator('.card');
@@ -136,6 +136,15 @@ async function run(){
     await guide.getByRole('button',{name:'去连接手柄'}).click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>location.hash),'');
+    await p.setViewportSize({width:360,height:640});
+    await p.locator('.card[data-game="magic"]').click();
+    const picker=p.locator('#game-picker');
+    assert.equal(await picker.inputValue(),'magic');
+    assert.equal(await picker.locator('option').count(),3);
+    await picker.selectOption('badminton');
+    assert.match(p.url(),/#badminton$/);
+    await p.locator('#back').click();
+    await p.locator('#hall').waitFor();
     assert.deepEqual(errors,[]);
     console.log('Motion zone: one pairing, pad keys pick games, games borrow the link, release on leave, disconnect and device exit passed.');
   }finally{await browser.close();server.close();}

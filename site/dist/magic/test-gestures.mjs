@@ -2,26 +2,22 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 
-const ctx = { window: globalThis };
+vm.runInThisContext(fs.readFileSync(new URL("./elements.js", import.meta.url), "utf8"));
 vm.runInThisContext(fs.readFileSync(new URL("./spells.js", import.meta.url), "utf8"));
 vm.runInThisContext(fs.readFileSync(new URL("./gesture.js", import.meta.url), "utf8"));
 
 const { GUIDES, recognize, WandCalibration } = globalThis.MagicGesture;
+const { SPELLS } = globalThis.MagicCatalog;
+const RAD = Math.PI / 180;
 
-function jitter(pts, amp = 0.025, scaleX = 280, scaleY = 240, skewX = 0) {
-  return pts.map((p, idx) => ({
-    x: (p.x + Math.sin(idx * 2.1) * amp + (p.y - 0.5) * skewX) * scaleX + 160,
-    y: (p.y + Math.cos(idx * 1.7) * amp) * scaleY + 110,
-    t: idx * 25
-  }));
-}
+assert.deepEqual(SPELLS.map(s => s.id).sort(), Object.keys(GUIDES).sort(), "every duel spell has a guide");
 
-function densify(pts, stepsPerSeg = 8) {
+function densify(pts, steps = 8) {
   const out = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
-    for (let s = 0; s < stepsPerSeg; s++) {
-      const t = s / stepsPerSeg;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
       out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
   }
@@ -29,77 +25,165 @@ function densify(pts, stepsPerSeg = 8) {
   return out;
 }
 
-// 1. Canonical + noisy variations of all 8 spells
-for (const id of Object.keys(GUIDES)) {
-  const dense = densify(GUIDES[id], 6);
-  const resExact = recognize(jitter(dense, 0.0, 260, 240));
-  assert.equal(resExact?.matched, true, `${id} exact should match`);
-  assert.equal(resExact?.id, id, `${id} exact matched wrong: ${resExact?.id}`);
-
-  const resNoisy = recognize(jitter(dense, 0.03, 240, 210, 0.08));
-  assert.equal(resNoisy?.matched, true, `${id} noisy should match (got ${JSON.stringify(resNoisy)})`);
-  assert.equal(resNoisy?.id, id, `${id} noisy matched wrong: ${resNoisy?.id} (score=${resNoisy?.score?.toFixed(3)})`);
+function jitter(pts, amp, sx, sy, skew = 0) {
+  return pts.map((p, i) => ({
+    x: (p.x + Math.sin(i * 2.1) * amp + (p.y - 0.5) * skew) * sx + 160,
+    y: (p.y + Math.cos(i * 1.7) * amp) * sy + 110
+  }));
 }
 
-// 2. Real human curved variations:
-// - Lumos slightly curved up
-const lumosHuman = Array.from({ length: 16 }, (_, i) => ({ x: 300 + Math.sin(i * 0.25) * 14, y: 420 - i * 16 }));
-assert.equal(recognize(lumosHuman)?.id, "lumos");
+// 1. Mouse / touch input in pixels
+for (const id of Object.keys(GUIDES)) {
+  const dense = densify(GUIDES[id], 6);
+  assert.equal(recognize(jitter(dense, 0, 260, 240))?.id, id, `${id} exact`);
+  const noisy = recognize(jitter(dense, 0.03, 240, 200, 0.1));
+  assert.equal(noisy?.matched, true, `${id} noisy should match: ${JSON.stringify(noisy)}`);
+  assert.equal(noisy.id, id, `${id} noisy matched ${noisy.id}`);
+}
 
-// - Stupefy slightly tilted down-right
-const stupefyHuman = Array.from({ length: 16 }, (_, i) => ({ x: 160 + i * 18, y: 260 + i * 2.2 }));
-assert.equal(recognize(stupefyHuman)?.id, "stupefy");
-
-// - Wingardium Leviosa curved check-flick
-const leviosaHuman = densify([
-  { x: 160, y: 250 }, { x: 215, y: 315 }, { x: 255, y: 330 }, { x: 310, y: 245 }, { x: 365, y: 150 }
-], 4);
-assert.equal(recognize(leviosaHuman)?.id, "leviosa");
-
-// - Alohomora up then right
-const alohoHuman = densify([
-  { x: 200, y: 360 }, { x: 205, y: 240 }, { x: 212, y: 190 }, { x: 320, y: 195 }, { x: 380, y: 198 }
-], 4);
-assert.equal(recognize(alohoHuman)?.id, "alohomora");
-
-// - Protego wide rounded arch
-const protegoHuman = Array.from({ length: 20 }, (_, i) => {
-  const t = i / 19;
-  return { x: 160 + t * 240, y: 350 - Math.sin(t * Math.PI) * 160 };
+const sloppyRight = Array.from({ length: 16 }, (_, i) => ({ x: 160 + i * 18, y: 260 + i * 4 + Math.sin(i) * 5 }));
+assert.equal(recognize(sloppyRight)?.id, "stupefy");
+const curvedUp = Array.from({ length: 16 }, (_, i) => ({ x: 300 + Math.sin(i * 0.25) * 22, y: 420 - i * 14 }));
+assert.equal(recognize(curvedUp)?.id, "protego");
+const roughZ = densify([{ x: 170, y: 160 }, { x: 340, y: 175 }, { x: 200, y: 310 }, { x: 360, y: 330 }], 5);
+assert.equal(recognize(roughZ)?.id, "expelliarmus");
+const ovalCCW = Array.from({ length: 26 }, (_, i) => {
+  const a = -Math.PI / 2 - (i / 25) * Math.PI * 1.9;
+  return { x: 280 + Math.cos(a) * 120, y: 260 + Math.sin(a) * 85 };
 });
-assert.equal(recognize(protegoHuman)?.id, "protego");
+assert.equal(recognize(ovalCCW)?.id, "patronum");
 
-// - Expelliarmus Z-bolt
-const zHuman = densify([
-  { x: 170, y: 160 }, { x: 350, y: 168 }, { x: 185, y: 330 }, { x: 365, y: 325 }
-], 5);
-assert.equal(recognize(zHuman)?.id, "expelliarmus");
+const leftSweep = Array.from({ length: 12 }, (_, i) => ({ x: 400 - i * 20, y: 240 }));
+assert.notEqual(recognize(leftSweep)?.matched && recognize(leftSweep).id, "stupefy", "a left sweep is not Starbolt");
+assert.equal(recognize([{ x: 0, y: 0 }, { x: 2, y: 1 }, { x: 3, y: 2 }, { x: 4, y: 2 }]), null, "tiny jitter is ignored");
 
-// - Vera Verto closed triangle starting from top
-const triHuman = densify([
-  { x: 280, y: 150 }, { x: 180, y: 340 }, { x: 380, y: 340 }, { x: 284, y: 158 }
-], 5);
-assert.equal(recognize(triHuman)?.id, "verto");
+// 2. Real wand chain: tip tilt -> firmware roll/pitch -> calibration -> recognizer.
+// World axes: R right, U up, B back toward the player. The wand tip is device +Y.
+function grip(screenSide) {
+  // Device X is the key edge. Keys toward the player (screen left) or away (screen right).
+  return screenSide === "left" ? [0, 0, 1] : [0, 0, -1];
+}
 
-// - Patronum counter-clockwise slightly oval circle
-const circleCCW = Array.from({ length: 26 }, (_, i) => {
-  const a = -Math.PI / 2 - (i / 25) * Math.PI * 1.95;
-  return { x: 280 + Math.cos(a) * 110, y: 260 + Math.sin(a) * 95 };
-});
-assert.equal(recognize(circleCCW)?.id, "patronum");
+function normalize(v) {
+  const l = Math.hypot(...v);
+  return v.map(c => c / l);
+}
 
-// 3. WandCalibration 4-quadrant projection test
-const cal = new WandCalibration();
-cal.setCenter({ roll: 32, pitch: 10 });
-assert.equal(cal.recordDirection("up", { roll: 54, pitch: 12 }).ok, true);
-assert.equal(cal.recordDirection("down", { roll: 12, pitch: 8 }).ok, true);
-assert.equal(cal.recordDirection("left", { roll: 30, pitch: -16 }).ok, true);
-assert.equal(cal.recordDirection("right", { roll: 34, pitch: 36 }).ok, true);
-cal.finish();
+function crossV(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
 
-const upProj = cal.project({ roll: 52, pitch: 11 });
-assert.ok(upProj.y < -0.7, `Expected up projection y < -0.7, got ${upProj.y}`);
-const rightProj = cal.project({ roll: 33, pitch: 34 });
-assert.ok(rightProj.x > 0.7, `Expected right projection x > 0.7, got ${rightProj.x}`);
+// right/back are tip tilt angles in degrees; lean is a constant forward lean.
+function padSample(right, back, screenSide = "left", lean = 0) {
+  const b = back - lean;
+  const tip = normalize([Math.tan(right * RAD), 1, Math.tan(b * RAD)]);
+  const keyHint = grip(screenSide);
+  const dotKT = keyHint[0] * tip[0] + keyHint[1] * tip[1] + keyHint[2] * tip[2];
+  const X = normalize(keyHint.map((c, i) => c - dotKT * tip[i]));
+  const Z = crossV(X, tip);
+  const u = [X[1], tip[1], Z[1]];
+  const roll = Math.asin(-u[0]) / RAD;
+  const pitch = Math.atan2(-u[1], u[2]) / RAD;
+  return { roll: Math.round(roll * 100) / 100, pitch: Math.round(pitch * 100) / 100 };
+}
 
-console.log("ALL GESTURE & CALIBRATION TESTS PASSED (8/8 spells + human variants + 4-quadrant calibration)");
+function wandStroke(guide, cal, opts) {
+  const { side, lean, size = 26, noise = 0 } = opts;
+  return densify(guide, 7).map((p, i) => {
+    const right = (p.x - 0.5) * size + Math.sin(i * 1.3) * noise;
+    const back = -(p.y - 0.5) * size + Math.cos(i * 0.9) * noise;
+    return cal.tilt(padSample(right, back, side, lean));
+  });
+}
+
+for (const side of ["left", "right"]) {
+  for (const lean of [0, 25]) {
+    const cal = new WandCalibration();
+    cal.setCenter(padSample(0, 0, side, lean));
+    assert.equal(cal.recordRight(padSample(3, 0, side, lean)).ok, false, "a small wobble is not the calibration flick");
+    assert.equal(cal.recordRight(padSample(16, 2, side, lean)).ok, true);
+
+    const r = cal.tilt(padSample(12, 0, side, lean));
+    assert.ok(r.x > 10 && Math.abs(r.y) < 3, `${side}/${lean}: tip right maps right ${JSON.stringify(r)}`);
+    const up = cal.tilt(padSample(0, 12, side, lean));
+    assert.ok(up.y < -10 && Math.abs(up.x) < 3, `${side}/${lean}: tip back maps up ${JSON.stringify(up)}`);
+
+    for (const id of Object.keys(GUIDES)) {
+      for (const [size, noise] of [[26, 0], [16, 1.2], [34, 2]]) {
+        const pts = wandStroke(GUIDES[id], cal, { side, lean, size, noise });
+        const res = recognize(pts, null, { minSize: 4 });
+        assert.equal(res?.matched, true, `${side}/${lean}/${size}: ${id} should match ${JSON.stringify(res)}`);
+        assert.equal(res.id, id, `${side}/${lean}/${size}: ${id} matched ${res.id}`);
+      }
+    }
+  }
+}
+
+// The default guess works for the photographed grip even before the flick.
+{
+  const cal = new WandCalibration();
+  assert.equal(cal.calibrated, false);
+  assert.equal(cal.setCenter([padSample(0, 0, "left", 15), padSample(0.4, -0.3, "left", 15)]), true);
+  assert.equal(cal.calibrated, true);
+  const r = cal.tilt(padSample(12, 0, "left", 15));
+  assert.ok(r.x > 10, `default right guess ${JSON.stringify(r)}`);
+  assert.ok(cal.rightOffsetDegrees() < 5, `centring keeps the built-in right axis ${cal.rightOffsetDegrees()}`);
+}
+
+// Built-in grip with no calibration at all: upright, keys toward the player, tip leaning ~10° to the screen.
+for (const lean of [5, 10, 18]) {
+  const cal = new WandCalibration();
+  const rest = cal.tilt(padSample(0, 0, "left", lean));
+  const moved = (right, back) => {
+    const t = cal.tilt(padSample(right, back, "left", lean));
+    return { x: t.x - rest.x, y: t.y - rest.y };
+  };
+  const r = moved(12, 0);
+  assert.ok(r.x > 10 && Math.abs(r.y) < 2, `uncalibrated ${lean}°: tip right maps right ${JSON.stringify(r)}`);
+  const up = moved(0, 12);
+  assert.ok(up.y < -10 && Math.abs(up.x) < 2, `uncalibrated ${lean}°: tip back maps up ${JSON.stringify(up)}`);
+  for (const id of Object.keys(GUIDES)) {
+    const res = recognize(wandStroke(GUIDES[id], cal, { side: "left", lean, size: 26, noise: 0.8 }), null, { minSize: 4 });
+    assert.equal(res?.id, id, `uncalibrated ${lean}°: ${id} matched ${JSON.stringify(res)}`);
+  }
+}
+
+const E = globalThis.MagicElements;
+const counters = { metal: "wood", wood: "earth", earth: "water", water: "fire", fire: "metal" };
+const feeds = { metal: "water", water: "wood", wood: "fire", fire: "earth", earth: "metal" };
+const shown = { counter: 3, reflect: 3, pierce: 3, trade: 1, countered: 0, reflected: 0, pierced: 0, block: 0, blocked: 0 };
+for (const a of Object.keys(counters)) {
+  for (const b of Object.keys(counters)) {
+    const initial = E.initial(["grove", "tide"]);
+    if (a === b) {
+      const locked = E.resolve(initial, [a, b]);
+      assert.equal(locked.last, null, `${a} vs ${a} has no result until the clash settles`);
+      assert.deepEqual(locked.clash.moves, [a, a]);
+      assert.equal(E.relation(a, b), "clash");
+      continue;
+    }
+    const damage = counters[a] === b ? 3 : counters[b] === a || a === E.SHIELD || b === E.SHIELD ? 0 : 1;
+    assert.equal(E.strike(a, b), damage, `${a} vs ${b}`);
+    assert.equal(shown[E.relation(a, b)], damage, `${a} vs ${b} shown as ${E.relation(a, b)}`);
+    const previous = Object.keys(feeds).find(id => feeds[id] === a);
+    assert.equal(E.resolve(initial, [a, b]).last.damage[0], damage);
+    const chained = E.resolve({ ...initial, last: { moves: [previous, b] } }, [a, b]);
+    assert.equal(chained.last.damage[0], damage ? damage + 1 : 0);
+    assert.equal(chained.last.boosted[0], damage > 0);
+  }
+}
+{
+  const locked = E.resolve(E.initial(["grove", "tide"]), ["fire", "fire"]);
+  const won = E.settleClash(locked, [5, 3]);
+  assert.deepEqual(won.last.damage, [E.CLASH_DAMAGE, 0]);
+  assert.deepEqual(won.hp, [E.HP, E.HP - E.CLASH_DAMAGE]);
+  assert.equal(won.last.clash, true);
+  assert.deepEqual(won.last.power, [5, 3]);
+  assert.equal(won.clash, null);
+  assert.deepEqual(E.settleClash(locked, [4, 4]).last.damage, [0, 0]);
+  assert.deepEqual(E.settleClash(locked, [1, 9]).hp, [E.HP - E.CLASH_DAMAGE, E.HP]);
+}
+const tied = E.resolve({ ...E.initial(["grove", "tide"]), hp: [1, 1] }, ["metal", "water"]);
+assert.equal(tied.winner, -1);
+assert.equal(tied.status, "finished");
+console.log("Five gestures passed with mouse, calibrated and uncalibrated upright wand. All 25 element pairs, halo clashes and generating chains passed.");

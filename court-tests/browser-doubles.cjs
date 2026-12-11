@@ -8,7 +8,7 @@ const verifyLCD=require('./lcd.cjs');
  try{
   const url=pathToFileURL(path.resolve(process.argv[2]||'site/dist/badminton/index.html')).href;
   for(const count of [3,4]){
-    const page=await browser.newPage({viewport:{width:960,height:640}}),errors=[];
+    const page=await browser.newPage({viewport:{width:960,height:640}}),errors=[]; await page.addInitScript(()=>{window.__AP_LANG="zh";});
     page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(mockBluetooth);
     await page.addInitScript(()=>{
       // Observe the actual match object. Test input enters only through GATT notifications.

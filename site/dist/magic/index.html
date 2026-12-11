@@ -1,234 +1,245 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Folo 魔法学院 · 3D 魔杖与决斗</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c0c0d">
+  <title>Folo 魔法学院 · AI PASSPORT 体感游戏</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../motion/play-ui.css">
+  <link rel="stylesheet" href="styles.css">
   <script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script>
 </head>
 <body data-game="magic">
-  <div id="app">
-    <main class="stage-wrap">
-      <canvas id="world-canvas"></canvas>
-      <canvas id="trail-canvas"></canvas>
-    </main>
+  <header class="play-bar">
+    <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span data-en="Motion Arcade">体感游戏专区</span></a>
+    <nav class="play-tabs" aria-label="切换游戏" data-en-label="Switch game"></nav>
+    <div class="play-pad">
+      <button id="link0" class="play-connect"><i class="radio" aria-hidden="true"></i><span id="pad-label"></span></button>
+    </div>
+  </header>
 
-    <header class="topbar">
-      <div class="brand">
-        <a href="../motion/" data-zone-home class="chip-btn" style="padding:5px 10px;">← 专区</a>
-        <div class="brand-mark">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2Z"/>
-          </svg>
-        </div>
-        <div>
-          <div class="brand-title">FOLO 魔法学院</div>
-          <div class="brand-sub">ARCANE MOTION · 3D STAGE</div>
-        </div>
+  <main id="step-welcome" class="academy-lobby">
+    <div class="play-title">
+      <div>
+        <span class="play-kicker">FOLO ACADEMY <span class="motion-only-pill" data-en="Motion Edition Only">仅支持 Motion 版</span></span>
+        <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
       </div>
-
-      <nav class="nav-pills">
-        <button class="nav-btn active" data-nav="ceremony">01 魔杖认主</button>
-        <button class="nav-btn" data-nav="practice">02 魔咒实践</button>
-        <button class="nav-btn" data-nav="duel">03 决斗俱乐部</button>
-        <button class="nav-btn" data-nav="grimoire">魔咒图鉴</button>
-      </nav>
-
-      <div class="top-actions">
-        <button id="tts-toggle" class="chip-btn">语音念咒：开</button>
-        <button id="pad-btn" class="chip-btn"><span class="dot"></span><span id="pad-label">连接 AI PASSPORT</span></button>
+      <div class="play-tools">
+        <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
+        <button class="play-link" id="btn-view-cert" hidden data-en="My wand">我的魔杖</button>
+        <button class="play-link" data-audio-settings data-en="Audio">声音设置</button>
       </div>
+    </div>
+    <div class="lobby-grid">
+      <section class="academy-desk play-panel">
+        <div class="poster">
+          <img src="cover.png" alt="">
+          <h2 data-en="Dueling Club">决斗俱乐部</h2>
+        </div>
+        <div class="lobby-controls">
+          <h2 id="mode-heading" data-en="Choose a mode">选择玩法</h2>
+          <div class="mode-options" role="group" aria-labelledby="mode-heading">
+            <button data-mode="practice" aria-pressed="true" data-en="Spell lessons">魔咒学习</button>
+            <button data-mode="duel" aria-pressed="false" data-en="Computer duel">电脑决斗</button>
+            <button data-mode="pvp" aria-pressed="false" data-en="Two-player duel">双人 PK</button>
+          </div>
+          <p id="mode-detail"></p>
+          <div class="launch-actions">
+            <button id="btn-connect-wand" class="play-primary"></button>
+            <button id="btn-mouse-start" class="play-secondary"></button>
+          </div>
+          <p id="bt-status" class="feedback" role="status"></p>
+        </div>
+      </section>
+      <div id="lobby-roll">
+        <aside id="house-tally" class="play-panel panel">
+          <h2 data-en="House roll">学院人数</h2>
+          <div id="tally-cols" class="tally-cols"></div>
+          <p id="tally-note" class="tally-note"></p>
+        </aside>
+      </div>
+    </div>
+    <footer class="play-foot"><b>FOLOTOY <span>/</span> AI PASSPORT</b><span>FOLO ACADEMY OF MAGIC</span></footer>
+  </main>
+
+  <main id="game-room" hidden>
+    <header class="room-bar">
+      <button id="room-back" class="play-secondary play-small"></button>
+      <h1 id="room-title"></h1>
+      <div class="room-tools"><button class="play-secondary play-small" data-audio-settings data-en="Audio">声音</button><button class="play-secondary play-small" data-spellbook data-en="Spell guide">咒语图鉴</button></div>
     </header>
-
-    <div id="live-hud" class="live-hud">
-      <span id="hud-text">按住鼠标左键或魔杖 OK 键描出咒语轨迹，松开即施放</span>
-    </div>
-
-    <!-- Step 1: Welcome Dock (Leaves 3D Candlelit Hall open above) -->
-    <section id="step-welcome" class="bottom-dock glass-dock">
-      <div class="welcome-grid">
-        <div>
-          <div class="kicker">ADMISSION SCROLL // 01</div>
-          <h1 style="font-size:clamp(22px,2.4vw,30px);">欢迎来到 Folo 魔法学院</h1>
-          <p class="sub">
-            选定你的学院纹章，开启奥利凡德魔杖认主仪式。支持实体 <b>AI PASSPORT Motion</b> 蓝牙握持感应与鼠标/触控试玩。
-          </p>
-          <div id="house-grid" class="house-row"></div>
+    <div class="room-layout">
+      <div class="arena play-panel">
+        <div id="duel-scores" class="duel-scores" hidden>
+          <div class="fighter"><div><b id="p1-name"></b><span id="p1-hp-text"></span></div><div class="bar-wrap"><i id="p1-hp-bar"></i></div><small id="p1-status"></small></div>
+          <div class="fighter"><div><b id="p2-name"></b><span id="p2-hp-text"></span></div><div class="bar-wrap"><i id="p2-hp-bar"></i></div><small id="p2-status"></small></div>
         </div>
-        <div class="cta-stack">
-          <button id="btn-connect-wand" class="btn-gold">连接 AI PASSPORT 唤醒魔杖</button>
-          <button id="btn-mouse-start" class="btn-ghost">先用鼠标 / 触控抽魔杖</button>
-          <div id="bt-status" class="sub" style="font-size:12px;color:#fcd34d;min-height:18px;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Step 2: 3D Wand Box Selection Dock (Sits cleanly under the 3D Velvet Cases) -->
-    <section id="step-draw" class="bottom-dock glass-dock hidden">
-      <div class="kicker">OLLIVANDER'S TEST // 魔杖选择巫师</div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
-        <h2 style="margin:0;font-size:20px;">三只天鹅绒魔杖盒正在台面共鸣</h2>
-        <span class="sub">悬停即可微启盒盖，凭直觉开启属于你的那一盒</span>
-      </div>
-      <div class="box-row">
-        <button class="box-pick" data-box="0">
-          <div class="kicker">CASE I · CRIMSON VELVET</div>
-          <div style="font-size:15px;font-weight:700;">赤焰天鹅绒礼盒</div>
-          <div class="sub" style="font-size:12px;margin-top:3px;">隐约传来凤凰尾羽般的炽热微颤</div>
-        </button>
-        <button class="box-pick" data-box="1">
-          <div class="kicker">CASE II · MIDNIGHT INDIGO</div>
-          <div style="font-size:15px;font-weight:700;">午夜星雾天鹅绒盒</div>
-          <div class="sub" style="font-size:12px;margin-top:3px;">盒缝渗出银蓝色的星辉微光</div>
-        </button>
-        <button class="box-pick" data-box="2">
-          <div class="kicker">CASE III · EMERALD OAK</div>
-          <div style="font-size:15px;font-weight:700;">翡翠秘纹橡木盒</div>
-          <div class="sub" style="font-size:12px;margin-top:3px;">仿佛有古老龙心弦的低沉共鸣</div>
-        </button>
-      </div>
-    </section>
-
-    <!-- Step 2B: Side Wand Certificate (3D Wand rotates center-right!) -->
-    <aside id="step-wand-cert" class="side-panel glass-side hidden">
-      <div class="kicker">WAND REGISTRY // 魔杖认主契约</div>
-      <h2 id="wand-title" style="font-size:20px;">这柄魔杖选择了你</h2>
-      <div id="wand-wood-core" style="font-size:15px;font-weight:700;color:var(--gold-bright);margin-bottom:4px;"></div>
-      <div id="wand-length" class="kicker" style="margin-bottom:10px;"></div>
-      <p id="wand-persona" class="sub" style="margin-bottom:14px;"></p>
-
-      <div class="stat-row"><span>咒语威力</span><div class="stat-bar"><div id="stat-power" class="stat-fill"></div></div><span id="stat-power-v"></span></div>
-      <div class="stat-row"><span>手势灵犀</span><div class="stat-bar"><div id="stat-prec" class="stat-fill"></div></div><span id="stat-prec-v"></span></div>
-      <div class="stat-row"><span>魔力共鸣</span><div class="stat-bar"><div id="stat-aff" class="stat-fill"></div></div><span id="stat-aff-v"></span></div>
-
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
-        <button id="btn-to-calibrate" class="btn-gold">第一课：AI PASSPORT 持握校准 →</button>
-        <button id="btn-redraw-wand" class="btn-ghost">重新挑选另一盒魔杖</button>
-      </div>
-    </aside>
-
-    <!-- Step 3: Side Calibration Panel (3D AI PASSPORT floats live on the right!) -->
-    <aside id="step-calibrate" class="side-panel glass-side hidden">
-      <div class="kicker">LESSON 01 // 魔杖持握标定</div>
-      <h2 id="cal-heading" style="font-size:19px;">单手执杖姿势教学</h2>
-      <p id="cal-desc" class="sub">
-        单手握住 AI PASSPORT 下半截，屏幕朝自己倾斜约 40°，顶部 USB-C 口指向屏幕，大拇指轻搭底部中间确认键（OK）。
-      </p>
-      <div id="cal-steps-ui" class="cal-steps"></div>
-      <div id="cal-live-feedback" class="sub" style="color:var(--gold-bright);min-height:20px;margin:8px 0;"></div>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-        <button id="btn-cal-action" class="btn-gold">确认当前姿态</button>
-        <button id="btn-cal-skip" class="btn-ghost">跳过，直接进入 3D 魔咒广场</button>
-      </div>
-    </aside>
-
-    <!-- Practice Slim Left Rail -->
-    <aside id="practice-drawer" class="practice-rail glass-side hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div>
-          <div class="kicker" style="margin:0;">SPELLBOOK</div>
-          <h3 style="margin:2px 0 0;font-size:15px;">环球魔咒实践</h3>
-        </div>
-        <button id="toggle-guide" class="chip-btn" style="padding:5px 9px;font-size:11px;">星轨引导：开</button>
-      </div>
-      <div id="spell-list" class="spell-list"></div>
-      <button id="btn-go-duel" class="btn-gold" style="padding:10px 12px;font-size:13px;">前往 3D 决斗俱乐部 →</button>
-    </aside>
-
-    <!-- Practice Prop Callout -->
-    <div id="spot-banner" class="spot-callout glass-dock hidden">
-      <div class="kicker" id="spot-title">UNIVERSAL SPOT</div>
-      <div id="spot-prop" style="font-family:var(--font-serif);font-size:16px;font-weight:700;margin-bottom:5px;"></div>
-      <div id="spot-hint" class="sub" style="font-size:12px;"></div>
-      <div id="spot-result" class="sub" style="font-size:12px;color:var(--gold-bright);margin-top:8px;"></div>
-    </div>
-
-    <!-- Duel Rival Selection Dock -->
-    <section id="duel-select-overlay" class="bottom-dock glass-dock hidden">
-      <div class="kicker">DUELING CLUB // 决斗俱乐部</div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
-        <h2 style="margin:0;font-size:20px;">选择你的决斗对手</h2>
-        <button id="btn-pvp-local" class="chip-btn">双人同屏 PK（P1 体感 vs P2 键盘 1-8）</button>
-      </div>
-      <div id="rival-list" class="box-row"></div>
-    </section>
-
-    <!-- Duel In-Game HUD -->
-    <div id="duel-hud" class="hidden">
-      <div class="duel-top">
-        <div class="fighter-card glass-side" style="position:static;width:290px;">
-          <div style="display:flex;justify-content:space-between;font-size:13px;">
-            <b id="p1-name">你</b>
-            <span id="p1-hp-text" style="font-family:var(--font-mono);">110/110</span>
+        <div class="stage-wrap">
+          <canvas id="world-canvas"></canvas>
+          <canvas id="trail-canvas" aria-label="画咒区域" data-en-label="Gesture drawing area"></canvas>
+          <div id="dmg-layer" class="dmg-layer" aria-hidden="true"></div>
+          <div id="duel-banner" class="duel-banner" hidden aria-live="polite">
+            <div class="banner-vs"><b id="banner-me"></b><span>VS</span><b id="banner-them"></b></div>
+            <strong id="banner-main"></strong>
+            <small id="banner-sub"></small>
           </div>
-          <div class="bar-wrap"><div id="p1-hp-bar" class="hp-fill" style="width:100%"></div></div>
-          <div class="bar-wrap" style="height:5px;"><div id="p1-mana-bar" class="mana-fill" style="width:50%"></div></div>
-          <div id="p1-status" style="font-size:11px;color:var(--ice);">准备施法</div>
-        </div>
-
-        <div style="pointer-events:auto;margin-top:42px;">
-          <button id="btn-duel-exit" class="chip-btn">← 更换对手</button>
-        </div>
-
-        <div class="fighter-card glass-side" style="position:static;width:290px;">
-          <div style="display:flex;justify-content:space-between;font-size:13px;">
-            <b id="p2-name">对手</b>
-            <span id="p2-hp-text" style="font-family:var(--font-mono);">100/100</span>
+          <div id="clash-meter" class="clash-meter" hidden>
+            <div class="clash-head"><b data-en="Halo clash">光环对拼</b><span id="clash-score"></span><span id="clash-time"></span></div>
+            <div class="clash-track"><i class="clash-me"></i><i class="clash-them"></i><b class="clash-mark"></b></div>
+            <button id="clash-p2" class="play-secondary" hidden data-en="Wizard 2: tap fast to push">2 号巫师：连点推光环</button>
           </div>
-          <div class="bar-wrap"><div id="p2-hp-bar" class="hp-fill" style="width:100%"></div></div>
-          <div class="bar-wrap" style="height:5px;"><div id="p2-mana-bar" class="mana-fill" style="width:50%"></div></div>
-          <div id="p2-status" style="font-size:11px;color:#fca5a5;">严阵以待</div>
         </div>
+        <div id="live-hud" class="live-hud"><span id="hud-text"></span></div>
       </div>
-
-      <div id="clash-banner" class="clash-banner hidden">
-        <div style="font-family:var(--font-serif);font-size:16px;font-weight:700;color:var(--gold-bright);">闪回咒对波 · PRIORI INCANTATEM</div>
-        <div class="sub" style="font-size:12px;margin-top:3px;">狂摇魔杖 / 疯狂左右晃动鼠标 或连按空格键压倒对手！</div>
+      <div id="room-desk" class="room-desk">
+        <section id="step-grip" class="play-panel panel hidden">
+          <h2 id="grip-heading" data-en="Hold the wand upright">竖握魔杖</h2>
+          <div class="grip-figure"><svg viewBox="0 0 240 262" role="img" aria-labelledby="grip-heading">
+          <defs>
+            <radialGradient id="tipGlow"><stop offset="0" stop-color="#fff6d6"/><stop offset="0.4" stop-color="#f2d594"/><stop offset="1" stop-color="rgba(242,213,148,0)"/></radialGradient>
+          </defs>
+          <circle cx="112" cy="20" r="18" fill="url(#tipGlow)" class="tip-glow"/>
+          <polygon points="86,40 104,32 104,196 86,204" fill="#0e1522" stroke="#2a3346"/>
+          <polygon points="90,50 101,45 101,150 90,155" fill="#123049" opacity="0.9"/>
+          <rect x="104" y="32" width="20" height="164" rx="5" fill="#1c2029" stroke="#3b4252"/>
+          <circle cx="114" cy="126" r="5" fill="#f08a2c" opacity="0.55"/>
+          <circle cx="114" cy="174" r="5" fill="#5b4a3c"/>
+          <path d="M109 169 l10 10 M119 169 l-10 10" stroke="#ff7a66" stroke-width="2" stroke-linecap="round"/>
+          <path d="M124 118 q30 4 30 18 q0 12 -30 12 M124 142 q34 4 34 18 q0 12 -34 12 M124 166 q32 4 32 17 q0 11 -32 11 M124 188 q26 4 26 14 q0 9 -26 9" fill="#e8b98f" stroke="#b9855c" stroke-width="1.5"/>
+          <path d="M150 236 C 150 206, 128 196, 112 192 C 100 189, 92 196, 100 204 C 110 214, 120 218, 128 236 Z" fill="#e8b98f" stroke="#b9855c" stroke-width="1.5"/>
+          <path d="M92 214 C 78 196, 82 168, 99 157 C 105 153, 112 153, 115 158 C 118 165, 113 172, 106 177 C 100 182, 98 196, 104 206" fill="#f0c49c" stroke="#b9855c" stroke-width="1.5"/>
+          <circle cx="114" cy="150" r="6.5" fill="#ffb54a" class="mid-key"/>
+          <circle cx="114" cy="150" r="13" class="hold-ring"/>
+          <circle cx="114" cy="150" r="18" pathLength="100" class="hold-arc"/>
+          <line x1="20" y1="20" x2="92" y2="20" stroke="#f2d594" stroke-dasharray="3 3"/>
+          <text x="16" y="16" class="fig-label" data-en="Tip (top end)">杖尖（顶端）</text>
+          <line x1="16" y1="100" x2="88" y2="100" stroke="#78d4ff" stroke-dasharray="3 3"/>
+          <text x="12" y="94" class="fig-label ice" data-en="Screen faces left">屏幕朝左</text>
+          <line x1="121" y1="126" x2="150" y2="112" stroke="#f2d594" stroke-dasharray="3 3"/>
+          <text x="150" y="108" class="fig-label" data-en="Keys face you">三个键朝着自己</text>
+          <line x1="40" y1="134" x2="96" y2="148" stroke="#ffb54a" stroke-dasharray="3 3"/>
+          <text x="4" y="130" class="fig-label gold" data-en="Thumb holds the middle key">大拇指按住中间键</text>
+          <line x1="200" y1="226" x2="124" y2="180" stroke="#ff7a66" stroke-dasharray="3 3"/>
+          <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Not the bottom OK key">不用按最下面的 OK 键</text>
+          <text x="236" y="256" text-anchor="end" class="fig-label muted" data-en="(hold 3 s = leave Gamepad mode)">（按住 3 秒会退出手柄模式）</text>
+        </svg></div>
+          <div id="grip-steps" class="cal-steps"></div>
+          <p id="grip-text"></p>
+          <div id="tilt-pad" class="tilt-pad" aria-hidden="true">
+            <span data-dir="up">▲</span><span data-dir="right">▶</span><span data-dir="down">▼</span><span data-dir="left">◀</span>
+            <div id="tilt-dot"></div>
+          </div>
+          <p id="grip-feedback" class="feedback" role="status"></p>
+          <div class="panel-actions">
+            <button id="btn-grip-next" class="play-primary hidden" data-en="Learn the gestures">开始学手势</button>
+            <button id="btn-grip-redo" class="play-secondary hidden" data-en="Recalibrate">重新校准</button>
+            <button id="btn-grip-flip" class="play-secondary hidden" data-en="Arrows reversed?">方向不对？</button>
+            <button id="btn-grip-mouse" class="play-secondary"></button>
+          </div>
+        </section>
+        <section id="step-lesson" class="play-panel panel hidden">
+          <div id="lesson-steps" class="cal-steps"></div>
+          <div class="lesson-card"><span id="lesson-icon"></span><div><h2 id="lesson-name"></h2><small id="lesson-latin"></small></div></div>
+          <p id="lesson-hint"></p><p id="lesson-effect"></p>
+          <p id="lesson-feedback" class="feedback" role="status"></p>
+          <button id="btn-lesson-skip" class="play-secondary" data-en="Skip this gesture">跳过这个手势</button>
+        </section>
+        <section id="step-choosing" class="play-panel panel hidden">
+          <div id="choose-trials" class="cal-steps"></div>
+          <h2 id="choose-line"></h2><p id="choose-sub"></p>
+          <button id="btn-try-wand" class="play-primary" data-en="Give it a wave">挥杖试试</button>
+        </section>
+        <section id="step-house" class="play-panel panel hidden">
+          <h2 data-en="Choose your house">选择你的学院</h2><p id="house-sub"></p>
+          <div id="house-banners" class="house-banners"></div>
+        </section>
+        <section id="step-wand-cert" class="play-panel panel hidden">
+          <h2 id="wand-title"></h2><p id="wand-spec"></p><div id="cert-house" class="cert-house"></div><p id="wand-persona"></p>
+          <div class="stat-row"><span data-en="Power">威力</span><span class="stat-bar"><i id="stat-power"></i></span><span id="stat-power-v"></span></div>
+          <div class="stat-row"><span data-en="Precision">精准</span><span class="stat-bar"><i id="stat-prec"></i></span><span id="stat-prec-v"></span></div>
+          <div class="stat-row"><span data-en="Bond">默契</span><span class="stat-bar"><i id="stat-aff"></i></span><span id="stat-aff-v"></span></div>
+          <div class="panel-actions">
+            <button id="btn-cert-practice" class="play-primary" data-en="Spell lessons">魔咒学习</button>
+            <button id="btn-cert-duel" class="play-secondary" data-en="Computer duel">电脑决斗</button>
+            <button id="btn-cert-pvp" class="play-secondary" data-en="Two-player duel">双人 PK</button>
+          </div>
+        </section>
+        <section id="practice-drawer" class="play-panel panel hidden">
+          <div class="panel-heading"><h2 data-en="Spell practice">魔咒练习</h2><button id="toggle-guide" class="play-secondary play-small"></button></div>
+          <div id="spell-list" class="spell-list"></div>
+          <div class="practice-prop"><small id="spot-title"></small><h3 id="spot-prop"></h3><p id="spot-hint"></p><p id="spot-result" class="feedback" role="status"></p></div>
+          <button id="btn-go-duel" class="play-primary" data-en="Enter the Dueling Club">进入决斗俱乐部</button>
+        </section>
+        <section id="duel-select-overlay" class="play-panel panel hidden">
+          <h2 id="friends-heading" data-en="Duel a friend">好友联机</h2>
+          <div id="room-entry">
+            <p data-en="Open the same regional site on both devices. Create a room and give your friend its six-digit code.">两台设备打开同一区服。一人开房，把六位房间码告诉朋友。</p>
+            <button id="room-create" class="play-primary" data-en="Create room">创建房间</button>
+            <form id="room-join-form">
+              <label for="room-code" data-en="Room code">房间码</label>
+              <div class="room-code-row"><input id="room-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="off" required>
+              <button id="room-join" class="play-secondary" data-en="Join room">加入房间</button></div>
+            </form>
+            <button id="room-resume" class="play-secondary" hidden></button>
+          </div>
+          <div id="room-wait" hidden><p data-en="Your room code">你的房间码</p><strong id="room-number"></strong>
+            <button id="room-cancel" class="play-secondary" data-en="Leave room">离开房间</button></div>
+          <p id="room-message" role="status"></p>
+          <div id="duel-alternatives">
+            <h3 data-en="Academy opponents">学院对手</h3><div id="rival-list" class="rival-list"></div>
+          </div>
+          <button id="btn-pvp-local" class="play-secondary" data-en="2 players on this screen">双人同屏决斗</button>
+        </section>
+        <section id="duel-hud" class="play-panel panel hidden">
+          <h2 id="duel-round"></h2>
+          <p id="round-result" role="status" aria-live="polite"></p>
+          <p id="duel-hint"></p>
+          <div id="gesture-rail-list" class="gesture-list"></div>
+          <div id="p2-controls" hidden><h3 id="p2-hint"></h3><div id="duel-bottom" class="p2-spells"></div></div>
+          <details class="element-rules"><summary data-en="How the five elements work">五行对招规则</summary>
+            <p data-en="Both spells are revealed together. A spell that beats the other deals 3 damage and destroys it. Other pairs hit each other for 1.">双方同时亮招。克制对方的一招造成 3 点伤害，并打掉对方这招；其余组合互相命中，各伤 1 点。</p>
+            <p data-en="Starshield never deals damage by itself. It blocks Thunder Snatch and Star Halo, throws Earth Seal back for 3, and only Starbolt breaks it.">星盾术本身不伤人：它挡住雷霆夺杖和星辉光环，把镇岳印反弹回去造成 3 点伤害，只怕流星击。</p>
+            <p data-en="The same spell on both sides starts a halo clash. Wave the wand (or tap fast) for 4 seconds to push the halo across. The winner deals 2.">同招相撞进入光环对拼：4 秒内快速挥动魔杖（或连点画面）把光环推向对手，推过去的一方让对手 −2。</p>
+            <p data-en="Follow up with the spell your last one feeds to add 1 damage to a hit: Starshield → Thunder Snatch → Earth Seal → Starbolt → Star Halo → Starshield.">接上自己上一招所生的那一招，命中多伤 1 点：星盾术 → 雷霆夺杖 → 镇岳印 → 流星击 → 星辉光环 → 星盾术。</p>
+            <p data-en="Each wizard has 8 HP. At round 20 the higher HP wins. Equal HP at the limit or a double knockout is a draw.">每人 8 点生命。第 20 回合后比较剩余生命，同时归零或终局同血则平局。</p>
+          </details>
+        </section>
+        <div id="room-roll"></div>
+        <details id="debug-panel" class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
       </div>
-
-      <div id="duel-bottom" class="duel-bottom glass-dock" style="width:auto;transform:translateX(-50%);bottom:16px;"></div>
     </div>
+  </main>
 
-    <!-- Grimoire Modal -->
-    <section id="grimoire-overlay" class="modal-backdrop hidden">
-      <div class="grimoire-card glass-modal">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-          <div>
-            <div class="kicker">STANDARD BOOK OF SPELLS // 魔咒全书</div>
-            <h2 style="margin:0;">八大经典魔咒手势与功效</h2>
-          </div>
-          <button id="btn-close-grimoire" class="btn-ghost" style="padding:8px 16px;">返回 3D 舞台</button>
-        </div>
-        <div id="grimoire-grid" class="grimoire-grid"></div>
+  <dialog id="sheet" class="play-sheet" aria-labelledby="sheet-title">
+    <div class="play-sheet-head"><h2 id="sheet-title"></h2><button id="close" aria-label="关闭" data-en-label="Close">×</button></div>
+    <div id="grimoire-grid" class="grimoire-grid" hidden></div>
+    <div id="bt-guide-modal" hidden><p id="bt-guide-reason"></p><button id="bt-use-mouse" class="play-primary"></button></div>
+    <div id="device-actions" hidden><p id="device-name"></p><button id="btn-disconnect" class="play-secondary" data-en="Disconnect pad">断开手柄</button></div>
+    <div id="voice-settings" hidden>
+      <button id="voice-toggle" class="play-secondary" role="switch"></button>
+      <div class="voice-samples">
+        <button class="play-secondary" data-audition="mentor" data-en="▶ Tutor · Charlotte">▶ 手势导师 · 小何</button>
+        <button class="play-secondary" data-audition="keeper" data-en="▶ Wandkeeper · Alfred">▶ 选杖师 · 云舟</button>
       </div>
-    </section>
-
-    <!-- Bluetooth Sandbox Guide Modal -->
-    <section id="bt-guide-modal" class="modal-backdrop hidden">
-      <div class="glass-modal" style="width:min(520px,100%);padding:24px 26px;">
-        <div class="kicker">WEB BLUETOOTH // 真机连接指引</div>
-        <h2 style="margin:0 0 10px;">当前预览窗暂不支持直接调用系统蓝牙</h2>
-        <p id="bt-guide-reason" class="sub" style="margin-bottom:14px;">
-          Magpie 预览页或内置浏览窗为了安全沙盒隔离禁用了网页蓝牙权限，因此点击无法弹出设备列表。
-        </p>
-        <div style="padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--gold-line);margin-bottom:16px;">
-          <div class="kicker" style="margin-bottom:4px;">请用桌面 GOOGLE CHROME 或 EDGE 打开</div>
-          <div style="font-family:var(--font-mono);font-size:15px;color:var(--gold-bright);word-break:break-all;">http://127.0.0.1:8788/</div>
-          <div class="sub" style="font-size:12px;margin-top:6px;">实体 AI PASSPORT 开机进入「体感手柄」页面后，即可在该页面一键配对。</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:9px;">
-          <a id="bt-open-external" href="http://127.0.0.1:8788/" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-decoration:none;">在独立浏览器窗口尝试打开 http://127.0.0.1:8788/</a>
-          <button id="bt-copy-url" class="btn-ghost">复制真机连接网址（去 Chrome / Edge 粘贴）</button>
-          <button id="bt-use-mouse" class="btn-ghost">先用鼠标 / 触控在此继续试玩</button>
-        </div>
-      </div>
-    </section>
-  </div>
-
+    </div>
+    <div id="pause-actions" class="panel-actions" hidden>
+      <p id="result-detail" hidden></p>
+      <button id="btn-resume" class="play-primary" data-en="Resume duel">继续决斗</button>
+      <button id="btn-rematch" class="play-secondary" data-en="Play again">再来一局</button>
+      <button id="btn-duel-exit" class="play-secondary" data-en="Change opponent">更换对手</button>
+      <button id="btn-exit-room" class="play-secondary" data-en="Return to lobby">返回大厅</button>
+    </div>
+  </dialog>
   <script src="../badminton/assets/three.min.js"></script>
+  <script src="../motion/i18n.js"></script>
   <script src="../motion/games.js"></script>
+  <script src="../motion/pad-setup.js"></script>
+  <script src="elements.js"></script>
   <script src="spells.js"></script>
+  <script src="duel-room.js"></script>
+  <script src="house-tally.js"></script>
+  <script src="enrolment.js"></script>
   <script src="gesture.js"></script>
   <script src="pad-wand.js"></script>
   <script src="audio-tts.js"></script>

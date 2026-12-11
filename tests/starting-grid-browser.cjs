@@ -9,7 +9,7 @@ const mock=require('./race-pad-mock.cjs');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
   try{
-    const page=await browser.newPage({viewport:{width:1150,height:760}}),errors=[];
+    const page=await browser.newPage({viewport:{width:1150,height:760}}),errors=[]; await page.addInitScript(()=>{window.__AP_LANG="zh";});
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(mock,{count:4});await page.context().setOffline(true);
     await page.goto(pathToFileURL(resolve(process.argv[2]||'site/dist/index.html')).href);

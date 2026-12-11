@@ -9,7 +9,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
   const errors=[];
   try{
-    const p=await browser.newPage({viewport:{width:1340,height:850},deviceScaleFactor:1});
+    const p=await browser.newPage({viewport:{width:1340,height:850},deviceScaleFactor:1}); await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on('pageerror',e=>errors.push(e.message));
     await p.context().setOffline(true);
     await p.addInitScript(gamepadMock);

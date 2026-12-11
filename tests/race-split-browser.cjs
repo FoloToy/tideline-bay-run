@@ -8,7 +8,7 @@ const dir=path.resolve(__dirname,'../site/dist');
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
  try{
   for(const software of [false,true]){
-   const page=await browser.newPage({viewport:{width:1064,height:650},deviceScaleFactor:1});
+   const page=await browser.newPage({viewport:{width:1064,height:650},deviceScaleFactor:1}); await page.addInitScript(()=>{window.__AP_LANG="zh";});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    if(software)await page.addInitScript(()=>{
      const get=HTMLCanvasElement.prototype.getContext;

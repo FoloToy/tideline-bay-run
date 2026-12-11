@@ -6,7 +6,7 @@ const mock=require('./race-pad-mock.cjs');
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
  try{
-  const p=await browser.newPage({viewport:{width:1150,height:760},reducedMotion:'reduce'}),errors=[];
+  const p=await browser.newPage({viewport:{width:1150,height:760},reducedMotion:'reduce'}),errors=[]; await p.addInitScript(()=>{window.__AP_LANG="zh";});
   const button=name=>p.getByRole('button',{name,exact:true}),heading=name=>p.getByRole('heading',{name,exact:true});
   p.on('pageerror',e=>errors.push(e.message));await p.context().setOffline(true);await p.addInitScript(mock);
   await p.goto(pathToFileURL(resolve(process.argv[2]||join(__dirname,'../site/dist/index.html'))).href);

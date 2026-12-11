@@ -173,6 +173,7 @@
     }
     display(lines) {
       if(this.phase!=="paired")return;
+      if(window.MotionI18n?.lcd)lines=window.MotionI18n.lcd(lines);
       const key=JSON.stringify(lines);
       if(this.screenKey===key)return;
       this.screenKey=key; this.pending=lines;
@@ -217,8 +218,9 @@
       this.layoutKey=key;
       const rev=this.layoutRev=((this.layoutRev||0)+1)&255;
       list.forEach((w,i)=>{
-        const label=fieldBytes(w.label||"",14);
-        if(label.length<encoder.encode(w.label||"").length)console.warn("Pad widget label truncated to 14 bytes:",w.label);
+        const text=window.MotionI18n?.lcdLabel?window.MotionI18n.lcdLabel(w.label||""):(w.label||"");
+        const label=fieldBytes(text,14);
+        if(label.length<encoder.encode(text).length)console.warn("Pad widget label truncated to 14 bytes:",text);
         this.write([0x20,rev,i,w.type,w.src||0,Math.max(0,Math.min(255,Math.round(w.range||0))),...label]);
       });
       this.write([0x21,rev,list.length,rotation&3]);

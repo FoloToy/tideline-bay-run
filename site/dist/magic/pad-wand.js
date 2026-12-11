@@ -3,6 +3,7 @@
 
   const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
   const encoder = new TextEncoder();
+  const T = (zh, en) => (root.MotionI18n && root.MotionI18n.isEn ? en : zh);
   const getZone = () => {
     try { return window.parent !== window && window.parent.PassportZone || null; } catch (_) { return null; }
   };
@@ -27,7 +28,7 @@
       this.handlers = handlers;
       this.generation = 0;
       this.phase = "idle";
-      this.message = "未连接魔杖";
+      this.message = T("未连接魔杖", "Wand not connected");
       this.name = "";
       this.deviceId = "";
       this.flags = 0;
@@ -59,13 +60,17 @@
     joinZone() {
       const dev = zoneDevice();
       if (!dev || this.phase === "connecting" || this.phase === "paired") return false;
-      this.attach(dev, ++this.generation, 12000, true).catch(() => {});
+      const gen = ++this.generation;
+      this.changed("connecting", T("正在连接专区手柄…", "Connecting to the arcade pad…"));
+      this.attach(dev, gen, 12000, true).catch(() => {
+        if (gen === this.generation) this.close(T("连接失败，请重试", "Connection failed. Try again."));
+      });
       return true;
     }
 
     leaveZone() {
       if (!this.hosted) return;
-      this.close("已返回专区");
+      this.close(T("已返回专区", "Back to arcade"));
     }
 
     get wireSlot() {
@@ -87,7 +92,7 @@
       if (this.slot === 0 && this.joinZone()) return;
 
       if (!navigator.bluetooth || !window.isSecureContext) {
-        const msg = "当前预览窗口（沙盒/内置视图）未开放网页蓝牙，请用桌面 Chrome 或 Edge 打开 http://127.0.0.1:8788/ 连接实体 AI PASSPORT。";
+        const msg = T("这个窗口不支持网页蓝牙，请用电脑上的 Chrome 或 Edge 打开本页。", "This window can't use Web Bluetooth. Open this page in desktop Chrome or Edge.");
         this.changed("error", msg);
         this.handlers.onBluetoothBlocked?.({ reason: "sandbox", message: msg });
         return;
@@ -95,7 +100,7 @@
 
       const gen = ++this.generation;
       const startedAt = performance.now();
-      this.changed("connecting", "请在系统蓝牙弹窗中选择你的 AI PASSPORT…");
+      this.changed("connecting", T("请在蓝牙弹窗里选择你的 AI PASSPORT…", "Pick your AI PASSPORT in the Bluetooth dialog…"));
       try {
         const device = await navigator.bluetooth.requestDevice({
           filters: [{ services: [uuid(1)] }]
@@ -105,20 +110,20 @@
       } catch (err) {
         if (gen !== this.generation) return;
         const elapsed = performance.now() - startedAt;
-        let msg = err.message || "蓝牙连接失败";
+        let msg = err.message || T("蓝牙连接失败", "Bluetooth connection failed");
         if (err.name === "SecurityError" || /permissions policy|disallowed|sandbox/i.test(msg)) {
-          msg = "当前预览容器拦截了蓝牙权限，请用桌面 Chrome 或 Edge 打开 http://127.0.0.1:8788/。";
+          msg = T("这个窗口拦截了蓝牙权限，请用电脑上的 Chrome 或 Edge 打开本页。", "Bluetooth is blocked here. Open this page in desktop Chrome or Edge.");
           this.close(msg);
           this.handlers.onBluetoothBlocked?.({ reason: "policy", message: msg });
           return;
         }
         if (err.name === "NotFoundError" && elapsed < 350) {
-          msg = "当前内置浏览窗未能弹出蓝牙选择框，请用桌面 Chrome / Edge 打开 http://127.0.0.1:8788/ 连接真机。";
+          msg = T("这个窗口弹不出蓝牙选择框，请用电脑上的 Chrome 或 Edge 打开本页。", "No Bluetooth chooser here. Open this page in desktop Chrome or Edge.");
           this.close(msg);
           this.handlers.onBluetoothBlocked?.({ reason: "no_chooser", message: msg });
           return;
         }
-        if (err.name === "NotFoundError") msg = "未选择手柄。若列表中找不到，请确认设备已进入「体感手柄」页面且未连在其他电脑。";
+        if (err.name === "NotFoundError") msg = T("没有选择手柄。列表里找不到时，请确认设备停在「体感手柄」页，且没有连着别的电脑。", "No pad selected. If it is missing, open \"Gamepad\" on the device and disconnect it from other computers.");
         this.close(msg);
       }
     }
@@ -129,11 +134,11 @@
       this.name = device.name || "AI PASSPORT";
       this.deviceId = device.id || this.name;
       this.lost = () => {
-        if (gen === this.generation) this.close("魔杖蓝牙已断开");
+        if (gen === this.generation) this.close(T("魔杖蓝牙已断开", "Wand disconnected"));
       };
       device.addEventListener("gattserverdisconnected", this.lost);
       this.deadline = setTimeout(() => {
-        if (gen === this.generation) this.close("连接超时，请确认设备停留在「体感手柄」模式");
+        if (gen === this.generation) this.close(T("连接超时，请确认设备停在「体感手柄」页", "Timed out. Keep the device on \"Gamepad\"."));
       }, timeoutMs);
 
       const server = await device.gatt.connect();
@@ -156,7 +161,7 @@
       this.sendClaim();
       this.timer = setInterval(() => {
         if (performance.now() - this.lastAck > 8500) {
-          this.close("魔杖响应超时");
+          this.close(T("魔杖响应超时", "Wand stopped responding"));
           return;
         }
         this.sendClaim();
@@ -193,8 +198,8 @@
         this.dual = !!(flags & 32);
         if (upgradedDual) this.sendClaim();
         if (first) {
-          this.changed("paired", this.dual ? "魔杖已唤醒 · 双轴体感就绪" : "魔杖已唤醒 · 单轴模式");
-          this.displayLines(["FOLO MAGIC", "WAND READY", "HOLD OK TO CAST"]);
+          this.changed("paired", this.dual ? T("魔杖已连接", "Wand connected") : T("魔杖已连接 · 固件过旧，只有单轴", "Wand connected · old firmware, single axis"));
+          if (!this.screenKey) this.displayLines(T(["魔法学院", "魔杖已连接", "拇指按住中键"], ["FOLO MAGIC", "WAND READY", "HOLD UPRIGHT"]));
         }
         return;
       }
@@ -236,11 +241,7 @@
 
       const prev = this.keys;
       this.keys = keys;
-      // Keys bitmask: 0=UP, 1=DOWN, 2=OK (or bit 0/1/2)
-      // In tideline firmware: bit0=UP(1), bit1=MID/DOWN(2), bit2=OK(4) or bit1=OK depending on layout;
-      // Treat ANY primary trigger (middle/OK bit 1 or bit 2, or UP bit 0 as alt) clearly:
-      // Let's inspect bits: in README "keys 的低三位依次为实际的上、中、下键，对应 BSP_UP、BSP_DOWN、BSP_OK"
-      // i.e. bit0 (1) = top/UP, bit1 (2) = middle/DOWN, bit2 (4) = bottom/OK.
+      // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       this.handlers.onSample?.({
         roll,
         pitch,
@@ -276,7 +277,7 @@
       drain();
     }
 
-    close(message = "未连接魔杖") {
+    close(message = T("未连接魔杖", "Wand not connected")) {
       ++this.generation;
       clearInterval(this.timer);
       clearTimeout(this.deadline);
@@ -294,6 +295,9 @@
         }
       }
       this.device = this.input = this.out = null;
+      this.screenKey = "";
+      this.pendingLines = null;
+      this.drawing = false;
       this.flags = 0;
       this.dual = false;
       this.keys = 0;

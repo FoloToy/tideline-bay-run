@@ -78,3 +78,16 @@ body.is-playing .zone-page .back{min-height:40px;padding:0 14px}
 body.is-playing .zone-page .connect{min-height:40px;padding:0 16px;font-size:14px}
 @media(max-width:820px){.intro{grid-template-columns:1fr}.zone-bar{flex-wrap:wrap;row-gap:10px}.chip span{max-width:46vw;overflow:hidden;text-overflow:ellipsis}body.is-playing .zone-bar{flex-wrap:nowrap}body.is-playing .zone-tabs{position:static;transform:none}}
 @media(max-width:520px){.steps{grid-template-columns:1fr}.zone-bar{gap:10px}.zone-page .connect{padding:0 12px}.zone-page{--w:calc(100% - 28px)}body.is-playing .chip span{display:none}body.is-playing .zone-page .back{padding:8px 10px}body.is-playing .zone-page .connect{min-height:40px;font-size:14px}}
+.zone-game-picker { display: none; }
+@media (max-width: 700px) {
+  body.is-playing .zone-bar { gap: 6px; }
+  body.is-playing nav.zone-tabs { display: none; }
+  body.is-playing .zone-game-picker {
+    display: block; flex: 1; min-width: 0; height: 44px; padding-inline: 8px;
+    color: var(--zone-accent); background: var(--zone-soft); border: 1px solid var(--zone-line);
+    border-radius: 10px; font: inherit;
+  }
+  body.is-playing .zone-page .back, body.is-playing .zone-page .connect { flex: none; }
+  body.is-playing .zone-page button#back { width: 44px; height: 44px; padding: 0; font-size: 0; }
+  body.is-playing .zone-page button#back::before { content: "←"; font-size: 18px; }
+}

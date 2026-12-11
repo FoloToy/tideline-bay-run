@@ -14,6 +14,7 @@
   /* 游戏页（play-shell.js）通过这两个入口切换游戏、回到大厅，手柄连接保持不变。 */
   zone.open = id => { const i = GAMES.findIndex(game => game.id === id); if (i >= 0) open(i); };
   zone.home = () => { if (current) $("back").onclick(); };
+  zone.connect = connect;
   window.PassportZone = zone;
   let device = null, input = null, output = null, generation = 0, retries = 0, everLinked = false;
   let focus = 0, current = null;
@@ -53,11 +54,15 @@
       $("grid").append(tile); cards.push(card);
     }
     mark(0);
+    const picker = $("game-picker");
+    picker.setAttribute("aria-label", MotionI18n.t("切换游戏", "Switch game"));
+    picker.onchange = () => zone.open(picker.value);
     for (const [i, game] of GAMES.entries()) {
       const tab = document.createElement("a");
       tab.href = "#" + game.id; tab.dataset.game = game.id; tab.textContent = game.title;
       tab.onclick = event => { event.preventDefault(); open(i); };
       $("tabs").append(tab);
+      picker.add(new Option(game.short, game.id));
     }
   }
   function mark(i, scroll = false) {
@@ -87,6 +92,7 @@
     $("hall").hidden = true; $("stage").hidden = false; $("back").hidden = false; $("tabs").hidden = false;
     document.body.classList.add("is-playing");
     $("playing").textContent = game.title; $("playing").hidden = false;
+    $("game-picker").value = game.id;
     for (const tab of $("tabs").children) {
       if (tab.dataset.game === game.id) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
     }
@@ -135,7 +141,8 @@
     catch (e) { chip("idle", e.name === "NotFoundError" ? "未选择手柄" : "连接失败，请重试"); if (!current) nudge(); return; }
     if (device && device !== chosen) forget();
     retries = 0; everLinked = false;
-    link(chosen);
+    await link(chosen);
+    return zone.device === chosen;
   }
   async function link(chosen) {
     const gen = ++generation;

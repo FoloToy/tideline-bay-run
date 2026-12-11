@@ -8,7 +8,7 @@ async function run(){
  try{
   for(const [index,filename] of files.entries()){
    const current=index===files.length-1;
-   const p=await browser.newPage({viewport:{width:920,height:650}}),errors=[];
+   const p=await browser.newPage({viewport:{width:920,height:650}}),errors=[]; await p.addInitScript(()=>{window.__AP_LANG="zh";});
    p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockBluetooth);
    await p.addInitScript(()=>{
      let Match;Object.defineProperty(window,'TidelineMatch',{get:()=>Match,set:C=>{

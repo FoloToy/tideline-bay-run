@@ -56,7 +56,7 @@ async function run() {
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",args:["--enable-unsafe-swiftshader"]});
   const errors=[];
   async function newPage() {
-    const p=await browser.newPage({viewport:{width:1100,height:680}});
+    const p=await browser.newPage({viewport:{width:1100,height:680}}); await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on("pageerror",e=>errors.push(e.message));
     await p.addInitScript(mockBluetooth);
     return p;

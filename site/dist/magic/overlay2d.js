@@ -20,8 +20,8 @@
 
     resize() {
       const rect = this.canvas.parentElement?.getBoundingClientRect();
-      const w = Math.max(320, Math.floor(rect?.width || window.innerWidth));
-      const h = Math.max(240, Math.floor(rect?.height || window.innerHeight));
+      const w = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(rect.height));
       this.dpr = Math.min(2, window.devicePixelRatio || 1);
       this.w = w;
       this.h = h;
@@ -121,7 +121,7 @@
       const spell = root.MagicCatalog.byId(spellId);
       if (!pts || !spell) return;
 
-      const size = Math.min(w * 0.28, h * 0.42, 260);
+      const size = Math.min(w * 0.52, h * 0.58, 260);
       const cx = w * (0.43 + this.guideOffset);
       const cy = h * 0.50;
       const bx = cx - size / 2;

@@ -11,8 +11,8 @@ window.MotionGames = (() => {
      tags: ["仅支持 Motion 版", "挥拍", "1–4 人"], grip: "竖握 · 挥动击球", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"},
     {id: "magic", title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
-     tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "执杖 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "先抽专属魔杖并学习单手执杖，再用经典咒语手势互动试炼与决斗 PK，支持语音念咒。"}
+     tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "竖握 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
+     desc: "首次入学时魔杖会选中你。学习五行手势，挑战电脑，或用房间码与朋友对招。"}
   ];
   const byId = id => list.find(game => game.id === id) || null;
   /* 从某个页面（相对站点根的深度 depth）链到游戏或专区。 */

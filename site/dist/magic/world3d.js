@@ -3,6 +3,23 @@
 
   const T = root.THREE;
 
+  // Duel exchange timing (seconds) and lane geometry on the dais.
+  const FX = {
+    CAST: 0.25, TRAVEL: 1.05, LOCK: 0.35, FADE: 0.2, RETURN: 1.3,
+    SPEED: { stupefy: 1.2, expelliarmus: 1.65, terra: 0.9, patronum: 0.85 },
+    FLOOR: 0.38, TIP_X: 3.0, END_X: 3.9, SHIELD_X: 2.85, SHIELD_FRONT: 2.42
+  };
+  const LANE_LEN = FX.TIP_X + FX.END_X;
+  const SHIELD_F = (FX.TIP_X + FX.SHIELD_FRONT) / LANE_LEN;
+  const smooth = k => {
+    k = Math.max(0, Math.min(1, k));
+    return k * k * (3 - 2 * k);
+  };
+  const rnd = (a, b) => {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
   function makeGlowTexture(inner = "rgba(255,255,255,1)", mid = "rgba(255,220,140,0.45)") {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
@@ -133,7 +150,7 @@
       this.buildDuelStage();
 
       this.particles = [];
-      this.duelBolts = [];
+      this.buildSpellFx();
       this.resize();
     }
 
@@ -367,37 +384,99 @@
       this.scene.add(this.dustPoints);
     }
 
-    buildWandMesh(woodHex = 0x7c4a2d, coreHex = 0xffcf70) {
+    buildWandMesh(woodHex = 0x7c4a2d, coreHex = 0xffcf70, style = "reed") {
       const g = new T.Group();
-      const woodMat = new T.MeshStandardMaterial({ color: woodHex, roughness: 0.38, metalness: 0.12 });
-      // Handle
-      const handle = new T.Mesh(new T.CylinderGeometry(0.055, 0.085, 0.65, 16), woodMat);
-      handle.rotation.z = Math.PI / 2;
-      handle.position.x = -0.75;
-      // Brass collar
-      const collar = new T.Mesh(new T.TorusGeometry(0.062, 0.015, 10, 20), this.matGold);
-      collar.rotation.y = Math.PI / 2;
-      collar.position.x = -0.42;
-      // Tapered shaft
-      const shaft = new T.Mesh(new T.CylinderGeometry(0.022, 0.052, 1.55, 16), woodMat);
-      shaft.rotation.z = Math.PI / 2;
-      shaft.position.x = 0.36;
-      // Pommel jewel
-      const pommel = new T.Mesh(new T.OctahedronGeometry(0.08, 0), this.matGold);
-      pommel.position.x = -1.1;
-      // Glowing core tip
-      const tipMat = new T.MeshBasicMaterial({ color: coreHex });
-      const tip = new T.Mesh(new T.SphereGeometry(0.04, 12, 12), tipMat);
-      tip.position.x = 1.15;
-      const tipHalo = new T.Sprite(new T.SpriteMaterial({
-        map: this.glowTex, color: coreHex, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false
-      }));
-      tipHalo.scale.set(0.6, 0.6, 1);
-      tipHalo.position.x = 1.15;
-
-      g.add(handle, collar, shaft, pommel, tip, tipHalo);
-      g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+      g.userData.wandStyle = style;
+      const wood = new T.MeshStandardMaterial({ color: woodHex, roughness: 0.42 });
+      const metal = new T.MeshStandardMaterial({ color: style === "crescent" ? 0xd8e5ff : 0xd8a559, metalness: 0.74, roughness: 0.27 });
+      const gem = new T.MeshStandardMaterial({ color: coreHex, emissive: coreHex, emissiveIntensity: 0.65, roughness: 0.12 });
+      function add(geometry, material, x, y = 0, z = 0) {
+        const m = new T.Mesh(geometry, material);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        g.add(m);
+        return m;
+      }
+      function shaft(x, length, base, end, sides, material) {
+        const m = add(new T.CylinderGeometry(end, base, length, sides), material, x);
+        m.rotation.z = -Math.PI / 2;
+      }
+      function tube(points, radius, material) {
+        const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
+        return add(new T.TubeGeometry(curve, 28, radius, 7, false), material, 0);
+      }
+      function coil(a, b, radius, turns, phase, width, material) {
+        const path = Array.from({ length: 33 }, (_, i) => {
+          const t = i / 32, ang = Math.PI * 2 * turns * t + phase;
+          return [a + (b - a) * t, radius * Math.cos(ang), radius * Math.sin(ang)];
+        });
+        tube(path, width, material);
+      }
+      shaft(-0.72, 0.70, 0.10, 0.075, style === "crescent" ? 6 : 12, wood);
+      if (style === "thorn") {
+        tube([[-0.40, 0, 0], [0.02, 0.14, 0.08], [0.35, -0.09, 0], [0.72, 0.13, -0.08], [1.15, 0, 0]], 0.077, wood);
+        [[0.03, 0.14, 1], [0.35, -0.09, -1], [0.71, 0.13, 1]].forEach(([x, y, d]) => {
+          tube([[x, y, 0], [x+0.11, y+d*0.17, 0.03], [x+0.29, y+d*0.23, 0]], 0.035, wood);
+          const bud = add(new T.OctahedronGeometry(0.086), gem, x+0.29, y+d*0.23);
+          bud.scale.set(1.35, 0.7, 0.8);
+        });
+        coil(-0.99, -0.39, 0.106, 2, 0, 0.026, wood);
+      } else if (style === "crescent") {
+        shaft(0.10, 1.0, 0.082, 0.1, 6, wood);
+        for (const side of [-1, 1]) {
+          tube([[0.56, 0, 0], [0.77, side*0.27, 0], [1.08, side*0.34, 0], [1.37, side*0.12, 0]], 0.057, metal);
+        }
+        add(new T.OctahedronGeometry(0.17), gem, 1.15);
+        shaft(-0.95, 0.16, 0.13, 0.10, 6, metal);
+      } else if (style === "orbit") {
+        shaft(-0.13, 0.50, 0.13, 0.055, 8, wood);
+        for (const phase of [0, Math.PI]) coil(-0.35, 0.91, 0.14, 1, phase, 0.054, metal);
+        for (const tilt of [-0.85, 0.85]) {
+          const ring = add(new T.TorusGeometry(0.34, 0.032, 8, 32), metal, 1.14);
+          ring.rotation.y = tilt;
+          ring.rotation.x = tilt * 0.68;
+        }
+        const crystal = add(new T.OctahedronGeometry(0.19), gem, 1.15);
+        crystal.scale.x = 1.35;
+        add(new T.OctahedronGeometry(0.15), metal, -1.08);
+      } else {
+        shaft(0.38, 1.53, 0.068, 0.022, 12, wood);
+        for (const x of [-0.97, -0.43]) shaft(x, 0.065, 0.104, 0.104, 12, metal);
+      }
+      add(new T.SphereGeometry(0.047, 10, 8), gem, 1.15);
+      const halo = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: coreHex, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false }));
+      halo.scale.set(0.50, 0.50, 1);
+      halo.position.x = 1.15;
+      g.add(halo);
       return g;
+    }
+
+    removeWand(wand) {
+      if (!wand) return;
+      if (this.bond?.points.parent === wand) this.clearBond();
+      wand.parent?.remove(wand);
+      const materials = new Set(), geometries = new Set();
+      wand.traverse(o => {
+        if (o.isMesh) geometries.add(o.geometry);
+        if (o.material) materials.add(o.material);
+      });
+      geometries.forEach(g => g.dispose());
+      materials.forEach(m => m.dispose());
+    }
+
+    equipWand(wizard, look) {
+      const key = [look.form,look.wood,look.core].join("/");
+      if (wizard.look === key) return;
+      const catalog = root.MagicCatalog;
+      const wood = catalog.WOODS.find(w => w.id === look.wood) || catalog.WOODS[0];
+      const next = this.buildWandMesh(wood.tone, catalog.CORES[look.core]?.aura || "#ffdf96", look.form);
+      next.position.copy(wizard.wand.position);
+      next.rotation.copy(wizard.wand.rotation);
+      next.scale.copy(wizard.wand.scale);
+      this.removeWand(wizard.wand);
+      wizard.armPivot.add(next);
+      wizard.wand = next;
+      wizard.look = key;
     }
 
     buildCeremonyStage() {
@@ -438,67 +517,70 @@
       this.revealedWand = null;
     }
 
-    showRevealedWand(woodHex, coreHex) {
-      if (this.revealedWand) {
-        this.ceremonyGroup.remove(this.revealedWand);
-      }
-      this.revealedWand = this.buildWandMesh(woodHex, coreHex);
+    showRevealedWand(woodHex, coreHex, style) {
+      this.removeWand(this.revealedWand);
+      this.revealedWand = this.buildWandMesh(woodHex, coreHex, style);
       this.revealedWand.position.set(0, 2.05, 0.35);
-      this.revealedWand.scale.setScalar(1.35);
+      this.revealedWand.scale.setScalar(0.82);
       this.ceremonyGroup.add(this.revealedWand);
     }
 
     buildPassportModel() {
+      // Held upright like a wand: long edge vertical, screen turned to the left,
+      // the three keys on the edge that faces the player, thumb on the middle key.
+      // The bottom key is OK; holding it for 3 s leaves Gamepad mode, so the game never asks for it.
       this.passportGroup = new T.Group();
-      this.passportGroup.position.set(0, 1.9, 0.4);
+      this.passportGroup.position.set(0, 1.15, 0.4);
       this.passportGroup.visible = false;
       this.scene.add(this.passportGroup);
 
-      // Chassis (resembling AI PASSPORT pocket rounded slab)
-      const bodyMat = new T.MeshStandardMaterial({ color: 0x1c2029, metalness: 0.5, roughness: 0.35 });
-      const body = new T.Mesh(new T.BoxGeometry(1.05, 1.55, 0.22), bodyMat);
-      const bezel = new T.Mesh(new T.BoxGeometry(0.92, 1.18, 0.23), new T.MeshStandardMaterial({ color: 0x090c12, metalness: 0.2, roughness: 0.2 }));
-      bezel.position.set(0, 0.1, 0);
+      const device = new T.Group();
+      device.position.y = 0.8;
+      device.rotation.y = -1.05;
+      this.passportGroup.add(device);
 
-      // Live screen CanvasTexture
+      const bodyMat = new T.MeshStandardMaterial({ color: 0x1c2029, metalness: 0.5, roughness: 0.35 });
+      const body = new T.Mesh(new T.BoxGeometry(0.95, 1.6, 0.2), bodyMat);
+      const bezel = new T.Mesh(new T.BoxGeometry(0.84, 1.2, 0.21), new T.MeshStandardMaterial({ color: 0x090c12, metalness: 0.2, roughness: 0.2 }));
+      bezel.position.set(0, 0.12, 0);
+
       this.lcdCanvas = document.createElement("canvas");
       this.lcdCanvas.width = 240;
       this.lcdCanvas.height = 320;
       this.lcdTex = new T.CanvasTexture(this.lcdCanvas);
       this.lcdTex.colorSpace = T.SRGBColorSpace;
-      this.updatePassportLCD("HOLD LIKE WAND", "USB-C 朝前 · 拇指按中键");
+      this.updatePassportLCD("HOLD UPRIGHT", "Thumb on middle key");
 
       const screen = new T.Mesh(
-        new T.PlaneGeometry(0.84, 1.1),
+        new T.PlaneGeometry(0.78, 1.04),
         new T.MeshBasicMaterial({ map: this.lcdTex })
       );
-      screen.position.set(0, 0.1, 0.12);
+      screen.position.set(0, 0.12, 0.11);
 
-      // 3 bottom buttons
-      [-0.26, 0, 0.26].forEach((bx, idx) => {
-        const btn = new T.Mesh(
-          new T.CylinderGeometry(0.06, 0.06, 0.04, 16),
-          idx === 1 ? this.matGold : new T.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.4 })
-        );
-        btn.rotation.x = Math.PI / 2;
-        btn.position.set(bx, -0.6, 0.11);
-        this.passportGroup.add(btn);
+      const keyMat = new T.MeshStandardMaterial({ color: 0xf08a24, emissive: 0x5a2600, emissiveIntensity: 0.4, roughness: 0.45 });
+      this.okKeyMat = new T.MeshStandardMaterial({ color: 0xffa640, emissive: 0xff8a1a, emissiveIntensity: 0.6, roughness: 0.35 });
+      [0.62, 0.38, 0.14].forEach((ky, idx) => {
+        const key = new T.Mesh(new T.BoxGeometry(0.05, 0.17, 0.1), idx === 1 ? this.okKeyMat : keyMat);
+        key.position.set(0.49, ky, 0);
+        device.add(key);
       });
+      this.okRing = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffb54a, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+      this.okRing.scale.set(0.42, 0.42, 1);
+      this.okRing.position.set(0.55, 0.38, 0);
+      device.add(this.okRing);
 
-      // Glowing Wand Emitter Cone from top USB-C port
       const beam = new T.Mesh(
-        new T.ConeGeometry(0.18, 1.3, 16, 1, true),
-        new T.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.28, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })
+        new T.ConeGeometry(0.16, 1.2, 16, 1, true),
+        new T.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })
       );
-      beam.position.set(0, 1.45, 0);
+      beam.position.set(0, 1.42, 0);
       beam.rotation.x = Math.PI;
       const tipOrb = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
       tipOrb.scale.set(0.55, 0.55, 1);
-      tipOrb.position.set(0, 0.85, 0);
+      tipOrb.position.set(0, 0.86, 0);
 
-      this.passportGroup.add(body, bezel, screen, beam, tipOrb);
-      // Natural ~40 deg tilt toward user
-      this.passportGroup.rotation.x = -0.78;
+      device.add(body, bezel, screen, beam, tipOrb);
+      this.wandTilt = { x: 0, y: 0 };
     }
 
     updatePassportLCD(title, sub, color = "#f2d28b") {
@@ -549,101 +631,25 @@
       this.activePropId = spellId;
       this.propTriggered = false;
       this.propAnimT = 0;
+      this.practiceShot = null;
+      if (this.fxSets) this.hideFxSet(this.fxSets[2]);
       while (this.propHolder.children.length) {
         this.propHolder.remove(this.propHolder.children[0]);
       }
 
       const g = this.propHolder;
       switch (spellId) {
-        case "lumos": {
-          const ring = new T.Mesh(new T.TorusGeometry(0.85, 0.08, 12, 32), this.matGold);
-          ring.scale.set(0.78, 1.18, 1);
-          ring.position.y = 1.15;
-          const mirror = new T.Mesh(
-            new T.CircleGeometry(0.82, 32),
-            new T.MeshStandardMaterial({ color: 0x16243a, metalness: 0.92, roughness: 0.12 })
-          );
-          mirror.scale.set(0.78, 1.18, 1);
-          mirror.position.set(0, 1.15, 0.02);
-          const runeRing = new T.Mesh(
-            new T.RingGeometry(0.42, 0.48, 24),
-            new T.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.15, side: T.DoubleSide })
-          );
-          runeRing.position.set(0, 1.15, 0.04);
-          g.add(ring, mirror, runeRing);
-          g.userData = { runeRing, mirror };
-          break;
-        }
-        case "leviosa": {
-          // Cast-iron Cauldron + Quill Feather
-          const pts = [new T.Vector2(0, 0), new T.Vector2(0.55, 0.05), new T.Vector2(0.75, 0.45), new T.Vector2(0.68, 0.85), new T.Vector2(0.54, 0.95)];
-          const cauldron = new T.Mesh(new T.LatheGeometry(pts, 20), new T.MeshStandardMaterial({ color: 0x1e222b, metalness: 0.72, roughness: 0.35 }));
-          const brew = new T.Mesh(new T.CircleGeometry(0.56, 20), new T.MeshBasicMaterial({ color: 0x4cc9f0 }));
-          brew.rotation.x = -Math.PI / 2;
-          brew.position.y = 0.82;
-          const feather = new T.Mesh(new T.ConeGeometry(0.14, 0.75, 6), new T.MeshStandardMaterial({ color: 0xf7f2e8, roughness: 0.6 }));
-          feather.rotation.z = 0.9;
-          feather.position.set(-0.75, 0.35, 0.35);
-          const wrap = new T.Group();
-          wrap.add(cauldron, brew);
-          g.add(wrap, feather);
-          g.userData = { wrap, feather };
-          break;
-        }
-        case "alohomora": {
-          // Oak & Brass Chest + Articulated Lid + Coins
-          const chest = new T.Group();
-          const base = new T.Mesh(new T.BoxGeometry(1.3, 0.65, 0.85), this.matWood);
-          base.position.y = 0.32;
-          const straps = new T.Mesh(new T.BoxGeometry(1.34, 0.1, 0.89), this.matGold);
-          straps.position.y = 0.58;
-          const lidPivot = new T.Group();
-          lidPivot.position.set(0, 0.65, -0.42);
-          const lid = new T.Mesh(new T.BoxGeometry(1.32, 0.25, 0.86), this.matWood);
-          lid.position.set(0, 0.12, 0.42);
-          lidPivot.add(lid);
-          const lock = new T.Mesh(new T.TorusGeometry(0.12, 0.035, 8, 18), this.matGold);
-          lock.position.set(0, 0.56, 0.46);
-          const coins = new T.Group();
-          for (let i = 0; i < 8; i++) {
-            const coin = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.025, 14), this.matGold);
-            coin.position.set((Math.random() - 0.5) * 0.7, 0.6, (Math.random() - 0.5) * 0.4);
-            coin.rotation.set(Math.random(), Math.random(), 0);
-            coins.add(coin);
+        case "terra": {
+          const stones = new T.Group();
+          for (let i = 0; i < 6; i++) {
+            const stone = new T.Mesh(new T.DodecahedronGeometry(0.26), this.matStone);
+            const a = i * Math.PI / 3;
+            stone.position.set(0.65 * Math.cos(a), 0.13, 0.65 * Math.sin(a));
+            stone.scale.set(0.85, 1.45, 0.85);
+            stones.add(stone);
           }
-          coins.visible = false;
-          chest.add(base, straps, lidPivot, lock, coins);
-          g.add(chest);
-          g.userData = { lidPivot, lock, coins };
-          break;
-        }
-        case "verto": {
-          // Silver Goblet -> 3D Sculpted Snowy Owl
-          const gPts = [new T.Vector2(0, 0), new T.Vector2(0.32, 0.02), new T.Vector2(0.08, 0.25), new T.Vector2(0.07, 0.6), new T.Vector2(0.42, 0.95), new T.Vector2(0.38, 1.32)];
-          const goblet = new T.Mesh(new T.LatheGeometry(gPts, 24), this.matSilver);
-          const owl = new T.Group();
-          const owlMat = new T.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.5 });
-          const body = new T.Mesh(new T.SphereGeometry(0.38, 16, 14), owlMat);
-          body.scale.set(0.85, 1.25, 0.85);
-          body.position.y = 0.55;
-          const head = new T.Mesh(new T.SphereGeometry(0.28, 14, 12), owlMat);
-          head.position.y = 1.08;
-          const beak = new T.Mesh(new T.ConeGeometry(0.06, 0.14, 6), this.matGold);
-          beak.rotation.x = Math.PI / 2;
-          beak.position.set(0, 1.04, 0.28);
-          const eyeMat = new T.MeshBasicMaterial({ color: 0xffb703 });
-          const eL = new T.Mesh(new T.SphereGeometry(0.045, 8, 8), eyeMat);
-          eL.position.set(-0.1, 1.12, 0.23);
-          const eR = eL.clone();
-          eR.position.x = 0.1;
-          const wL = new T.Mesh(new T.BoxGeometry(0.65, 0.06, 0.34), owlMat);
-          wL.position.set(-0.45, 0.72, 0);
-          const wR = wL.clone();
-          wR.position.x = 0.45;
-          owl.add(body, head, beak, eL, eR, wL, wR);
-          owl.visible = false;
-          g.add(goblet, owl);
-          g.userData = { goblet, owl, wL, wR };
+          g.add(stones);
+          g.userData = { stones };
           break;
         }
         case "protego": {
@@ -651,7 +657,7 @@
           bludger.position.set(-2.4, 0.9, 0.2);
           const shield = new T.Mesh(
             new T.IcosahedronGeometry(1.15, 1),
-            new T.MeshBasicMaterial({ color: 0x69d2ff, wireframe: true, transparent: true, opacity: 0.25 })
+            new T.MeshBasicMaterial({ color: 0x7fe3a8, wireframe: true, transparent: true, opacity: 0.25 })
           );
           shield.position.y = 0.9;
           g.add(bludger, shield);
@@ -717,13 +723,48 @@
 
     triggerPractice3D(spellId) {
       this.setPracticeProp(spellId);
+      if (spellId === "protego") {
+        this.practiceImpact(spellId);
+        return;
+      }
+      // The same spell effect as in a duel flies from the caster's side to the prop, then the prop reacts.
+      const floor = spellId === "terra";
+      this.practiceShot = {
+        spell: spellId, t: 0, landed: false,
+        dur: floor ? 0.62 : spellId === "expelliarmus" ? 0.36 : 0.5,
+        lane: { from: new T.Vector3(-2.4, floor ? 0.03 : 1.75, 0.9), to: new T.Vector3(2.2, floor ? 0.03 : 1.95, 0) }
+      };
+    }
+
+    stepPracticeShot(dt) {
+      const shot = this.practiceShot;
+      if (!shot) return;
+      const set = this.fxSets[2];
+      this.hideFxSet(set);
+      shot.t += dt;
+      const f = Math.min(1, shot.t / shot.dur);
+      const linger = shot.spell === "terra" || shot.spell === "expelliarmus" ? 0.28 : 0;
+      if (f < 1 || shot.t < shot.dur + linger) {
+        this.drawSpell(set, shot.spell, shot.lane, 0, f, f < 1 ? 1 : 1 - (shot.t - shot.dur) / linger);
+      }
+      if (f >= 1 && !shot.landed) {
+        shot.landed = true;
+        this.practiceImpact(shot.spell);
+      }
+      if (shot.t > shot.dur + linger) {
+        this.practiceShot = null;
+        this.hideFxSet(set);
+      }
+    }
+
+    practiceImpact(spellId) {
       this.propTriggered = true;
       this.propAnimT = 0;
       const sp = root.MagicCatalog.byId(spellId);
       this.spellLight.color.set(sp?.color || "#ffe89e");
       this.spellLight.intensity = 9;
       this.spellLight.position.set(2.2, 2.4, 0.8);
-      if (spellId === "lumos") this.ambientBoost = 1.0;
+      if (spellId === "patronum") this.ambientBoost = 0.8;
       this.shake = spellId === "expelliarmus" || spellId === "patronum" ? 0.16 : 0.07;
       this.spawn3DBurst(new T.Vector3(2.2, 2.1, 0.2), sp?.color || "#ffe89e", 45);
       this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.28; });
@@ -767,7 +808,11 @@
       wand.scale.setScalar(0.55);
       wand.position.set(0.22, -0.42, 0.32);
       wand.rotation.y = -Math.PI / 2;
-      armPivot.add(sleeve, wand);
+      // A glow on the wand tip shows that this wizard has locked in a spell.
+      const charge = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+      charge.scale.set(0.5, 0.5, 1);
+      charge.position.set(0.22, -0.42, 0.95);
+      armPivot.add(sleeve, wand, charge);
 
       const shield = new T.Mesh(
         new T.IcosahedronGeometry(1.18, 1),
@@ -781,7 +826,7 @@
       duck.visible = false;
 
       g.add(robe, sash, head, hatGroup, armPivot, shield, duck);
-      return { group: g, armPivot, wand, shield, duck, robe, sash, castAnim: 0, hitAnim: 0 };
+      return { group: g, armPivot, wand, shield, duck, robe, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0 };
     }
 
     buildDuelStage() {
@@ -799,47 +844,34 @@
 
       this.wiz1 = this.buildWizardModel(0xe86a4a);
       this.wiz1.group.position.set(-4.1, 0.35, 0);
+      this.wiz1.group.rotation.order = "YXZ";
       this.wiz1.group.rotation.y = Math.PI / 2;
 
       this.wiz2 = this.buildWizardModel(0x57d99a);
       this.wiz2.group.position.set(4.1, 0.35, 0);
+      this.wiz2.group.rotation.order = "YXZ";
       this.wiz2.group.rotation.y = -Math.PI / 2;
 
-      // Priori Incantatem 3D Energy Clash Beams + Core
-      this.clashGroup = new T.Group();
-      this.clashGroup.visible = false;
-      this.beam1 = new T.Mesh(
-        new T.CylinderGeometry(0.08, 0.08, 1, 12),
-        new T.MeshBasicMaterial({ color: 0xff5a4a })
-      );
-      this.beam1.rotation.z = Math.PI / 2;
-      this.beam2 = new T.Mesh(
-        new T.CylinderGeometry(0.08, 0.08, 1, 12),
-        new T.MeshBasicMaterial({ color: 0x57d99a })
-      );
-      this.beam2.rotation.z = Math.PI / 2;
-      this.clashOrb = new T.Mesh(new T.SphereGeometry(0.38, 16, 16), new T.MeshBasicMaterial({ color: 0xfff5d6 }));
-      const orbHalo = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffd070, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
-      orbHalo.scale.set(2.4, 2.4, 1);
-      this.clashOrb.add(orbHalo);
-      this.clashGroup.add(this.beam1, this.beam2, this.clashOrb);
-
-      this.duelGroup.add(this.wiz1.group, this.wiz2.group, this.clashGroup);
+      this.duelGroup.add(this.wiz1.group, this.wiz2.group);
     }
 
-    spawn3DBurst(origin, colorHex, count = 30) {
+    spawn3DBurst(origin, colorHex, count = 30, opts = {}) {
+      const speed = opts.speed ?? 1;
+      const size = opts.size ?? 0.25;
       const mat = new T.SpriteMaterial({ map: this.glowTex, color: colorHex, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false });
       for (let i = 0; i < count; i++) {
         const sp = new T.Sprite(mat);
-        const s = 0.16 + Math.random() * 0.25;
+        const s = 0.16 + Math.random() * size;
         sp.scale.set(s, s, 1);
         sp.position.copy(origin);
         this.scene.add(sp);
+        const life = (opts.life ?? 1.05) * (0.5 + Math.random() * 0.5);
         this.particles.push({
           sprite: sp,
-          vel: new T.Vector3((Math.random() - 0.5) * 5.2, 0.5 + Math.random() * 4.2, (Math.random() - 0.5) * 5.2),
-          life: 0.5 + Math.random() * 0.55,
-          maxLife: 1.05
+          vel: new T.Vector3((Math.random() - 0.5) * 5.2, 0.5 + Math.random() * 4.2, (Math.random() - 0.5) * 5.2).multiplyScalar(speed),
+          gravity: opts.gravity ?? 4.2,
+          life,
+          maxLife: opts.life ?? 1.05
         });
       }
     }
@@ -878,76 +910,610 @@
       }
     }
 
-    syncPassportOrientation(roll, pitch) {
-      if (!this.passportGroup.visible) return;
-      const targetRx = -0.78 + ((roll - 25) * Math.PI) / 180 * 0.85;
-      const targetRz = (-pitch * Math.PI) / 180 * 0.75;
-      this.passportGroup.rotation.x += (targetRx - this.passportGroup.rotation.x) * 0.22;
-      this.passportGroup.rotation.z += (targetRz - this.passportGroup.rotation.z) * 0.22;
+    // xDeg: tip to the right (+); yDeg: tip toward the screen / down (+).
+    syncWandTilt(xDeg, yDeg) {
+      const clamp = v => Math.max(-50, Math.min(50, v || 0));
+      this.wandTilt.x = clamp(xDeg);
+      this.wandTilt.y = clamp(yDeg);
     }
 
-    syncDuel(duelState) {
-      if (!duelState) return;
-      const now = duelState.now || performance.now();
-      this.wiz1.shield.visible = duelState.p1.shieldUntil > now;
-      this.wiz2.shield.visible = duelState.p2.shieldUntil > now;
-      this.wiz1.duck.visible = duelState.p1.polymorphUntil > now;
-      this.wiz2.duck.visible = duelState.p2.polymorphUntil > now;
-      this.wiz1.wand.visible = duelState.p1.disarmedUntil <= now && duelState.p1.polymorphUntil <= now;
-      this.wiz2.wand.visible = duelState.p2.disarmedUntil <= now && duelState.p2.polymorphUntil <= now;
+    resetTrials() {
+      this.clearBond();
+      this.houseGlow = null;
+      this.removeWand(this.trialWand?.mesh);
+      this.trialWand = null;
+      this.removeWand(this.revealedWand);
+      this.revealedWand = null;
+      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; });
+    }
 
-      // Sync flying bolt meshes
-      while (this.duelBolts.length < duelState.projectiles.length) {
-        const grp = new T.Group();
-        const orb = new T.Mesh(new T.SphereGeometry(0.22, 12, 12), new T.MeshBasicMaterial({ color: 0xffffff }));
-        const halo = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xff6b6b, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-        halo.scale.set(1.6, 1.6, 1);
-        const light = new T.PointLight(0xff6b6b, 4.5, 6);
-        grp.add(orb, halo, light);
-        this.duelGroup.add(grp);
-        this.duelBolts.push({ grp, orb, halo, light });
-      }
-      this.duelBolts.forEach((b, i) => {
-        const p = duelState.projectiles[i];
-        if (!p) {
-          b.grp.visible = false;
-          return;
-        }
-        b.grp.visible = true;
-        const x = -3.7 + p.progress * 7.4;
-        const y = 1.45 + Math.sin(p.progress * Math.PI) * (p.spell.id === "leviosa" ? 1.4 : 0.25);
-        b.grp.position.set(x, y, 0.15);
-        b.halo.material.color.set(p.spell.color);
-        b.light.color.set(p.spell.color);
+    presentTrialWand(idx, woodHex, coreHex, style) {
+      this.removeWand(this.trialWand?.mesh);
+      this.wandCases.forEach((c, i) => { c.open = i === idx ? 1 : 0; c.hovered = false; });
+      const box = this.wandCases[idx].group.position;
+      const mesh = this.buildWandMesh(woodHex, coreHex, style);
+      mesh.scale.setScalar(0.62);
+      mesh.position.set(box.x, box.y + 0.12, box.z);
+      this.ceremonyGroup.add(mesh);
+      this.trialWand = { mesh, idx, mode: "rise", t: 0, home: mesh.position.clone() };
+    }
+
+    trialTipWorld() {
+      const tip = new T.Vector3(1.15, 0, 0);
+      return this.trialWand ? this.trialWand.mesh.localToWorld(tip) : new T.Vector3(0, 1.8, 0);
+    }
+
+    trialMisfire() {
+      if (!this.trialWand) return;
+      const tip = this.trialTipWorld();
+      this.spawn3DBurst(tip, 0xff4a2e, 60, { speed: 1.5 });
+      this.spawn3DBurst(tip, 0xffb03a, 30, { speed: 1.2 });
+      this.spellLight.color.set(0xff5a3a);
+      this.spellLight.intensity = 11;
+      this.spellLight.position.copy(tip).add(new T.Vector3(0, 0.4, 0.6));
+      this.shake = 0.24;
+      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.6; });
+      this.trialWand.mode = "jitter";
+      this.trialWand.t = 0;
+    }
+
+    trialFizzle() {
+      if (!this.trialWand) return;
+      const tip = this.trialTipWorld();
+      this.spawn3DBurst(tip, 0x8a8f99, 26, { speed: 0.35, gravity: -0.6, life: 1.6, size: 0.45 });
+      this.trialWand.mode = "sag";
+      this.trialWand.t = 0;
+    }
+
+    clearBond() {
+      const bond = this.bond;
+      if (!bond) return;
+      bond.points.parent.remove(bond.points);
+      bond.points.geometry.dispose();
+      bond.points.material.dispose();
+      this.bond = null;
+    }
+
+    trialChosen(coreHex) {
+      if (!this.trialWand) return;
+      const tw = this.trialWand;
+      tw.mode = "chosen";
+      tw.t = 0;
+      tw.from = tw.mesh.position.clone();
+      this.ambientBoost = 0.36;
+      this.spellLight.color.set(0xffd27a);
+      this.clearBond();
+      const geometry = new T.BufferGeometry();
+      const count = 42;
+      const positions = new Float32Array(count * 3);
+      const colours = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) new T.Color(i % 4 ? 0xffdf96 : coreHex).toArray(colours, i * 3);
+      geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new T.BufferAttribute(colours, 3));
+      const points = new T.Points(geometry, new T.PointsMaterial({ map: this.glowTex, vertexColors: true, size: 0.095,
+        transparent: true, depthWrite: false, opacity: 0, blending: T.AdditiveBlending }));
+      points.frustumCulled = false;
+      points.position.x = 1.15;
+      tw.mesh.add(points);
+      this.bond = { points, positions, age: 0, tip: new T.Vector3() };
+    }
+
+    // A soft house-coloured light around the chosen wand while picking a house.
+    setHouseGlow(hex) {
+      this.houseGlow = hex;
+    }
+
+    houseChosen(hex) {
+      this.houseGlow = hex;
+      this.ambientBoost = Math.max(this.ambientBoost, 0.7);
+      this.spellLight.intensity = 14;
+      this.spawn3DBurst(new T.Vector3(0, 2.05, 0.35), hex, 70, { speed: 0.9 });
+      this.spawn3DBurst(new T.Vector3(0, 2.05, 0.35), 0xffe49e, 30, { speed: 0.6 });
+      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.3; });
+    }
+
+    // ---------- Duel spell effects ----------
+    // Each spell keeps one look everywhere: the lesson prop, practice and both sides of a duel.
+    buildSpellFx() {
+      this.fxColors = Object.fromEntries(root.MagicElements.elements.map(e => [e.spell, new T.Color(e.color)]));
+      this.unitBeam = new T.CylinderGeometry(1, 1, 1, 7, 1, true);
+      this.fxTmp = [new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3()];
+      this.fxSets = [this.makeFxSet(this.duelGroup), this.makeFxSet(this.duelGroup), this.makeFxSet(this.practiceGroup)];
+      this.clashFx = this.makeClashFx();
+      this.practiceShot = null;
+      this.holdProgress = 0;
+      this.clashSparkAt = 0;
+    }
+
+    makeFxSet(parent) {
+      const C = this.fxColors;
+      const set = { parts: [] };
+      const additive = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false });
+      const part = name => {
+        const group = new T.Group();
+        group.visible = false;
+        parent.add(group);
+        const p = { group, mats: [] };
+        set[name] = p;
+        set.parts.push(p);
+        return p;
+      };
+      const sprite = (p, color, size, opacity, holder = p.group) => {
+        const s = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false }));
+        s.scale.set(size, size, 1);
+        holder.add(s);
+        p.mats.push({ m: s.material, base: opacity });
+        return s;
+      };
+      const track = (p, material) => {
+        p.mats.push({ m: material, base: material.opacity });
+        return material;
+      };
+
+      // Starbolt (metal): a silver meteor with a fading tail.
+      const bolt = part("bolt");
+      bolt.core = new T.Mesh(new T.OctahedronGeometry(0.2), track(bolt, additive(0xffffff, 0.95)));
+      bolt.core.scale.set(2.8, 0.75, 0.75);
+      bolt.group.add(bolt.core);
+      sprite(bolt, C.stupefy, 1.3, 0.95);
+      for (let i = 0; i < 7; i++) sprite(bolt, C.stupefy, 0.62 - i * 0.06, 0.75 - i * 0.09).position.x = -(i + 1) * 0.24;
+
+      // Thunder Snatch (fire): jagged orange lightning from the wand tip.
+      const zap = part("zap");
+      const outer = track(zap, additive(C.expelliarmus, 0.6)), inner = track(zap, additive(0xfff1c2, 0.95));
+      zap.segs = Array.from({ length: 9 }, () => {
+        const pair = [new T.Mesh(this.unitBeam, outer), new T.Mesh(this.unitBeam, inner)];
+        zap.group.add(...pair);
+        return pair;
+      });
+      zap.glow = sprite(zap, C.expelliarmus, 1.15, 0.9);
+
+      // Earth Seal (earth): stone spikes burst out of the floor along the way.
+      const rock = new T.MeshStandardMaterial({ color: 0x8a6a45, emissive: C.terra, emissiveIntensity: 0.22, roughness: 0.8 });
+      const spikeGeo = new T.ConeGeometry(0.17, 0.8, 5);
+      spikeGeo.translate(0, 0.4, 0);
+      const spikes = part("spikes");
+      spikes.cones = Array.from({ length: 13 }, () => {
+        const cone = new T.Mesh(spikeGeo, rock);
+        cone.castShadow = true;
+        spikes.group.add(cone);
+        return cone;
+      });
+      spikes.glow = sprite(spikes, C.terra, 1.0, 0.85);
+      const pillarGeo = new T.CylinderGeometry(0.15, 0.22, 1.35, 6);
+      pillarGeo.translate(0, 0.675, 0);
+      const pillars = part("pillars");
+      pillars.cols = Array.from({ length: 6 }, (_, i) => {
+        const col = new T.Mesh(pillarGeo, rock);
+        const a = (i / 6) * Math.PI * 2;
+        col.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
+        col.rotation.set(Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18);
+        col.castShadow = true;
+        pillars.group.add(col);
+        return col;
       });
 
-      // Clash beam sync
-      if (duelState.clash) {
-        this.clashGroup.visible = true;
-        const clashX = -3.6 + duelState.clash.pos * 7.2;
-        this.clashOrb.position.set(clashX, 1.45, 0.15);
-        const len1 = Math.max(0.2, clashX - -3.6);
-        const len2 = Math.max(0.2, 3.6 - clashX);
-        this.beam1.scale.set(1, len1, 1);
-        this.beam1.position.set(-3.6 + len1 / 2, 1.45, 0.15);
-        this.beam1.material.color.set(duelState.clash.p1Color);
-        this.beam2.scale.set(1, len2, 1);
-        this.beam2.position.set(3.6 - len2 / 2, 1.45, 0.15);
-        this.beam2.material.color.set(duelState.clash.p2Color);
-        this.spellLight.color.set(0xffe088);
-        this.spellLight.intensity = 8 + Math.sin(this.time * 24) * 2.5;
-        this.spellLight.position.set(clashX, 1.6, 0.5);
-      } else {
-        this.clashGroup.visible = false;
+      // Star Halo (water): a spinning ring of starlight.
+      const halo = part("halo");
+      halo.ring = new T.Group();
+      halo.group.add(halo.ring);
+      halo.ring.add(new T.Mesh(new T.TorusGeometry(0.42, 0.055, 10, 48), track(halo, additive(C.patronum, 0.95))));
+      sprite(halo, C.patronum, 1.3, 0.5);
+      halo.sparks = Array.from({ length: 6 }, () => sprite(halo, 0xe8f8ff, 0.24, 0.95, halo.ring));
+
+      // Starshield (wood): a green dome in front of the caster.
+      const shield = part("shield");
+      const domeGeo = new T.IcosahedronGeometry(1, 1);
+      shield.dome = new T.Group();
+      shield.group.add(shield.dome);
+      shield.dome.add(new T.Mesh(domeGeo, track(shield, new T.MeshBasicMaterial({ color: C.protego, wireframe: true, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false }))));
+      shield.dome.add(new T.Mesh(domeGeo, track(shield, new T.MeshBasicMaterial({ color: C.protego, transparent: true, opacity: 0.13, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }))));
+      return set;
+    }
+
+    makeClashFx() {
+      const additive = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false });
+      const group = new T.Group();
+      group.visible = false;
+      this.duelGroup.add(group);
+      const beams = [0, 1].map(() => {
+        const beam = { outer: new T.Mesh(this.unitBeam, additive(0xffffff, 0.6)), inner: new T.Mesh(this.unitBeam, additive(0xffffff, 0.95)) };
+        group.add(beam.outer, beam.inner);
+        return beam;
+      });
+      const ring = new T.Group();
+      const ringMat = additive(0xffffff, 0.95);
+      const big = new T.Mesh(new T.TorusGeometry(0.42, 0.075, 10, 48), ringMat);
+      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.04, 8, 36), ringMat);
+      const glow = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+      ring.add(big, small, glow);
+      group.add(ring);
+      return { group, beams, ring, big, small, glow, ringMat };
+    }
+
+    setAlpha(p, alpha) {
+      for (const { m, base } of p.mats) m.opacity = base * Math.max(0, Math.min(1, alpha));
+    }
+
+    hideFxSet(set) {
+      for (const p of set.parts) p.group.visible = false;
+    }
+
+    placeBeam(mesh, a, b, radius) {
+      const dir = this.fxTmp[3].subVectors(b, a);
+      const len = dir.length();
+      mesh.visible = len > 1e-3;
+      if (!mesh.visible) return;
+      mesh.position.addVectors(a, b).multiplyScalar(0.5);
+      mesh.scale.set(radius, len, radius);
+      mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.multiplyScalar(1 / len));
+    }
+
+    // Draws one travelling spell; f0 is where this leg started, f is the head, both along the lane.
+    drawSpell(set, spell, lane, f0, f, alpha) {
+      const [head, origin, dir] = this.fxTmp;
+      head.copy(lane.from).lerp(lane.to, f);
+      origin.copy(lane.from).lerp(lane.to, f0);
+      dir.subVectors(lane.to, lane.from).multiplyScalar(f >= f0 ? 1 : -1).normalize();
+      if (spell === "stupefy") {
+        const p = set.bolt;
+        p.group.visible = true;
+        p.group.position.copy(head);
+        p.group.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), dir);
+        p.core.rotation.x = this.time * 9;
+        this.setAlpha(p, alpha);
+      } else if (spell === "expelliarmus") {
+        const p = set.zap;
+        p.group.visible = true;
+        const seed = Math.floor(this.time * 24);
+        const px = -(head.y - origin.y), py = head.x - origin.x, pl = Math.hypot(px, py) || 1;
+        const reach = Math.min(1, origin.distanceTo(head) / 2);
+        const a = new T.Vector3().copy(origin), b = new T.Vector3();
+        p.segs.forEach((pair, i) => {
+          b.lerpVectors(origin, head, (i + 1) / p.segs.length);
+          if (i < p.segs.length - 1) {
+            const o = (rnd(seed, i) - 0.5) * 0.6 * reach;
+            b.x += (px / pl) * o;
+            b.y += (py / pl) * o;
+            b.z += (rnd(i, seed) - 0.5) * 0.25 * reach;
+          }
+          this.placeBeam(pair[0], a, b, 0.075);
+          this.placeBeam(pair[1], a, b, 0.026);
+          a.copy(b);
+        });
+        p.glow.position.copy(head);
+        this.setAlpha(p, alpha * (0.75 + 0.25 * rnd(seed, 99)));
+      } else if (spell === "terra") {
+        const p = set.spikes;
+        p.group.visible = true;
+        const reach = Math.abs(head.x - origin.x);
+        p.cones.forEach((cone, i) => {
+          const d = 0.25 + i * 0.58;
+          const ahead = reach - d;
+          cone.visible = ahead > -0.02 && reach > 0.01;
+          if (!cone.visible) return;
+          cone.position.lerpVectors(origin, head, d / reach);
+          cone.position.z += (rnd(i, 7) - 0.5) * 0.4;
+          const rise = smooth(ahead / 0.3 + 0.2) * (1 - smooth((ahead - 2.2) / 0.7));
+          cone.scale.set(1, Math.max(0.01, rise * (0.75 + 0.5 * rnd(i, 3)) * alpha), 1);
+          cone.rotation.z = (rnd(i, 5) - 0.5) * 0.5;
+        });
+        p.glow.position.copy(head);
+        p.glow.position.y += 0.08;
+        this.setAlpha(p, alpha);
+      } else if (spell === "patronum") {
+        const p = set.halo;
+        p.group.visible = true;
+        p.group.position.copy(head);
+        p.group.position.y += Math.sin(this.time * 6) * 0.04;
+        p.group.scale.setScalar(0.8 + Math.abs(f - f0) * 0.45);
+        p.ring.rotation.set(0, dir.x > 0 ? 0.95 : -0.95, 0);
+        p.sparks.forEach((s, i) => {
+          const a = this.time * 5 + (i * Math.PI) / 3;
+          s.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0);
+        });
+        this.setAlpha(p, alpha);
       }
+    }
+
+    drawShield(set, x, k, flare, alpha) {
+      const p = set.shield;
+      p.group.visible = k > 0.01 && alpha > 0.01;
+      if (!p.group.visible) return;
+      p.group.position.set(x, 1.45, 0.05);
+      p.group.scale.set(0.42 * k, 1.15 * k, 1.15 * k);
+      p.dome.rotation.x = this.time * 0.7;
+      p.mats[0].m.opacity = (0.55 + 0.45 * flare) * alpha;
+      p.mats[1].m.opacity = (0.13 + 0.32 * flare) * alpha;
+    }
+
+    lane(side, spell) {
+      const dir = side ? -1 : 1;
+      const floor = spell === "terra";
+      return {
+        from: new T.Vector3(-FX.TIP_X * dir, floor ? FX.FLOOR : 1.92, floor ? 0.1 : -0.45 * dir),
+        to: new T.Vector3(FX.END_X * dir, floor ? FX.FLOOR : 1.55, 0)
+      };
+    }
+
+    /* spec.moves: [left spell, right spell]. Works out when each spell meets, breaks, is blocked
+     * or lands, so the screen always shows the outcome the duel engine scored. */
+    planExchange(spec) {
+      const E = root.MagicElements;
+      const moves = spec.moves;
+      const el = moves.map(id => E.bySpell[id].id);
+      const rel = spec.rel || [E.relation(el[0], el[1]), E.relation(el[1], el[0])];
+      const plan = { moves, rel, shots: [null, null], shields: [null, null], events: [], clash: rel[0] === "clash" };
+      if (plan.clash) return plan;
+      const C = FX.CAST;
+      const speed = s => FX.SPEED[moves[s]] / FX.TRAVEL;
+      for (const s of [0, 1]) {
+        if (moves[s] === "protego") plan.shields[s] = { up: C, breakAt: Infinity, flare: [] };
+        else plan.shots[s] = { spell: moves[s], lane: this.lane(s, moves[s]), legs: [], hit: null };
+      }
+      const leg = (s, f0, f1, t0, v) => {
+        const t1 = t0 + Math.abs(f1 - f0) / v;
+        plan.shots[s].legs.push({ f0, f1, t0, t1 });
+        return t1;
+      };
+      const ev = (kind, side, at, extra = {}) => {
+        const e = { id: "e" + plan.events.length, kind, side, at, ...extra };
+        plan.events.push(e);
+        return e;
+      };
+      const shieldX = s => (s ? 1 : -1) * FX.SHIELD_FRONT;
+      const r = rel[0];
+      if (r === "trade") {
+        for (const s of [0, 1]) plan.shots[s].hit = ev("hit", 1 - s, leg(s, 0, 1, C, speed(s)), { spell: moves[s], from: s });
+      } else if (r === "counter" || r === "countered") {
+        const w = r === "counter" ? 0 : 1, l = 1 - w;
+        const tm = (2 * FX.TIP_X) / (LANE_LEN * (speed(0) + speed(1)));
+        leg(l, 0, speed(l) * tm, C, speed(l));
+        const lane = plan.shots[w].lane;
+        ev("break", l, C + tm, { spell: moves[l], by: moves[w], x: lane.from.x + (lane.to.x - lane.from.x) * speed(w) * tm });
+        plan.shots[w].hit = ev("hit", l, leg(w, 0, 1, C, speed(w)), { spell: moves[w], from: w });
+      } else if (r === "pierce" || r === "pierced") {
+        const w = r === "pierce" ? 0 : 1, l = 1 - w;
+        const tb = leg(w, 0, SHIELD_F, C, speed(w));
+        plan.shields[l].breakAt = tb;
+        ev("break", l, tb, { spell: moves[l], by: moves[w], x: shieldX(l) });
+        plan.shots[w].hit = ev("hit", l, leg(w, SHIELD_F, 1, tb, speed(w)), { spell: moves[w], from: w });
+      } else {
+        // block / blocked / reflect / reflected: the attacker's spell stops at the shield.
+        const sh = r === "block" || r === "reflect" ? 0 : 1, a = 1 - sh;
+        const reflect = r === "reflect" || r === "reflected";
+        const tb = leg(a, 0, SHIELD_F, C, speed(a));
+        plan.shields[sh].flare.push(tb);
+        ev("block", sh, tb, { spell: moves[a], reflect, x: shieldX(sh) });
+        if (reflect) plan.shots[a].hit = ev("hit", a, leg(a, SHIELD_F, -0.12, tb, FX.RETURN), { spell: moves[a], from: a, reflected: true });
+      }
+      ev("done", -1, Math.max(...plan.events.map(e => e.at)) + 0.95);
+      plan.events.sort((x, y) => x.at - y.at);
+      return plan;
+    }
+
+    clashEvents(spec, plan) {
+      const cl = spec.clash || {};
+      const lockAt = FX.CAST + FX.LOCK;
+      const list = [{ id: "c-lock", kind: "lock", side: -1, at: lockAt }];
+      if (cl.endT != null) {
+        const end = Math.max(cl.endT, lockAt);
+        if (cl.winner >= 0) {
+          list.push({ id: "c-hit", kind: "hit", side: 1 - cl.winner, from: cl.winner, spell: "clash", at: end + 0.45 });
+          list.push({ id: "c-done", kind: "done", side: -1, at: end + 1.25 });
+        } else {
+          list.push({ id: "c-even", kind: "break", side: -1, spell: plan.moves[0], at: end, x: this.clashX(cl.pos) });
+          list.push({ id: "c-done", kind: "done", side: -1, at: end + 1.0 });
+        }
+      }
+      return list;
+    }
+
+    clashX(pos) {
+      return -3.3 + 6.6 * Math.max(0.08, Math.min(0.92, pos ?? 0.5));
+    }
+
+    // Same spell on both sides: two beams lock, and the ring between them shows who is pushing harder.
+    drawClash(spec, plan, t) {
+      const cf = this.clashFx, cl = spec.clash || {};
+      const lockAt = FX.CAST + FX.LOCK;
+      if (t < FX.CAST) return;
+      const color = this.fxColors[plan.moves[0]];
+      const colors = spec.colors || [0xffd27a, 0x7fd0ff];
+      const tips = [new T.Vector3(-FX.TIP_X, 1.92, -0.45), new T.Vector3(FX.TIP_X, 1.92, 0.45)];
+      const centre = new T.Vector3(0, 1.85 + Math.sin(this.time * 23) * 0.035, 0);
+      let ringOn = true;
+      const ends = [centre.clone(), centre.clone()];
+      const beamOn = [true, true];
+      if (t < lockAt) {
+        const k = smooth((t - FX.CAST) / FX.LOCK);
+        ends[0].x = -FX.TIP_X * (1 - k);
+        ends[1].x = FX.TIP_X * (1 - k);
+        ringOn = false;
+      } else if (cl.endT == null || t < cl.endT) {
+        centre.x = this.clashX(cl.pos);
+        ends[0].copy(centre);
+        ends[1].copy(centre);
+      } else if (cl.winner >= 0) {
+        const k = smooth((t - cl.endT) / 0.45);
+        if (k >= 1) return;
+        centre.x = this.clashX(cl.pos) + ((cl.winner === 0 ? FX.END_X : -FX.END_X) - this.clashX(cl.pos)) * k;
+        centre.y = 1.85 - 0.3 * k;
+        ends[cl.winner].copy(centre);
+        beamOn[1 - cl.winner] = false;
+      } else return;
+      cf.group.visible = true;
+      cf.beams.forEach((beam, i) => {
+        beam.outer.visible = beam.inner.visible = beamOn[i];
+        if (!beamOn[i]) return;
+        beam.outer.material.color.setHex(colors[i]);
+        const wobble = 1 + Math.sin(this.time * 31 + i * 2) * 0.18;
+        this.placeBeam(beam.outer, tips[i], ends[i], 0.09 * wobble);
+        this.placeBeam(beam.inner, tips[i], ends[i], 0.032);
+      });
+      cf.ring.visible = true;
+      cf.ring.position.copy(centre);
+      cf.ringMat.color.copy(color);
+      cf.glow.material.color.copy(color);
+      const pulse = 1 + Math.sin(this.time * 14) * 0.12;
+      cf.big.visible = cf.small.visible = ringOn;
+      cf.big.rotation.z = this.time * 3;
+      cf.small.rotation.set(0.5, 0, -this.time * 5);
+      cf.ring.scale.setScalar(ringOn ? pulse : 0.55);
+      cf.glow.scale.set(1.7 * pulse, 1.7 * pulse, 1);
+      if (ringOn && this.time - this.clashSparkAt > 0.06) {
+        this.clashSparkAt = this.time;
+        this.spawn3DBurst(centre, color, 3, { speed: 0.55, life: 0.45, size: 0.1, gravity: 1 });
+      }
+    }
+
+    knockWand(wiz, dt) {
+      const k = Math.min(1, dt / 0.85);
+      wiz.wand.position.set(0.22, -0.42 + Math.sin(k * Math.PI) * 1.5 - 0.8 * k, 0.32 - 1.9 * k);
+      wiz.wand.rotation.set(Math.min(dt, 0.85) * 15, -Math.PI / 2, 0);
+    }
+
+    homeWand(wiz) {
+      wiz.wand.position.set(0.22, -0.42, 0.32);
+      wiz.wand.rotation.set(0, -Math.PI / 2, 0);
+    }
+
+    /* Stateless per frame: the app owns the clock t (seconds since both spells were revealed),
+     * so a paused duel freezes. Events fire once each through spec.fired and spec.onEvent. */
+    renderExchange(spec, t) {
+      const plan = spec.plan || (spec.plan = this.planExchange(spec));
+      this.hideFxSet(this.fxSets[0]);
+      this.hideFxSet(this.fxSets[1]);
+      this.clashFx.group.visible = false;
+      const events = plan.clash ? this.clashEvents(spec, plan) : plan.events;
+      const done = events.find(e => e.kind === "done")?.at ?? Infinity;
+      for (const s of [0, 1]) {
+        const set = this.fxSets[s];
+        const shot = plan.shots[s];
+        if (shot) {
+          const legs = shot.legs, lastLeg = legs[legs.length - 1];
+          let leg = legs.find(l => t >= l.t0 && t < l.t1), f, alpha = 1;
+          if (leg) f = leg.f0 + ((leg.f1 - leg.f0) * (t - leg.t0)) / (leg.t1 - leg.t0);
+          else if (t >= lastLeg.t1) {
+            const linger = shot.hit && (shot.spell === "stupefy" || shot.spell === "patronum") ? 0 : FX.FADE * (shot.spell === "terra" ? 2.5 : 1);
+            leg = lastLeg;
+            f = leg.f1;
+            alpha = linger ? 1 - (t - leg.t1) / linger : 0;
+          }
+          if (leg && alpha > 0) this.drawSpell(set, shot.spell, shot.lane, leg.f0, f, alpha);
+        }
+        const sh = plan.shields[s];
+        if (sh && t >= sh.up && t < sh.breakAt) {
+          const flare = sh.flare.reduce((m, at) => Math.max(m, t >= at ? 1 - Math.min(1, (t - at) / 0.45) : 0), 0);
+          this.drawShield(set, (s ? 1 : -1) * FX.SHIELD_X, smooth((t - sh.up) / 0.16), flare, 1 - smooth((t - (done - 0.4)) / 0.35));
+        }
+      }
+      for (const s of [0, 1]) {
+        const wiz = s ? this.wiz2 : this.wiz1;
+        let lift = smooth(t / FX.CAST) * (1 - smooth((t - (done - 0.5)) / 0.4));
+        let lean = 0;
+        this.homeWand(wiz);
+        for (const e of events) {
+          if (e.kind !== "hit" || e.side !== s || t < e.at) continue;
+          const dt = t - e.at;
+          lean = -0.42 * (dt < 0.1 ? dt / 0.1 : Math.max(0, 1 - (dt - 0.1) / 0.55));
+          lift *= 1 - smooth(dt / 0.3);
+          const set = this.fxSets[e.from];
+          if (e.spell === "terra") this.drawPillars(set, s ? 4.1 : -4.1, smooth(dt / 0.18) * (1 - smooth((t - (done - 0.35)) / 0.3)));
+          else if (e.spell === "expelliarmus") this.knockWand(wiz, dt);
+          else if (e.spell === "patronum" && dt < 0.75) {
+            const p = set.halo;
+            p.group.visible = true;
+            p.group.position.set(s ? 4.1 : -4.1, 1.45, 0);
+            p.group.scale.setScalar(1.25 + dt * 2.6);
+            p.ring.rotation.set(0, 0.5, this.time * 4);
+            this.setAlpha(p, 1 - dt / 0.75);
+          }
+        }
+        const locked = plan.clash && t >= FX.CAST + FX.LOCK && (spec.clash?.endT == null || t < spec.clash.endT);
+        wiz.pose = { lift, lean, shake: locked ? 0.05 : 0 };
+      }
+      if (plan.clash) this.drawClash(spec, plan, t);
+      const fired = spec.fired || (spec.fired = new Set());
+      for (const e of events) {
+        if (t < e.at || fired.has(e.id)) continue;
+        fired.add(e.id);
+        this.fireEvent(e, plan);
+        spec.onEvent?.(e);
+      }
+    }
+
+    drawPillars(set, x, k) {
+      const p = set.pillars;
+      p.group.visible = k > 0.01;
+      p.group.position.set(x, FX.FLOOR, 0);
+      p.cols.forEach((col, i) => col.scale.set(1, Math.max(0.01, k * (0.8 + 0.4 * rnd(i, 11))), 1));
+    }
+
+    fireEvent(e, plan) {
+      const color = id => this.fxColors[id === "clash" ? plan.moves[0] : id] || new T.Color(0xffe49e);
+      const flash = (at, c, power) => {
+        this.spellLight.color.copy(c);
+        this.spellLight.position.copy(at).add(new T.Vector3(0, 0.6, 1));
+        this.spellLight.intensity = Math.max(this.spellLight.intensity, power);
+      };
+      if (e.kind === "hit") {
+        const at = new T.Vector3(e.side ? 4.0 : -4.0, 1.5, 0);
+        this.spawn3DBurst(at, color(e.spell), 46, { speed: 1.25 });
+        this.spawn3DBurst(at, 0xffffff, 14, { speed: 0.8, size: 0.18 });
+        this.shake = Math.max(this.shake, 0.26);
+        flash(at, color(e.spell), 14);
+      } else if (e.kind === "break") {
+        const at = new T.Vector3(e.x ?? 0, e.spell === "terra" ? 0.6 : 1.8, 0);
+        this.spawn3DBurst(at, color(e.spell), 36, { speed: 1.1 });
+        if (e.by) this.spawn3DBurst(at, color(e.by), 18, { speed: 0.7 });
+        this.shake = Math.max(this.shake, 0.12);
+        flash(at, color(e.by || e.spell), 9);
+      } else if (e.kind === "block") {
+        const at = new T.Vector3(e.x, e.spell === "terra" ? 0.7 : 1.75, 0.1);
+        this.spawn3DBurst(at, this.fxColors.protego, 26, { speed: 0.8 });
+        this.spawn3DBurst(at, color(e.spell), 16, { speed: 0.6 });
+        this.shake = Math.max(this.shake, 0.08);
+        flash(at, this.fxColors.protego, 7);
+      } else if (e.kind === "lock") {
+        const at = new T.Vector3(0, 1.85, 0);
+        this.spawn3DBurst(at, color(plan.moves[0]), 40, { speed: 1 });
+        this.shake = Math.max(this.shake, 0.14);
+        flash(at, color(plan.moves[0]), 10);
+      }
+    }
+
+    clearExchange() {
+      this.hideFxSet(this.fxSets[0]);
+      this.hideFxSet(this.fxSets[1]);
+      this.clashFx.group.visible = false;
+      for (const wiz of [this.wiz1, this.wiz2]) {
+        wiz.pose = { lift: 0, lean: 0, shake: 0 };
+        this.homeWand(wiz);
+      }
+    }
+
+    setCharge(side, on) {
+      (side ? this.wiz2 : this.wiz1).chargeOn = !!on;
+    }
+
+    setHoldProgress(k) {
+      this.holdProgress = Math.max(0, Math.min(1, k || 0));
+    }
+
+    // Screen position (0..1 within the canvas) just above a duelling wizard's hat.
+    project(side) {
+      const v = new T.Vector3(side ? 4.1 : -4.1, 2.75, 0).project(this.camera);
+      return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
     }
 
     resize() {
       const rect = this.canvas.parentElement?.getBoundingClientRect();
-      const w = Math.max(320, Math.floor(rect?.width || window.innerWidth));
-      const h = Math.max(240, Math.floor(rect?.height || window.innerHeight));
+      const w = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(rect.height));
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
+      this.camera.zoom = Math.min(1, this.camera.aspect / 1.4);
       this.camera.updateProjectionMatrix();
     }
 
@@ -986,7 +1552,33 @@
       // Revealed Wand turntable
       if (this.revealedWand) {
         this.revealedWand.rotation.y += dt * 0.9;
-        this.revealedWand.position.y = 2.05 + Math.sin(this.time * 2.2) * 0.08;
+        const p = this.revealedWand.position;
+        const k = Math.min(1, dt * 3);
+        p.x += (0 - p.x) * k;
+        p.z += (0.35 - p.z) * k;
+        p.y += (2.05 + Math.sin(this.time * 2.2) * 0.08 - p.y) * k;
+        const sc = this.revealedWand.scale.x;
+        this.revealedWand.scale.setScalar(sc + (0.82 - sc) * k);
+      }
+
+      this.stepTrials(dt);
+
+      if (this.houseGlow != null && this.cameraMode === "wand_reveal") {
+        this.spellLight.color.setHex(this.houseGlow);
+        this.spellLight.position.set(0, 2.4, 1.1);
+        this.spellLight.intensity = Math.max(this.spellLight.intensity, 5 + Math.sin(this.time * 3) * 1.2);
+      }
+
+      if (this.passportGroup.visible) {
+        // Tip forward (toward the screen) leans the model away from the camera.
+        const rx = (-this.wandTilt.y * Math.PI) / 180;
+        const rz = (-this.wandTilt.x * Math.PI) / 180;
+        this.passportGroup.rotation.x += (rx - this.passportGroup.rotation.x) * Math.min(1, dt * 14);
+        this.passportGroup.rotation.z += (rz - this.passportGroup.rotation.z) * Math.min(1, dt * 14);
+        const hold = this.holdProgress;
+        const ring = 0.5 + hold * 0.7 + Math.sin(this.time * 6) * 0.06;
+        this.okRing.scale.set(ring, ring, 1);
+        this.okRing.material.opacity = hold > 0 ? 0.75 + hold * 0.25 : 0.5 + Math.sin(this.time * 5) * 0.4;
       }
 
       // Wand boxes hover & open lid animation
@@ -999,15 +1591,22 @@
 
       // Practice 3D prop animation
       if (this.practiceGroup.visible) {
+        this.stepPracticeShot(dt);
         this.animatePracticeProp(dt);
       }
 
-      // Duel wizard idle & shield spin
+      // Duel wizards: idle sway plus the pose set by the current exchange.
       if (this.duelGroup.visible) {
-        this.wiz1.shield.rotation.y += dt * 1.4;
-        this.wiz2.shield.rotation.y -= dt * 1.4;
-        this.wiz1.armPivot.rotation.x = Math.sin(this.time * 2) * 0.06;
-        this.wiz2.armPivot.rotation.x = Math.cos(this.time * 2) * 0.06;
+        [this.wiz1, this.wiz2].forEach((wiz, i) => {
+          const pose = wiz.pose;
+          const idle = Math.sin(this.time * 2 + i * 1.6) * 0.06;
+          wiz.armPivot.rotation.x = idle - pose.lift * 0.62 + (pose.shake ? Math.sin(this.time * 47 + i) * pose.shake : 0);
+          wiz.group.rotation.x = pose.lean;
+          const target = wiz.chargeOn ? 0.62 + Math.sin(this.time * 7) * 0.28 : 0;
+          wiz.charge.material.opacity += (target - wiz.charge.material.opacity) * Math.min(1, dt * 10);
+          const s = 0.42 + (wiz.chargeOn ? Math.sin(this.time * 7) * 0.12 : 0);
+          wiz.charge.scale.set(s, s, 1);
+        });
       }
 
       // 3D particles
@@ -1015,7 +1614,7 @@
         const p = this.particles[i];
         p.life -= dt;
         p.sprite.position.addScaledVector(p.vel, dt);
-        p.vel.y -= 4.2 * dt;
+        p.vel.y -= (p.gravity ?? 4.2) * dt;
         p.sprite.material.opacity = Math.max(0, p.life / p.maxLife);
         if (p.life <= 0) {
           this.scene.remove(p.sprite);
@@ -1024,6 +1623,64 @@
       }
 
       this.renderer.render(this.scene, this.camera);
+    }
+
+    stepTrials(dt) {
+      const tw = this.trialWand;
+      if (tw) {
+        tw.t += dt;
+        const m = tw.mesh;
+        const lift = new T.Vector3(tw.home.x, tw.home.y + 0.62, tw.home.z + 0.25);
+        if (tw.mode === "rise") {
+          const k = Math.min(1, dt * 3.2);
+          m.position.lerp(new T.Vector3(lift.x, lift.y + Math.sin(this.time * 2.4) * 0.05, lift.z), k);
+          m.rotation.z = Math.sin(this.time * 1.7) * 0.06;
+        } else if (tw.mode === "jitter") {
+          m.position.set(lift.x + (Math.random() - 0.5) * 0.08, lift.y + (Math.random() - 0.5) * 0.08, lift.z);
+          m.rotation.z = (Math.random() - 0.5) * 0.5;
+          if (tw.t > 0.9) { tw.mode = "drop"; tw.t = 0; }
+        } else if (tw.mode === "sag") {
+          m.rotation.z += (-0.35 - m.rotation.z) * Math.min(1, dt * 2);
+          if (tw.t > 1.1) { tw.mode = "drop"; tw.t = 0; }
+        } else if (tw.mode === "drop") {
+          m.position.lerp(tw.home, Math.min(1, dt * 5));
+          m.rotation.z *= Math.pow(0.05, dt);
+          if (tw.t > 0.5) this.wandCases[tw.idx].open = 0;
+        } else if (tw.mode === "chosen") {
+          const t = Math.min(1, tw.t / 1.6);
+          const e = t * t * (3 - 2 * t);
+          m.position.lerpVectors(tw.from, new T.Vector3(0, 2.05, 0.35), e);
+          m.position.y += Math.sin(e * Math.PI) * 0.4;
+          m.scale.setScalar(0.62 + (0.82 - 0.62) * e);
+          m.rotation.y = -0.35 * e;
+          m.rotation.z += (0.18 - m.rotation.z) * Math.min(1, dt * 3);
+          if (tw.t > 1.6) {
+            this.wandCases[tw.idx].open = 0;
+            this.revealedWand = m;
+            this.trialWand = null;
+          }
+        }
+      }
+
+      const bond = this.bond;
+      if (!bond) return;
+      bond.age += dt;
+      const t = bond.age;
+      if (t >= 3.9) { this.clearBond(); return; }
+      for (let j = 0; j < bond.positions.length; j += 3) {
+        const i = j / 3;
+        const a = i * 2.39996 + t * 0.42;
+        const r = 0.08 + (1 - Math.min(1, t / 1.7)) * (0.48 + i % 7 * 0.085) + Math.max(0, t - 1.7) * 0.22;
+        bond.positions[j] = r * Math.cos(a);
+        bond.positions[j + 1] = r * Math.sin(a) * 0.64 + Math.max(0, t - 1.7) * (i % 5) * 0.02;
+        bond.positions[j + 2] = r * Math.sin(i * 1.73 + t * 0.3) * 0.55;
+      }
+      bond.points.geometry.attributes.position.needsUpdate = true;
+      const fade = Math.min(1, t / 0.45, (3.9 - t) / 1.0);
+      bond.points.material.opacity = fade;
+      bond.points.getWorldPosition(bond.tip);
+      this.spellLight.position.copy(bond.tip);
+      this.spellLight.intensity = 3.5 * fade * (1 + 0.18 * Math.sin(t * 3));
     }
 
     animatePracticeProp(dt) {
@@ -1040,36 +1697,8 @@
       if (t > 5.5) this.propTriggered = false;
 
       switch (this.activePropId) {
-        case "lumos":
-          if (u.runeRing) {
-            u.runeRing.material.opacity = 0.85;
-            u.runeRing.rotation.z = t * 1.4;
-          }
-          break;
-        case "leviosa":
-          if (u.wrap) u.wrap.position.y = 0.75 + Math.sin(t * 2.4) * 0.14;
-          if (u.feather) {
-            u.feather.position.y = 1.25 + Math.sin(t * 2.8) * 0.2;
-            u.feather.rotation.y = t * 1.1;
-          }
-          break;
-        case "alohomora":
-          if (u.lidPivot) u.lidPivot.rotation.x = -Math.min(1.1, t * 2.6);
-          if (u.lock) u.lock.position.y = 0.56 + Math.min(0.6, t * 1.8);
-          if (u.coins) {
-            u.coins.visible = true;
-            u.coins.rotation.y = t * 2.2;
-            u.coins.position.y = Math.sin(Math.min(1, t) * Math.PI) * 0.55;
-          }
-          break;
-        case "verto":
-          if (u.goblet && u.owl) {
-            u.goblet.visible = false;
-            u.owl.visible = true;
-            u.owl.position.y = Math.abs(Math.sin(t * 3)) * 0.28;
-            u.wL.rotation.z = Math.sin(t * 14) * 0.45;
-            u.wR.rotation.z = -Math.sin(t * 14) * 0.45;
-          }
+        case "terra":
+          u.stones.children.forEach((s, i) => { s.position.y = 0.13 + Math.sin(Math.min(1, t * 1.6) * Math.PI / 2) * (0.3 + i % 3 * 0.15); });
           break;
         case "protego":
           if (u.shield) {

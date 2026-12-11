@@ -9,7 +9,7 @@ const MID = 2, LEFT = 4, RIGHT = 1;
 const errors = [];
 
 async function pair(browser) {
-  const page = await browser.newPage({viewport:{width:1000,height:720}});
+  const page = await browser.newPage({viewport:{width:1000,height:720}}); await page.addInitScript(()=>{window.__AP_LANG="zh";});
   page.on('pageerror', e => errors.push(e.message));
   await page.context().setOffline(true);
   await page.addInitScript(mock);

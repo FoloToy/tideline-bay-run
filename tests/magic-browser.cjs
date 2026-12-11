@@ -1,0 +1,154 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright");
+
+const url = pathToFileURL(path.resolve(__dirname, "../site/dist/magic/index.html")).href;
+const shots = process.env.MAGIC_QA;
+
+async function capture(page, name) {
+  if (shots) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: path.join(shots, name + ".png") });
+  }
+}
+
+async function checkAudio(page, locale) {
+  await page.locator(".academy-lobby [data-audio-settings]").click();
+  for (const role of ["mentor", "keeper"]) {
+    await page.locator('[data-audition="' + role + '"]').click();
+    await page.waitForFunction(path => {
+      const voice = window.MagicAudio.voice;
+      return voice.currentSrc.endsWith(path) && !voice.paused && voice.currentTime > 0;
+    }, "/voices/" + locale + "/sample-" + role + ".mp3");
+  }
+  await page.locator("#voice-toggle").click();
+  assert(await page.evaluate(() => window.MagicAudio.voice.paused));
+  assert(await page.locator("[data-audition=mentor]").isDisabled());
+  await page.locator("#voice-toggle").click();
+  await page.locator("#close").click();
+}
+
+async function assertLayout(page) {
+  const bounds = await page.evaluate(() => {
+    const canvas = document.getElementById("trail-canvas");
+    const rect = canvas.getBoundingClientRect();
+    return {
+      scrollWidth: document.documentElement.scrollWidth, viewport: innerWidth,
+      height: rect.height, width: rect.width,
+      hit: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === canvas
+    };
+  });
+  assert(bounds.scrollWidth <= bounds.viewport + 1, JSON.stringify(bounds));
+  assert(bounds.width >= 150 && bounds.height >= 100 && bounds.hit, JSON.stringify(bounds));
+}
+
+async function drawTouch(page, cancelled = false) {
+  const canvas = await page.locator("#trail-canvas").boundingBox();
+  const session = await page.context().newCDPSession(page);
+  const point = progress => [{ x: canvas.x + canvas.width * progress, y: canvas.y + canvas.height / 2 }];
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(.2) });
+  for (let step = 1; step <= 12; step++) {
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(.2 + step / 20) });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: cancelled ? "touchCancel" : "touchEnd", touchPoints: [] });
+  await session.detach();
+}
+
+async function run() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    args: ["--enable-unsafe-swiftshader"]
+  });
+  const errors = [];
+  try {
+    const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    desktop.on("pageerror", error => errors.push(error.message));
+    await desktop.goto(url + "?lang=zh");
+    assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), ["竞速", "羽球", "魔法"]);
+    assert.equal(await desktop.locator(".tally-count").count(), 4);
+    await checkAudio(desktop, "zh");
+    await capture(desktop, "academy-desktop");
+    await desktop.locator("[data-mode=practice]").click();
+    await desktop.locator("#btn-mouse-start").click();
+    await assertLayout(desktop);
+    await desktop.locator("#game-room [data-spellbook]").click();
+    await desktop.locator("#close").click();
+    assert(await desktop.locator("#practice-drawer").isVisible());
+    await desktop.goBack();
+    await desktop.locator("#step-welcome").waitFor();
+    await desktop.close();
+
+    const phone = await browser.newPage({ viewport: { width: 390, height: 694 }, hasTouch: true, isMobile: true });
+    phone.on("pageerror", error => errors.push(error.message));
+    await phone.goto(url + "?lang=zh");
+    assert.deepEqual(await phone.locator("[data-mode]").allTextContents(), ["魔咒学习", "电脑决斗", "双人 PK"]);
+    await phone.locator("#btn-mouse-start").tap();
+    await phone.locator("#practice-drawer").waitFor();
+    await assertLayout(phone);
+    await drawTouch(phone, true);
+    assert.equal(await phone.evaluate(() => window.__magic.strokeLog.length), 0);
+    await drawTouch(phone);
+    await phone.waitForFunction(() => window.__magic.state.mastered.has("stupefy"));
+    await phone.locator("#room-back").tap();
+    await phone.locator("[data-mode=pvp]").tap();
+    await phone.locator("#btn-mouse-start").tap();
+    await phone.locator("#btn-pvp-local").tap();
+    await assertLayout(phone);
+    await phone.locator(".rail-item").nth(1).tap();
+    await phone.locator(".quick-spell").nth(2).tap();
+    assert.deepEqual(await phone.evaluate(() => window.__magic.state.duel.match.last.damage), [0, 0]);
+    assert(await phone.locator("#duel-banner").isVisible());
+    await phone.locator("#room-back").tap();
+    const round = await phone.evaluate(() => window.__magic.state.duel.match.round);
+    await phone.waitForTimeout(300);
+    assert.equal(await phone.evaluate(() => window.__magic.state.duel.match.round), round);
+    await phone.locator("#btn-resume").tap();
+    await phone.waitForFunction(() => !window.__magic.state.duel.anim, null, { timeout: 8000 });
+    await phone.locator(".rail-item").nth(0).tap();
+    await phone.locator(".quick-spell").nth(0).tap();
+    assert(await phone.evaluate(() => !!window.__magic.state.duel.match.clash));
+    await phone.locator("#clash-meter").waitFor({ state: "visible" });
+    assert(await phone.locator("#clash-p2").isVisible());
+    for (let tap = 0; tap < 24 && await phone.locator("#clash-p2").isVisible(); tap++) {
+      await phone.locator("#clash-p2").tap({ timeout: 1000 }).catch(() => {});
+      if (tap === 5) await capture(phone, "academy-clash");
+      await phone.waitForTimeout(60);
+    }
+    await phone.waitForFunction(() => window.__magic.state.duel.match.last?.clash, null, { timeout: 8000 });
+    assert.deepEqual(await phone.evaluate(() => window.__magic.state.duel.match.last.damage), [0, 2]);
+    await phone.waitForFunction(() => !window.__magic.state.duel.anim, null, { timeout: 8000 });
+    assert.match(await phone.locator("#round-result").textContent(), /2 号赢下对拼|2 号推得更猛/);
+    await phone.setViewportSize({ width: 740, height: 320 });
+    await assertLayout(phone);
+    await phone.locator("#room-back").tap();
+    await phone.locator("#btn-duel-exit").tap();
+    await phone.locator("#room-back").tap();
+    await phone.locator("[data-mode=duel]").tap();
+    await phone.locator("#btn-mouse-start").tap();
+    await phone.locator(".box-pick").first().tap();
+    await capture(phone, "academy-landscape");
+    await phone.setViewportSize({ width: 390, height: 694 });
+    await capture(phone, "academy-portrait");
+    await phone.locator("#room-back").tap();
+    await phone.locator("#btn-exit-room").tap();
+    assert(await phone.locator("#btn-view-cert").isHidden());
+    await phone.goto(url + "?lang=en");
+    assert.equal(await phone.locator("#btn-mouse-start").textContent(), "Play by touch");
+    await checkAudio(phone, "en-GB");
+    await phone.locator("#ap-motion-lang-btn").tap();
+    await phone.waitForFunction(() => window.MotionI18n?.lang === "zh");
+    await phone.locator("#ap-motion-lang-btn").tap();
+    await phone.waitForFunction(() => window.MotionI18n?.lang === "en");
+    await phone.locator("[data-mode=duel]").tap();
+    await phone.locator("#btn-mouse-start").tap();
+    await phone.locator(".box-pick").first().tap();
+    await assertLayout(phone);
+    assert.deepEqual(errors, []);
+    console.log("Magic Academy: three modes, touch practice, local duel, pause, rotation and both voice locales passed.");
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

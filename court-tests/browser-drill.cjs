@@ -6,7 +6,7 @@ async function run(){
  const file=path.resolve(process.argv[2]||'site/dist/badminton/index.html');
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader']});
  try{
-  const p=await browser.newPage({viewport:{width:1100,height:760}}),errors=[];
+  const p=await browser.newPage({viewport:{width:1100,height:760}}),errors=[]; await p.addInitScript(()=>{window.__AP_LANG="zh";});
   p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockBluetooth);
   await p.goto(pathToFileURL(file).href);
   await p.locator('#court-drill').click();await p.getByRole('heading',{name:'连接 P1 手柄'}).waitFor();

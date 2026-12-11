@@ -58,11 +58,11 @@
     "1–2 人": "1–2 Players",
     "横握 · 倾斜转向": "Horizontal · Tilt to steer",
     "竖握 · 挥动击球": "Vertical · Swing to hit",
-    "执杖 · 手势施法": "Wand · Gesture cast",
+    "竖握 · 手势施法": "Upright · Gesture cast",
     "Motion 版 · 默认固件「体感手柄」": "Motion Edition · Default \"Gamepad\"",
     "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。": "3-lap coastal race. Tilt to steer, lean forward for throttle, pull back to brake.",
     "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。": "Practice forehand, backhand, drop & smash swings. First to 7 points wins.",
-    "先抽专属魔杖并学习单手执杖，再用经典咒语手势互动试炼与决斗 PK，支持语音念咒。": "Draw your bonded wand, master one-handed wand calibration, and cast classic spells in 3D trials & duels.",
+    "首次入学时魔杖会选中你。学习五行手势，挑战电脑，或用房间码与朋友对招。": "Meet your wand at enrolment. Learn the five elements, challenge the computer or duel a friend with a room code.",
     "开始游戏": "Play Now",
     "开始比赛": "Start Race",
     "练习模式": "Practice",
@@ -338,6 +338,107 @@
     return out === trimmed ? s : s.replace(trimmed, out);
   }
 
+  // Pad LCD lines (18 UTF-8 bytes each). Games write Chinese; the .com edition pushes
+  // English. These are the strings the firmware's passport_pad_zh.c maps back to Chinese,
+  // so an overseas pad set to Chinese still shows Chinese.
+  const LCD_EN = {
+    "左右选 确认": "L/R PICK  MID OK", "左右选 保存": "L/R PICK  MID SAVE",
+    "挥拍练习": "SWING DRILL", "跳过练习": "SKIP STEP", "完成练习": "DONE DRILL", "练习完成": "PRACTICE DONE",
+    "测试挥拍": "TEST SWING", "完成测试": "DONE TEST", "开始比赛": "START MATCH", "下一手柄": "NEXT PAD",
+    "返回主页": "HOME", "配对手柄": "PAIR PAD", "继续比赛": "RESUME", "重新开始": "RESTART", "再来一局": "PLAY AGAIN",
+    "请在网页选择": "SELECT ON WEB", "请在网页操作": "SELECT ON WEB", "现在挥拍": "SWING NOW", "等待上场": "STANDBY",
+    "触网失误": "NET FAULT", "球出界": "SHUTTLE OUT", "界内得分": "LANDED IN", "击球下网": "HIT NET", "羽球触网": "HIT NET",
+    "队友发球": "TEAMMATE SERVES", "队友接球": "TEAMMATE RECEIVES", "轻挥发球": "LIGHT SERVE", "等待对手发球": "FOE SERVES",
+    "对手接球": "FOE RECEIVES", "准备接球": "GET READY", "准备就绪": "READY", "平放手柄": "LAY PAD FLAT",
+    "等待比赛": "WAIT FOR MATCH", "iPad 球场": "IPAD COURT", "等待网页": "WAITING FOR WEB",
+    "正手挥拍": "FOREHAND", "反手挥拍": "BACKHAND", "轻挥吊球": "LIGHT DROP", "加速快挥": "FAST SWING",
+    "海湾车库": "BAY RUN / GARAGE", "车库": "GARAGE", "车型": "CAR", "车漆": "PAINT", "配件": "KIT", "发车": "START",
+    "准备": "READY", "取消准备": "CANCEL READY", "练习": "PRACTICE", "选择": "SELECT", "返回": "BACK",
+    "上次手柄": "LAST PAD", "电脑配对": "PAIR ON COMPUTER", "已连接": "CONNECTED", "已暂停": "PAUSED", "已完成": "DONE",
+    "保持居中": "HOLD CENTER", "请保持静止": "HOLD STILL", "请逐个按三键": "TRY ALL 3 KEYS", "请稍候": "PLEASE WAIT",
+    "测试输入": "TEST INPUT", "核对网页显示": "MATCH ON WEB", "倾斜或按键": "TILT / PRESS KEYS", "倾斜控制方向": "TILT TO DRIVE",
+    "拾取道具箱": "FIND ITEM BOX", "三键朝下横握": "KEYS DOWN USB-C UP", "查看网页": "CHECK ON WEB", "做得好": "NICE!",
+    "新手教学": "TUTORIAL", "握好手柄": "HOLD PAD", "向左转": "STEER LEFT", "向右转": "STEER RIGHT", "回拉刹车": "PULL TO BRAKE",
+    "前压加速": "ACCELERATE", "使用道具": "USE ITEM", "屏幕朝自己": "SCREEN TO YOU", "左手压低": "LEFT HAND DOWN",
+    "右手压低": "RIGHT HAND DOWN", "上边回拉": "PULL TOP BACK", "上边前压": "PUSH TOP FORWARD", "按最左键": "PRESS LEFT KEY",
+    "按下键用道具": "PRESS BOTTOM KEY", "屏幕朝上": "SCREEN FACE UP", "返回准备": "BACK TO READY", "三键朝下": "KEYS DOWN",
+    "左侧压低": "LEFT EDGE DOWN", "右侧压低": "RIGHT EDGE DOWN", "左手压低左转": "LEFT HAND DOWN", "左侧压低左转": "LEFT EDGE DOWN",
+    "向左转向": "STEER LEFT", "右手压低右转": "RIGHT HAND DOWN", "右侧压低右转": "RIGHT EDGE DOWN", "向右转向": "STEER RIGHT",
+    "上边前压加速": "PUSH TOP FORWARD", "上边回拉刹车": "PULL TOP BACK", "最左键用道具": "LEFT KEY = ITEM",
+    "撞问号补给箱": "DRIVE THRU ? BOX", "跑完3圈获胜": "3 LAPS, BE FIRST",
+    "中键设置": "MID: SETUP", "中键完成": "MID: DONE", "中键进入": "MID: ENTER", "中键发车": "MID: START",
+    "中键确认": "MID: CONFIRM", "中键选车": "MID: SELECT CAR", "中键继续": "MID: RESUME",
+    "教学": "TUTORIAL", "回库": "GARAGE", "再跑": "RACE AGAIN", "报告": "REPORT", "调校": "TUNING", "声音": "SOUND",
+    "手柄": "CONTROLLER", "结束": "END PRACTICE", "继续": "RESUME", "确认": "SELECT",
+    "潮汐 GT": "TIDE GT", "极光 V8": "AURORA V8", "珊瑚敞篷": "CORAL SPYDER", "雷霆 RS": "THUNDER RS", "蔚蓝 EV": "AZURE EV",
+    "法国蓝": "COBALT BLUE", "竞速红": "RACING RED", "赛道黄": "TRACK YELLOW", "钛银": "TITANIUM", "青绿": "LAGOON TEAL",
+    "珍珠白": "PEARL WHITE", "珊瑚橙": "CORAL ORANGE", "兰花紫": "ORCHID PURPLE",
+    "原厂套件": "STOCK KIT", "竞速尾翼": "RACE WING", "拉力灯架": "RALLY LIGHTS"
+  };
+  // After a seat tag such as "P1 " or "2P ".
+  const LCD_SEAT_EN = {
+    "海湾车库": "/ GARAGE", "车库": "/ GARAGE", "体感手柄": "/ CONTROLLER", "冲线": "/ FINISH", "暂停": "/ PAUSE",
+    "准备发车": "/ START GRID", "自由练习": "/ PRACTICE", "练习完成": "PRACTICE DONE", "手柄校准": "/ CALIBRATION",
+    "按键检测": "/ KEY TEST", "等待中": "/ WAIT", "手柄测试": "/ PAD TEST", "已配对": "PAIRED", "已就绪": "READY",
+    "挥拍测试": "SWING TEST", "挥拍练习": "SWING DRILL", "潮汐羽球": "BADMINTON", "你赢了": "YOU WIN", "你输了": "YOU LOSE",
+    "你得分": "POINT!", "对手得分": "FOE SCORES"
+  };
+  const LCD_ITEMS = { "加速": "BOOST", "护盾": "SHIELD", "龟壳": "SHELL", "油渍": "OIL", "无敌": "STAR" };
+  const LCD_WIDGET_EN = {
+    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|右|左": "ITEM|R >|< L", "三键朝下": "KEYS DOWN!",
+    "上|确认|下": "PREV|OK|NEXT", "-|保存|-": "-|SAVE|-"
+  };
+  // A few action labels are still English in the game code; the .cn edition shows them in Chinese.
+  const LCD_ZH = {
+    "ADD PLAYER": "添加玩家", "BACK": "返回", "CANCEL": "取消", "CAR": "车型", "CONTINUE": "继续", "DISCONNECT": "断开",
+    "PAD TEST": "手柄测试", "PAIR": "配对", "SKIP": "跳过", "STOP RETRY": "停止重试", "TEST KEYS": "按键检测",
+    "HOLD ENTER": "按住回车", "HOLD LEFT": "按住左箭头", "HOLD RIGHT": "按住右箭头", "HOLD DOWN": "按住下箭头",
+    "HOLD UP": "按住上箭头", "PRESS SPACE": "按空格键"
+  };
+  const CJK = /[\u3000-\u9fff\uff00-\uffef]/;
+
+  function lcdEn(line) {
+    const s = String(line == null ? "" : line).trim();
+    if (!s || !CJK.test(s)) return line == null ? "" : String(line);
+    if (LCD_EN[s]) return LCD_EN[s];
+    let m;
+    if ((m = s.match(/^(P\d|\dP) (.+)$/))) {
+      const rest = m[2];
+      if (LCD_SEAT_EN[rest]) return m[1] + " " + LCD_SEAT_EN[rest];
+      let r;
+      if ((r = rest.match(/^(\d+)\/(\d+)圈 第(\d+)名$/))) return `${m[1]} LAP ${r[1]}/${r[2]} POS ${r[3]}/6`;
+      if ((r = rest.match(/^添加(\d+)P$/))) return `${m[1]} / ADD ${r[1]}P`;
+      return m[1] + " " + lcdEn(rest);
+    }
+    if ((m = s.match(/^(\d+) 公里\/时$/))) return `${m[1]} KM/H`;
+    if ((m = s.match(/^(\d+) 秒$/))) return `${m[1]} SEC`;
+    if ((m = s.match(/^第 (\d+) \/ (\d+) 名$/))) return `POS ${m[1]} / ${m[2]}`;
+    if ((m = s.match(/^挥拍 (\d+)$/))) return `HITS ${m[1]}`;
+    if ((m = s.match(/^配对 (P\d+)$/))) return `PAIR ${m[1]}`;
+    if ((m = s.match(/^检测 (P\d+|\dP)$/))) return `KEY TEST ${m[1]}`;
+    if ((m = s.match(/^添加(\d+)P$/))) return `ADD ${m[1]}P`;
+    if ((m = s.match(/^练习 (\d+\/\d+)$/))) return `PRACTICE ${m[1]}`;
+    if ((m = s.match(/^教学 (\d+\/\d+)$/))) return `TUTORIAL ${m[1]}`;
+    if ((m = s.match(/^道具：(.+)$/))) return `ITEM: ${LCD_ITEMS[m[1]] || m[1]}`;
+    if ((m = s.match(/^车库 · (.+)$/))) return `GARAGE / ${LCD_EN[m[1]] || m[1]}`;
+    if ((m = s.match(/^(?:中键 |中:)(.+)$/))) return `MID: ${lcdEn(m[1])}`;
+    if ((m = s.match(/^(\d+\/\d+) (.+)$/))) return `${m[1]} ${LCD_EN[m[2]] || m[2]}`;
+    if ((m = s.match(/^(.+) (\d+\/\d+)$/)) && LCD_EN[m[1]]) return `${LCD_EN[m[1]]} ${m[2]}`;
+    if (/^[好\-\s]+$/.test(s)) return s.replace(/好/g, "OK");
+    return s;
+  }
+
+  function lcdZh(line) {
+    const s = String(line == null ? "" : line);
+    if (LCD_ZH[s]) return LCD_ZH[s];
+    const m = s.match(/^中键 ([A-Z ]+)$/);
+    if (m && LCD_ZH[m[1]]) return "中键 " + LCD_ZH[m[1]];
+    return s;
+  }
+
+  const lcd = lines => (lines || []).map(isEn ? lcdEn : lcdZh);
+  const lcdLabel = label => (isEn ? LCD_WIDGET_EN[label] || label : label);
+
   function applyNode(root) {
     if (!isEn || !root) return;
     if (root.nodeType === 3) {
@@ -371,7 +472,11 @@
     btn.onclick = () => {
       const next = isEn ? "zh" : "en";
       try { localStorage.setItem(KEY, next); } catch (e) {}
-      location.reload();
+      const url = new URL(location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", next);
+        location.replace(url.href);
+      } else location.reload();
     };
     host.appendChild(btn);
   }
@@ -398,5 +503,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 
-  window.MotionI18n = { lang, isEn, t: (zh, en) => (isEn ? en : zh), applyNode };
+  window.MotionI18n = { lang, isEn, t: (zh, en) => (isEn ? en : zh), applyNode, lcd, lcdLabel, lcdEn };
 })();

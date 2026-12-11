@@ -1,28 +1,17 @@
 (function (root) {
   "use strict";
 
-  class MagicAudioTTS {
+  class MagicAudioPlayer {
     constructor() {
       this.ctx = null;
       this.muted = false;
-      this.ttsEnabled = true;
-      this.magpieTTS = null;
-      this.magpieReady = false;
+      this.voiceEnabled = true;
+      try { this.voiceEnabled = localStorage.getItem("folo_magic_voice") !== "off"; } catch (_) {}
+      this.voice = new Audio();
+      this.voice.preload = "none";
+      this.voiceRevision = 0;
+      this.finishClip = null;
       this.hasUserGesture = false;
-      this.initMagpieTTS();
-    }
-
-    async initMagpieTTS() {
-      try {
-        if (typeof root.claude?.use === "function") {
-          const t = await root.claude.use("tts");
-          if (t) {
-            this.magpieTTS = t;
-            this.magpieReady = true;
-            this.onTTSReady?.("magpie");
-          }
-        }
-      } catch (_) {}
     }
 
     unlock() {
@@ -31,53 +20,44 @@
         const AC = root.AudioContext || root.webkitAudioContext;
         if (AC) this.ctx = new AC();
       }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+      if (this.ctx?.state === "suspended") this.ctx.resume().catch(() => {});
+    }
+
+    setVoiceEnabled(enabled) {
+      this.voiceEnabled = enabled;
+      if (!enabled) this.stopVoice();
+      try { localStorage.setItem("folo_magic_voice", enabled ? "on" : "off"); } catch (_) {}
+    }
+
+    stopVoice() {
+      this.voiceRevision++;
+      this.voice.pause();
+      this.finishClip?.();
+    }
+
+    async speak(...cues) {
+      this.stopVoice();
+      if (!this.voiceEnabled || !this.hasUserGesture || this.muted) return;
+      const revision = this.voiceRevision;
+      const locale = root.MotionI18n?.isEn ? "en-GB" : "zh";
+      for (const cue of cues) {
+        if (revision !== this.voiceRevision) break;
+        await new Promise(resolve => {
+          const finish = () => {
+            if (this.finishClip === finish) {
+              this.voice.onended = this.voice.onerror = this.finishClip = null;
+            }
+            resolve();
+          };
+          this.voice.src = "voices/" + locale + "/" + cue + ".mp3";
+          this.voice.onended = this.voice.onerror = this.finishClip = finish;
+          this.voice.play().catch(finish);
+        });
       }
     }
 
-    get engineLabel() {
-      if (this.magpieReady) return "Magpie 神经语音 TTS";
-      if ("speechSynthesis" in root) return "浏览器英伦语音 TTS";
-      return "魔法合成音效";
-    }
-
-    async speak(text, { role = "spell", lang = "en-GB", rate = 1.02 } = {}) {
-      if (this.muted || !this.ttsEnabled || !text || !this.hasUserGesture) return;
-
-      // Prefer Magpie Artifact neural TTS when available
-      if (this.magpieReady && this.magpieTTS) {
-        const voice = role === "narrator" ? "rounded" : role === "wand" ? "buttery" : "airy";
-        try {
-          await this.magpieTTS.speak(String(text).slice(0, 1800), { voice, rate });
-          return;
-        } catch (err) {
-          // Silently swallow interrupted / rate-limited calls and fall back if unavailable
-          if (err?.code === "stopped" || err?.code === "no_gesture") return;
-          if (err?.code === "unavailable" || err?.code === "not_granted") {
-            this.magpieReady = false;
-          } else {
-            return;
-          }
-        }
-      }
-
-      // Fallback to Web Speech API (en-GB for spell incantations, zh-CN for narration)
-      if ("speechSynthesis" in root) {
-        try {
-          root.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = lang;
-          u.rate = rate;
-          u.pitch = role === "spell" ? 1.08 : 0.96;
-          const voices = root.speechSynthesis.getVoices() || [];
-          const preferred =
-            voices.find(v => v.lang.toLowerCase().startsWith(lang.toLowerCase())) ||
-            voices.find(v => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
-          if (preferred) u.voice = preferred;
-          root.speechSynthesis.speak(u);
-        } catch (_) {}
-      }
+    callSpell(id) {
+      if (!this.finishClip) this.speak("cast-" + id);
     }
 
     playChime(freq = 660, duration = 0.45, type = "sine", vol = 0.14) {
@@ -175,5 +155,5 @@
     }
   }
 
-  root.MagicAudio = new MagicAudioTTS();
+  root.MagicAudio = new MagicAudioPlayer();
 })(typeof window !== "undefined" ? window : globalThis);

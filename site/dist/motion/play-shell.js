@@ -9,6 +9,20 @@
   try { if (window.parent !== window && window.parent.PassportZone) zone = window.parent.PassportZone; } catch (e) {}
   if (zone) document.documentElement.classList.add("in-zone");
 
+  const tabs = document.querySelector(".play-tabs");
+  const scriptUrl = document.currentScript && document.currentScript.src;
+  if (tabs && scriptUrl && window.MotionGames) {
+    const links = MotionGames.list.map(game => {
+      const link = document.createElement("a");
+      link.dataset.game = game.id;
+      link.textContent = game.short;
+      if (game.id === body.dataset.game) link.setAttribute("aria-current", "page");
+      else link.href = new URL("../" + game.page, scriptUrl).href;
+      return link;
+    });
+    tabs.replaceChildren(...links);
+  }
+
   document.addEventListener("click", event => {
     if (!zone || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const link = event.target.closest && event.target.closest("a[data-game],a[data-zone-home]");

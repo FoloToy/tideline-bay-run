@@ -38,7 +38,7 @@ async function inspectWorld(page,n){
 async function main(){
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader']});
   try{
-    const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:1});
+    const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:1}); await page.addInitScript(()=>{window.__AP_LANG="zh";});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.context().setOffline(true);await page.addInitScript(mock,{count:5});
     await page.goto(pathToFileURL(html).href);
