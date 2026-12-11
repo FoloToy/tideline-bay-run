@@ -1,0 +1,71 @@
+/* 钓鱼页的英文层：.com 默认英文时，翻译主界面、按钮和阶段提示（长段说明暂保留中文）。
+   与 motion/i18n.js 的公共词典分开，钓鱼的文案只放在这里。 */
+(() => {
+  "use strict";
+  if (!window.MotionI18n?.isEn) return;
+  const DICT = {
+    "钓点": "Spots", "图鉴": "Field Guide", "装备": "Tackle", "参数": "Stats", "收起参数": "Hide Stats", "全屏 ↗": "Fullscreen ↗",
+    "声音 · 开": "Sound · On", "声音 · 关": "Sound · Off", "声音 · 点击开启": "Sound · Tap to enable",
+    "← 体感游戏专区": "← Motion Arcade", "手柄已连接": "Pad Connected", "2 只手柄已就绪": "2 Pads Ready", "正在连接…": "Connecting…", "正在重连…": "Reconnecting…",
+    "海岛礁岸": "Island Reef", "港湾防波堤": "Harbour Breakwater", "外海船钓": "Offshore Boat",
+    "近岸涌浪 · 碎礁清水": "Inshore swell · clear reef water", "碎礁、清水与近岸涌浪": "Broken reef, clear water, inshore swell",
+    "灯塔、泊船与港湾缓流": "Lighthouse, moored boats, gentle harbour current", "离岸甲板与开阔深水": "Open deck over deep water",
+    "本局鱼获": "Today's Catch", "暂无鱼获": "No catch yet", "0 尾": "0 fish",
+    "晨光正好，等你抛竿": "Fine morning light — cast away", "双手协作": "Two Hands", "有效收线": "Retrieve",
+    "键鼠试玩": "Keyboard", "单卡体感": "One Pad", "双卡体感": "Two Pads",
+    "按住空格扬竿": "Hold Space to lift", "按住 R 模拟摇轮": "Hold R to reel", "按住手柄上键收线": "Hold pad TOP key to reel",
+    "体感在线 · 已校准": "Motion live · calibrated", "体感在线 · 待动作校准": "Motion live · needs calibration", "等待体感数据": "Waiting for motion data",
+    "体感在线 · 已适应握姿": "Motion live · grip learned", "体感在线 · 摇轮自动适应": "Motion live · learning reel",
+    "抛竿": "Cast", "暂歇": "Rest", "鱼线张力": "Line tension", "张力过高时，松些泄力": "Ease off when tension runs high",
+    "m · 余线": "m · line out", "鱼儿体力": "Fish stamina", "泄力待命": "Drag ready", "线轮受控": "Reel in control",
+    "潮声未歇。": "The tide keeps calling.", "继续钓鱼": "Keep Fishing", "准备好，继续这一程。": "Ready when you are.", "准备好后继续。": "Continue when ready.",
+    "赴一场深蓝之约。": "A date with the deep blue.", "去海边 ↗": "To the Sea ↗", "长按抛竿 ↗": "Hold to Cast ↗", "再赴一程 ↗": "Cast Again ↗",
+    "钓法": "Method", "阿波浮漂": "Float", "路亚": "Lure", "路亚饵": "Lure", "收线方式": "Retrieve", "泄力阈值": "Drag", "声音音量": "Volume",
+    "自由摇轮 · 无需同时扬竿": "Free reel · no lift needed", "扬竿配合 · 旧方案": "Lift & reel · classic",
+    "试听浪声": "Test Waves", "试听卸力": "Test Drag",
+    "01 / 右手 · 鱼竿": "01 / Right hand · Rod", "02 / 左手 · 转轮": "02 / Left hand · Reel",
+    "连接鱼竿手柄": "Connect Rod Pad", "连接转轮手柄": "Connect Reel Pad", "重新连接鱼竿": "Reconnect Rod", "重新连接转轮": "Reconnect Reel", "未连接": "Not connected",
+    "① 两秒后记录起点": "① Record start in 2 s", "② 两秒后记录终点": "② Record lift in 2 s",
+    "① 开始动作校准": "① Start reel calibration", "② 完成动作，确认": "② Done, confirm",
+    "鱼竿已就绪": "Rod ready", "海鱼图鉴": "Sea Fish Guide", "海中来客": "Visitors from the Sea", "随机海鱼": "Random Fish", "当前：随机": "Now: random",
+    "选择钓点": "Choose a Spot", "切换会收回当前钓组，保留本次鱼获。": "Switching reels in your rig; your catch is kept.",
+    "01 / 抛竿": "01 / Cast", "02 / 控饵": "02 / Work the lure", "02 / 观漂": "02 / Watch the float", "04 / 收线": "04 / Reel in", "05 / 鱼获": "05 / Catch", "再来一竿": "Once More",
+    "风正好，出发吧。": "The wind is right. Let's go.", "饵入深蓝": "Into the blue", "鱼线正在舒展开来。": "The line is unspooling.",
+    "收、抽、停，赋予假饵生命": "Reel, twitch, pause — bring the lure to life", "静候鱼讯": "Waiting for a bite",
+    "点漂、送漂、走漂、黑漂，试饵未必入口。": "Dips, lifts, runs and sinks — not every nibble is a take.",
+    "稳住鱼竿，摇轮收线": "Steady rod, reel in", "保持节奏；鱼儿冲刺、张力过高时松一松。": "Keep the rhythm; ease off when the fish runs or tension spikes.",
+    "遛鱼中 · 稳住节奏": "Fighting · keep the rhythm", "这一尾，值得记住。": "One to remember.", "继续抛竿，去遇见下一尾鱼。": "Cast again for the next one.",
+    "深蓝赠礼": "A gift from the deep", "再赴下一程": "On to the next", "与它暂别": "It got away", "潮来潮往": "Tides come and go",
+    "洗鳃！稍降竿尖，缓冲甩头": "Head shake! Drop the rod tip", "正在冲刺出线，稳住别硬拔": "It's running — hold, don't horse it", "控竿摇轮，趁回气收线": "Reel while it rests",
+    "放低竿尖": "Rod tip down", "缓一缓，线已绷紧": "Ease off, line is tight", "顺势放线": "Let it run", "慢收，稳住": "Slow and steady",
+    "随潮寻鱼": "Searching the tide", "海钓装备就绪": "Tackle ready", "点击「抛竿」，开始今天的第一尾鱼。": "Press Cast for your first fish today."
+  };
+  const PATTERNS = [
+    [/^蓄力 (\d+)% · 松开抛竿$/, "Charging $1% · release to cast"],
+    [/^(\d+) 尾$/, "$1 fish"],
+    [/^([\d.]+) 圈\/s$/, "$1 turns/s"],
+    [/^累计出线 ([\d.]+) m \/ 冲刺 (\d+) 次$/, "Line out $1 m / $2 runs"],
+    [/^泄力出线 ([\d.]+) m\/s$/, "Drag paying out $1 m/s"],
+    [/^实时拉力$/, "Live pull"]
+  ];
+  function translate(text) {
+    const trimmed = text.trim();
+    if (!trimmed || !/[\u4e00-\u9fff]/.test(trimmed)) return text;
+    if (DICT[trimmed]) return text.replace(trimmed, DICT[trimmed]);
+    for (const [pattern, out] of PATTERNS) if (pattern.test(trimmed)) return text.replace(trimmed, trimmed.replace(pattern, out));
+    return text;
+  }
+  function apply(node) {
+    if (node.nodeType === 3) { const next = translate(node.nodeValue); if (next !== node.nodeValue) node.nodeValue = next; return; }
+    if (node.nodeType !== 1 || node.tagName === "SCRIPT" || node.tagName === "STYLE") return;
+    for (const child of node.childNodes) apply(child);
+  }
+  document.title = "Tide Call: Deep Blue · AI PASSPORT Motion Arcade";
+  apply(document.body);
+  new MutationObserver(records => {
+    for (const r of records) {
+      if (r.type === "characterData") apply(r.target);
+      else for (const n of r.addedNodes) apply(n);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+})();

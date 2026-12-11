@@ -1,0 +1,62 @@
+[
+  {
+    "file": "ocean.mp3",
+    "title": "Ocean waves recorded at Ewa Beach, Hawaii",
+    "author": "YouMightLikeThis",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/YouMightLikeThis/sounds/792230/",
+    "download": "https://cdn.freesound.org/previews/792/792230_16787921-hq.mp3",
+    "sha256": "a3a9446cfe028c91db9087ad1eeb1b2be155d805d3b8b11cbba63aba08e63d94",
+    "notes": "Public high-quality MP3 preview, unmodified; not original WAV. Runtime gain/pitch/filter processing."
+  },
+  {
+    "file": "splash.mp3",
+    "title": "Short water splash",
+    "author": "AardsReal",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/AardsReal/sounds/829676/",
+    "download": "https://cdn.freesound.org/previews/829/829676_13307919-hq.mp3",
+    "sha256": "dfce6aeb7111f319cfc6fdd031a43daa4d9628d82b9998d1a8359a893c537f96",
+    "notes": "Public high-quality MP3 preview, unmodified; not original WAV. Runtime gain/pitch/filter processing."
+  },
+  {
+    "file": "big_splash.mp3",
+    "title": "Big Water Splash; remix credited on source",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/qubodup/sounds/442773/",
+    "download": "https://cdn.freesound.org/previews/442/442773_71257-hq.mp3",
+    "sha256": "b8227adae409996ceee3481c7057ceda717575fa7569cec5d9d0ee1b94a8fe33",
+    "notes": "Public high-quality MP3 preview, unmodified; not original WAV. Runtime gain/pitch/filter processing."
+  },
+  {
+    "file": "reel.mp3",
+    "title": "Fishing Reel recording",
+    "author": "mwchristian95",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/mwchristian95/sounds/725424/",
+    "download": "https://cdn.freesound.org/previews/725/725424_14375679-hq.mp3",
+    "sha256": "074981efc743288e5ab0d7d155dd791fc51ce64068bcca00bd11b894d40cbf3b",
+    "notes": "Public high-quality MP3 preview, unmodified; not original WAV. Runtime gain/pitch/filter processing."
+  },
+  {
+    "file": "shore_water.mp3",
+    "title": "Waves lapping on rocks, Sagres Portugal",
+    "author": "dan.pugsley",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/dan.pugsley/sounds/457956/",
+    "download": "https://cdn.freesound.org/previews/457/457956_9574372-hq.mp3",
+    "sha256": "ef7c91d6cea2657cb6854dc6bf4c3cb3c70b805ca7f9c865d908cb3e200516fe",
+    "notes": "Unmodified public high-quality MP3 preview. Runtime high-pass and gain mix."
+  },
+  {
+    "file": "drag.mp3",
+    "title": "Various Fishing Rod Sounds — Shimano Sienna 2000 spinning reel",
+    "author": "HandroMyburg",
+    "license": "CC-BY-NC-4.0",
+    "source": "https://freesound.org/people/HandroMyburg/sounds/763511/",
+    "download": "https://cdn.freesound.org/previews/763/763511_15688431-hq.mp3",
+    "sha256": "8469a923bc78ab912fb6a4412cde1c6228e3b794337a61feef2151bc6cce450d",
+    "notes": "Original MP3 preview retained. Runtime trims 20.55–22.45 s for pulling line against drag, normalizes level and crossfades loop. Attribution required, noncommercial use only. Personal prototype; replace or separately license before commercial distribution."
+  }
+]

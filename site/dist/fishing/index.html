@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>听潮 · 深蓝之约 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="../motion/play-ui.css"><link rel="stylesheet" href="style.css"><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
+<body data-game="fishing">
+<canvas id="lake" aria-label="第一人称三维海钓场景"></canvas>
+<div class="vignette"></div>
+<header><a class="zone-back" href="../motion/" data-zone-home aria-label="返回体感游戏专区">← 体感游戏专区</a><a class="brand" href="#" aria-label="听潮 · 深蓝之约"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26Q12 16 20 26T36 26M4 33Q12 23 20 33T36 33M20 5v11m-5-5 5 5 5-5"/></svg><span>听潮<small>深 蓝 之 约</small></span></a><div class="location"><i></i><b id="location-name">海岛礁岸</b><span id="location-weather">近岸涌浪 · 碎礁清水</span></div><nav class="header-actions" aria-label="海边菜单"><button id="scenes">钓点</button><button id="catalog">图鉴</button><button id="sound" aria-label="切换声音">声音 · 开</button><button id="settings">装备</button><button id="hud-toggle" aria-pressed="false">参数</button><button id="fullscreen">全屏 ↗</button><button class="play-connect" id="pad-chip" data-phase="idle"><i class="radio"></i><span>连接手柄</span></button></nav></header>
+<main>
+  <aside class="catch-board" aria-label="本局鱼获">
+    <details>
+      <summary><span>本局鱼获</span><span id="catch-count">0 尾</span></summary>
+      <ol id="fish-log" aria-label="每尾鱼的品种和重量"></ol>
+    </details>
+    <p id="latest-catch" role="status">暂无鱼获</p>
+  </aside>
+  <section class="center"><div id="status-badge" class="badge">晨光正好，等你抛竿</div><div id="bite" class="bite" hidden></div><div id="result" class="result" hidden></div></section>
+  <aside class="right"><div class="telemetry-head"><span>双手协作</span><span id="mode-label">键鼠试玩</span></div>
+    <div class="hand"><span class="hand-icon">↗</span><div><small>RIGHT HAND / 鱼竿</small><strong id="rod-state">按住空格扬竿</strong><div class="bar"><i id="lift-bar"></i></div></div><b id="lift-value">0°</b></div>
+    <div class="hand"><span class="hand-icon">↻</span><div><small>LEFT HAND / 转轮</small><strong id="reel-state">按住 R 模拟摇轮</strong><div class="bar"><i id="reel-bar"></i></div></div><b id="reel-value">0.0 圈/s</b></div>
+    <div class="ratio"><span>有效收线</span><strong id="ratio">2 ×</strong><p id="ratio-note">每圈两倍收线，直接摇轮即可。</p></div>
+    <div id="fish-telemetry" hidden><strong id="species-name"></strong><p id="fish-action"></p><div class="pull-read"><span>实时拉力 <b id="fish-pull">0 N</b></span><span id="drag-state">泄力待命</span></div><small id="payout">累计出线 0.0 m</small></div>
+    <div id="connection-note" class="connection-note">可先用键鼠体验完整玩法，再连接两台 Passport。</div>
+  </aside>
+</main>
+<footer><div class="instruction"><span class="step-label" id="phase-label">01 / 抛竿</span><strong id="hint">海钓装备就绪</strong><p id="subhint">点击「抛竿」，开始今天的第一尾鱼。</p></div><button id="cast" class="primary">抛竿 <span>↗</span></button><button id="pause" class="pause" hidden aria-label="暂停钓鱼">暂歇</button><div id="fight-hud" class="fight-hud" hidden><div><span>鱼线张力 <b id="tension-text">22%</b></span><div class="tension-track"><i id="tension-bar"></i></div><small>张力过高时，松些泄力</small></div><div class="distance"><strong id="distance">24.0</strong><span>m · 余线</span></div><div class="stamina"><span>鱼儿体力</span><div class="bar"><i id="stamina-bar"></i></div></div></div></footer>
+<div id="paused" class="pause-cover" hidden><strong>潮声未歇。</strong><span id="pause-reason">准备好，继续这一程。</span><button id="resume" class="primary">继续钓鱼</button></div>
+<dialog id="setup"><div class="dialog-top"><span>听潮 · 深蓝之约 / 装备台 <span class="motion-only-pill">仅支持 Motion 版</span></span><button id="close-setup" aria-label="关闭">×</button></div><h2>赴一场深蓝之约。</h2><p>右手控竿，左手摇轮。把操作留给双手，把目光留给海。连接与校准在下方完成，游玩时可点「参数」查看详细状态。</p><div class="play-tools setup-tools"></div>
+  <div class="method-settings"><label>钓法<select id="fishing-method"><option value="float">阿波浮漂</option><option value="lure">路亚</option></select></label><label id="lure-field" hidden>路亚饵<select id="lure-choice"></select></label></div><p id="lure-guide">观察漂相，等有效吃口再扬竿打口。</p><div class="mode-tabs" role="group" aria-label="输入模式"><button data-mode="keyboard" class="selected">键鼠试玩</button><button data-mode="single">单卡体感</button><button data-mode="dual">双卡体感</button></div>
+  <section id="keyboard-setup"><p><kbd>空格</kbd> 按住扬竿，松开落竿。<kbd>R</kbd> 按住模拟每秒摇轮 1.4 圈；也可在海面滚动鼠标滚轮。<kbd>Enter</kbd> 长按蓄力，松开抛竿；<kbd>P</kbd> 暂停。</p><p class="fine">这是玩法模拟，不能用于确认真实手柄已连接。</p></section>
+  <section id="motion-setup" hidden><p>手柄首页进入「体感手柄」（屏幕显示 Passport-XXXX），点下方连接并在蓝牙列表选择它；在专区里，鱼竿直接用专区已连接的手柄。连上后平放约一秒，等显示「体感就绪」，再记录握竿姿势。</p>
+    <p id="single-guide" class="fine" hidden>单卡体感：一台手柄当鱼竿。扬起手柄前端扬竿；<b>按住上键</b>收线（约每秒 1.4 圈）；<b>按住中键</b>蓄力、松开抛竿。再加一台手柄可切到「双卡体感」，左手画圈摇轮。</p>
+    <div class="device-grid">
+      <div><h3>01 / 右手 · 鱼竿</h3><button id="connect-rod">连接鱼竿手柄</button><p id="rod-device">未连接</p>
+        <p class="fine">① 点击后离开鼠标，按平时拿竿的姿势向前平握；两秒后自动记起点。② 再点击，抬高手柄前端约45～70°，拿稳两秒记终点。不要只在水平方向转手腕。</p>
+        <button id="rod-neutral">① 两秒后记录起点</button><button id="rod-raised">② 两秒后记录终点</button>
+        <p id="rod-cal-status" class="cal-status" role="status" aria-live="polite">等待实时数据。</p>
+      </div>
+      <div id="reel-card"><h3>02 / 左手 · 转轮</h3><button id="connect-reel">连接转轮手柄</button><p id="reel-device">未连接</p>
+        <p class="fine">摇轮动作：手腕锥形画圈。只转手腕，让手柄前端同方向画锥形圆圈两三圈，会自动学习。手动校准时先点①，再画圈，看到「已识别」后停下点②；过早确认也可以继续画圈重试。</p>
+        <button id="reel-start">① 开始动作校准</button><button id="reel-finish">② 完成动作，确认</button>
+        <p id="reel-cal-status" class="cal-status" role="status" aria-live="polite">等待实时数据。</p>
+      </div>
+    </div>
+    <p class="fine">就绪后点「去海边」，或按住鱼竿手柄中键蓄力、松开抛竿，约1.8秒满力。下键留给手柄本身（长按退出体感手柄），游戏不用。记录起点后需再完成终点；手柄断连或数据中断会暂停游戏。旧握姿会保留到新的两点记录成功。</p>
+  </section>
+  <div class="method-settings"><label>收线方式<select id="retrieve-style"><option value="direct">自由摇轮 · 无需同时扬竿</option><option value="cooperative">扬竿配合 · 旧方案</option></select></label></div><div class="tackle-settings"><label>泄力阈值 <b id="drag-value">24 N</b><input id="drag-setting" type="range" min="12" max="68" value="24"></label><label>声音音量<input id="volume-setting" type="range" min="0" max="85" value="42"></label></div><p class="fine">松泄力会更容易出线；拧得太紧会增大断线风险。吃口每次随机，提前打口、错过窗口或一直举竿都不能自动中鱼。</p>
+  <div class="audio-check"><button id="sound-test">试听浪声</button><button id="drag-test">试听卸力</button><span id="audio-status" role="status">声音从电脑当前选择的扬声器或耳机播放。</span></div>
+  <div class="dialog-bottom"><span id="setup-message" role="status">先用键鼠感受扬竿和收线的配合。</span><button id="start" class="primary">去海边 ↗</button></div>
+</dialog>
+<dialog id="fish-catalog"><div class="dialog-top"><span id="catalog-kind">海鱼图鉴</span><button id="close-catalog" aria-label="关闭图鉴">×</button></div><h2 id="catalog-title">海中来客</h2><p id="catalog-note">选一尾来练习，或随机钓取海鱼。</p><button id="random-fish">随机海鱼</button><span id="target-fish">当前：随机</span><div id="catalog-grid"></div></dialog>
+<dialog id="locations"><div class="dialog-top"><span>选择钓点</span><button id="close-locations" aria-label="关闭钓点">×</button></div><h2>选择钓点</h2><p>切换会收回当前钓组，保留本次鱼获。</p><div class="scene-grid"><button data-scene="shore"><strong>海岛礁岸</strong><span>碎礁、清水与近岸涌浪</span></button><button data-scene="harbor"><strong>港湾防波堤</strong><span>灯塔、泊船与港湾缓流</span></button><button data-scene="offshore"><strong>外海船钓</strong><span>离岸甲板与开阔深水</span></button></div><p id="scene-message" role="status"></p></dialog><div id="performance">WebGL / 正在准备场景</div>
+<script src="../badminton/assets/three.min.js"></script><script src="../motion/i18n.js"></script><script src="../motion/games.js"></script><script src="../badminton/pad.js"></script><script src="pad-rig.js"></script><script src="../motion/pad-setup.js"></script><script src="orbit.js"></script><script src="lures.js"></script><script src="model.js"></script><script src="fish-assets.js"></script><script src="ocean.js"></script><script src="coast.js"></script><script src="photo-hands.js"></script><script src="scenery.js"></script><script src="lure-view.js"></script><script src="fish-injury.js"></script><script src="sea-scene.js"></script><script src="audio.js"></script><script src="app.js"></script><script src="lang-en.js"></script><script src="../motion/play-shell.js"></script>
+</body></html>

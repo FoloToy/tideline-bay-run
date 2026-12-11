@@ -1,0 +1,67 @@
+/* 钓鱼用的体感手柄：在通用 PadLink（badminton/pad.js）上申请双轴姿态流（01 01 slot 02），
+   把每条 05 roll pitch keys valid 还原成鱼竿 / 转轮算法要的六轴帧：
+   accel = 重力方向单位向量（drive_pose.h 的精确逆变换），gyro = 相邻两帧重力方向的转速，
+   seq / time 由收包时间合成；蓝牙成批到达时按估计包间隔摊开，避免 dt=0 打断摇轮。
+   按键：中键（体感手柄的确认键）→ 抛竿位 4；上键 → 位 1（单卡模式收线）；下键长按留给固件退出。 */
+(function (root) {
+  "use strict";
+  const RAD = Math.PI / 180;
+
+  function upFromPose(rollDeg, pitchDeg) {
+    const r = rollDeg * RAD, p = pitchDeg * RAD;
+    return [-Math.sin(r), -Math.cos(r) * Math.sin(p), Math.cos(r) * Math.cos(p)];
+  }
+
+  class FrameSynth {
+    constructor() { this.reset(); }
+    reset() { this.seq = 0; this.clock = null; this.arrived = null; this.period = 40; this.up = null; this.at = null; }
+    push(roll, pitch, keys, valid, now) {
+      const gap = this.arrived === null ? Infinity : now - this.arrived;
+      this.arrived = now;
+      if (gap < 250) this.period += (Math.min(120, gap) - this.period) * .08;
+      if (gap >= 250 || this.clock === null) { this.clock = now; this.up = null; }
+      else this.clock = Math.min(now + 3 * this.period, Math.max(now, this.clock + .5 * this.period));
+      const up = upFromPose(roll, pitch);
+      let gyro = [0, 0, 0];
+      if (this.up && valid) {
+        const dt = (this.clock - this.at) / 1000, a = this.up;
+        if (dt > 0) gyro = [a[1] * up[2] - a[2] * up[1], a[2] * up[0] - a[0] * up[2], a[0] * up[1] - a[1] * up[0]].map(x => x / dt / RAD);
+      }
+      this.up = valid ? up : null; this.at = this.clock;
+      this.seq = (this.seq + 1) & 0xffff;
+      const buttons = (keys & 2 ? 4 : 0) | (keys & 1 ? 1 : 0);
+      return { valid: !!valid, calibrated: !!valid, buttons, keys, seq: this.seq, time: Math.round(this.clock) & 0xffff, accel: up, gyro, roll, pitch };
+    }
+  }
+
+  const Base = root.PassportPad;
+  const RigPad = Base && class RigPad extends Base {
+    constructor(slot, onState, onFrame, isUsed) {
+      super(slot, onState, () => {}, isUsed);
+      this.onFrame = onFrame;
+      this.synth = new FrameSynth();
+    }
+    resetLink() { this.synth?.reset(); this.axes = false; }
+    get dual() { return !!(this.flags & 32); }
+    get ready() { return this.phase === "paired" && this.dual && !(this.flags & 4) && !!this.axes; }
+    ping() { return this.write(this.flags & 32 ? [1, 1, this.wireSlot, 2] : [1, 1, this.wireSlot]); }
+    packet(v) {
+      if (v.byteLength === 4 && v.getUint8(0) === 1 && v.getUint8(1) === 1 && v.getUint8(2) === this.wireSlot) {
+        const before = this.flags, flags = v.getUint8(3);
+        this.axes = !!(flags & 16);
+        Base.prototype.packet.call(this, v);
+        if ((flags & 32) && !(flags & 16) && !(before & 32)) this.ping();
+        if (before !== flags) this.message = !(flags & 32) ? "固件过旧：请升级 AI PASSPORT 默认固件" : flags & 4 ? "采集中，请长按确认退出" : !(flags & 16) ? "已连接 · 正在切到双轴模式…" : "已连接 · 体感就绪";
+        this.onState(this);
+        return;
+      }
+      if (this.phase === "paired" && v.byteLength === 7 && v.getUint8(0) === 5) {
+        this.axes = true;
+        this.onFrame(this.slot, this.synth.push(v.getInt16(1, true) / 100, v.getInt16(3, true) / 100, v.getUint8(5) & 7, v.getUint8(6) === 1, performance.now()));
+      }
+    }
+  };
+
+  root.FishingPad = { RigPad, FrameSynth, upFromPose };
+  if (typeof module !== "undefined" && module.exports) module.exports = { FrameSynth, upFromPose };
+})(typeof window !== "undefined" ? window : globalThis);

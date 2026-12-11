@@ -10,6 +10,9 @@ window.MotionGames = (() => {
     {id: "badminton", title: "潮汐羽球", short: "羽球", page: "badminton/index.html", art: "badminton/assets/keyart.webp",
      tags: ["仅支持 Motion 版", "挥拍", "1–4 人"], grip: "竖握 · 挥动击球", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"},
+    {id: "fishing", title: "听潮 · 深蓝之约", short: "钓鱼", page: "fishing/index.html", art: "fishing/cover.jpg",
+     tags: ["仅支持 Motion 版", "海钓", "1–2 台手柄"], grip: "持竿 · 扬竿摇轮", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
+     desc: "礁岸、港湾、外海三处钓点。扬起手柄打口，画圈或按键摇轮遛鱼；一台手柄当鱼竿，两台再加转轮。"},
     {id: "magic", title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
      tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "竖握 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "首次入学时魔杖会选中你。学习五行手势，挑战电脑，或用房间码与朋友对招。"}
