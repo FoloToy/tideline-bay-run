@@ -1,52 +1,52 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0d">
-<title>Tideline Badminton · AI PASSPORT Motion Arcade</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../motion/play-ui.css"><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0d">
+<title>潮汐羽球 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../motion/play-ui.css"><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
 <body data-game="badminton">
 <main id="lobby">
 <header class="mast play-bar">
- <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span>Motion Arcade</span></a>
- <nav class="play-tabs" aria-label="Switch game"><a href="../index.html" data-game="race">Bay Run</a><a data-game="badminton" aria-current="page">Badminton</a></nav>
- <div class="play-pad"><button class="play-connect" id="setup-jump"><i class="radio"></i><span>Connect Pad</span></button></div>
+ <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span>体感游戏</span></a>
+ <nav class="play-tabs" aria-label="游戏切换"><a href="../index.html" data-game="race">海湾竞速</a><a data-game="badminton" aria-current="page">潮汐羽球</a></nav>
+ <div class="play-pad"><button class="play-connect" id="setup-jump"><i class="radio"></i><span>连接手柄</span></button></div>
 </header>
 <div class="spread">
-<div class="play-title"><div><span class="play-kicker">TIDELINE CLUB <span class="motion-only-pill">Motion Edition Only</span></span><h1>Coastal Court</h1></div><div class="pair-tools play-tools"><button class="textbtn play-link" data-dialog="guide">How to Play</button><button type="button" class="textbtn play-link" id="court-test" data-play-test>Test Pad</button></div></div>
+<div class="play-title"><div><span class="play-kicker">TIDELINE CLUB <span class="motion-only-pill">仅支持 Motion 版</span></span><h1>海岸球场</h1></div><div class="pair-tools play-tools"><button class="textbtn play-link" data-dialog="guide">玩法说明</button><button type="button" class="textbtn play-link" id="court-test" data-play-test>测试手柄</button></div></div>
 <div class="court-setup">
 <article class="poster play-panel">
 <img class="keyart" src="assets/keyart.webp" alt="夕阳下的海岸羽毛球场，一枚白羽球带着珊瑚色轨迹飞越球网">
 <div class="poster-shade"></div>
-<div class="hero-copy"><span class="venue"><i></i> Coastal Court</span><h2 class="hero-title">Badminton</h2><div class="club">TIDELINE <br>CLUB<span>.</span></div></div>
+<div class="hero-copy"><span class="venue"><i></i> 海岸球场</span><h2 class="hero-title">潮汐羽球</h2><div class="club">TIDELINE <br>CLUB<span>.</span></div></div>
 <div class="court-stamp" aria-hidden="true"><i></i><b></b></div>
 </article>
 <section class="match-desk play-panel" aria-labelledby="mode-heading">
-<div class="desk-heading"><h2 id="mode-heading">Match Setup</h2><span>First to 7 wins</span></div>
+<div class="desk-heading"><h2 id="mode-heading">选择对战</h2><span>先得 7 分获胜</span></div>
 <div class="mode-cards" role="group" aria-label="选择对战人数">
-<button type="button" data-mode="solo" aria-label="人机" aria-pressed="true"><span class="mode-icon single" aria-hidden="true"><i></i></span><strong>1P</strong><small>vs AI</small></button>
-<button type="button" data-mode="duel" aria-label="双人" aria-pressed="false"><span class="mode-icon double" aria-hidden="true"><i></i><i></i></span><strong>2P</strong><small>1v1 Duel</small></button>
-<button type="button" data-mode="trio" aria-label="三人双打" aria-pressed="false"><span class="mode-icon quad" aria-hidden="true"><i></i><i></i><i></i><i class="empty"></i></span><strong>3P</strong><small>2v2 + AI</small></button>
-<button type="button" data-mode="four" aria-label="四人双打" aria-pressed="false"><span class="mode-icon quad" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>4P</strong><small>2v2 Doubles</small></button>
+<button type="button" data-mode="solo" aria-label="人机" aria-pressed="true"><span class="mode-icon single" aria-hidden="true"><i></i></span><strong>1 人</strong><small>挑战电脑</small></button>
+<button type="button" data-mode="duel" aria-label="双人" aria-pressed="false"><span class="mode-icon double" aria-hidden="true"><i></i><i></i></span><strong>2 人</strong><small>双人单打</small></button>
+<button type="button" data-mode="trio" aria-label="三人双打" aria-pressed="false"><span class="mode-icon quad" aria-hidden="true"><i></i><i></i><i></i><i class="empty"></i></span><strong>3 人</strong><small>电脑补位</small></button>
+<button type="button" data-mode="four" aria-label="四人双打" aria-pressed="false"><span class="mode-icon quad" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>4 人</strong><small>四人双打</small></button>
 </div>
-<div class="formation" aria-live="polite"><div class="court-diagram" aria-hidden="true"><i></i><b id="formation-a">P1</b><b id="formation-b">AI</b><b id="formation-c" hidden>P3</b><b id="formation-d" hidden>P4</b></div><div><h3 id="mode-name">Solo vs AI</h3><p id="team-list">P1 vs AI</p><p id="screen-layout">Single screen · 1 pad</p></div></div>
-<div id="difficulty" class="choices" role="group" aria-label="选择难度"><b>AI Level</b><button data-level="shore" aria-pressed="true">Shore</button><button data-level="tide" aria-pressed="false">Tide</button><button data-level="swell" aria-pressed="false">Swell</button></div>
-<div class="desk-actions"><span id="input-status" aria-live="polite">Ready 0 / 1</span><div class="launch-actions"><button class="play play-primary" id="play"><span class="triangle"></span>Start Match</button><button type="button" class="play-secondary" id="court-drill">Swing Drill</button></div></div>
+<div class="formation" aria-live="polite"><div class="court-diagram" aria-hidden="true"><i></i><b id="formation-a">P1</b><b id="formation-b">AI</b><b id="formation-c" hidden>P3</b><b id="formation-d" hidden>P4</b></div><div><h3 id="mode-name">人机对战</h3><p id="team-list">P1 对阵电脑</p><p id="screen-layout">单屏 · 1 只手柄</p></div></div>
+<div id="difficulty" class="choices" role="group" aria-label="选择难度"><b>电脑难度</b><button data-level="shore" aria-pressed="true">入门</button><button data-level="tide" aria-pressed="false">进阶</button><button data-level="swell" aria-pressed="false">挑战</button></div>
+<div class="desk-actions"><span id="input-status" aria-live="polite">已就绪 0 / 1</span><div class="launch-actions"><button class="play play-primary" id="play"><span class="triangle"></span>开始比赛</button><button type="button" class="play-secondary" id="court-drill">挥拍练习</button></div></div>
 </section></div>
 <section class="pairing" id="pairing" aria-labelledby="pair-heading">
-<div class="pair-guide"><h2 id="pair-heading">Local Gamepad <span class="motion-only-pill">Motion Edition Only</span></h2>
-<ol id="pair-steps"><li>Power on your AI Passport Motion and open "Gamepad" on the home screen.</li><li>Tap Pair, choose the matching Passport-XXXX name, and confirm Bluetooth pairing.</li><li>Lay the pad flat for 1 second to calibrate, then test your swing or jump right in.</li></ol>
+<div class="pair-guide"><h2 id="pair-heading">本地手柄 <span class="motion-only-pill">仅支持 Motion 版</span></h2>
+<ol id="pair-steps"><li>手柄开机，在首页进入「体感手柄」，打开电脑蓝牙。</li><li>点击配对，选择手柄屏幕上的名称；若系统提示，请确认配对。</li><li>将手柄平放。就绪后可测试挥拍，或跳过测试直接准备。</li></ol>
 <p id="platform-help" hidden></p></div>
-<div class="pair-slots"><div class="slot" id="slot0"><b>P1</b><div><strong id="paddle-0" aria-live="polite">Waiting</strong><small id="detail0">First pad</small></div><button id="link0" class="play-secondary play-small">Pair P1</button></div>
-<div class="slot" id="slot1" hidden><b>P2</b><div><strong id="paddle-1" aria-live="polite">Waiting</strong><small id="detail1">Second pad</small></div><button id="link1" class="play-secondary play-small">Pair P2</button></div><div class="slot" id="slot2" hidden><b>P3</b><div><strong id="paddle-2" aria-live="polite">Waiting</strong><small id="detail2">Pad 3</small></div><button id="link2" class="play-secondary play-small">Pair P3</button></div><div class="slot" id="slot3" hidden><b>P4</b><div><strong id="paddle-3" aria-live="polite">Waiting</strong><small id="detail3">Pad 4</small></div><button id="link3" class="play-secondary play-small">Pair P4</button></div></div></section>
-<footer class="play-foot"><b>FOLOTOY <span>/</span> AI PASSPORT</b><span>Badminton · Singles / Doubles · Motion Only</span></footer></div></main>
-<section id="court" hidden aria-label="Badminton Match">
-<canvas id="world" aria-label="Coastal 3D Badminton Court"></canvas>
-<header class="hud"><button id="pause" aria-label="Pause match">Ⅱ</button><div class="score"><span><span id="near-label">You</span> <b id="you">0</b></span><i></i><span><b id="cpu">0</b> <span id="far-label">CPU</span></span></div><button id="sound" aria-pressed="true">Sound On</button></header>
-<div class="rally"><span>TIDELINE CLUB</span><b id="rally">Coastal Singles</b></div>
+<div class="pair-slots"><div class="slot" id="slot0"><b>P1</b><div><strong id="paddle-0" aria-live="polite">待配对</strong><small id="detail0">第一只手柄</small></div><button id="link0" class="play-secondary play-small">配对 P1</button></div>
+<div class="slot" id="slot1" hidden><b>P2</b><div><strong id="paddle-1" aria-live="polite">待配对</strong><small id="detail1">第二只手柄</small></div><button id="link1" class="play-secondary play-small">配对 P2</button></div><div class="slot" id="slot2" hidden><b>P3</b><div><strong id="paddle-2" aria-live="polite">待配对</strong><small id="detail2">第3只手柄</small></div><button id="link2" class="play-secondary play-small">配对 P3</button></div><div class="slot" id="slot3" hidden><b>P4</b><div><strong id="paddle-3" aria-live="polite">待配对</strong><small id="detail3">第4只手柄</small></div><button id="link3" class="play-secondary play-small">配对 P4</button></div></div></section>
+<footer class="play-foot"><b>FOLOTOY <span>/</span> AI PASSPORT</b><span>羽毛球 · 单打 / 双打</span></footer></div></main>
+<section id="court" hidden aria-label="羽毛球比赛">
+<canvas id="world" aria-label="海岸 3D 羽毛球场"></canvas>
+<header class="hud"><button id="pause" aria-label="暂停比赛">Ⅱ</button><div class="score"><span><span id="near-label">你</span> <b id="you">0</b></span><i></i><span><b id="cpu">0</b> <span id="far-label">电脑</span></span></div><button id="sound" aria-pressed="true">音效 开</button></header>
+<div class="rally"><span>TIDELINE CLUB</span><b id="rally">海岸单打</b></div>
 <div id="split-hud" hidden><div><b>P1</b><span id="side0-cue"></span><small id="side0-power"></small></div><div><b>P2</b><span id="side1-cue"></span><small id="side1-power"></small></div></div>
 <div class="signal" id="signal"><span id="signal-label"></span></div>
-<div class="prompt"><strong id="cue">Ready to serve</strong><span id="tip"></span></div>
-<div class="touch"><button data-shot="left">Left</button><button data-shot="hit">Swing</button><button data-shot="right">Right</button></div>
+<div class="prompt"><strong id="cue">准备发球</strong><span id="tip"></span></div>
+<div class="touch"><button data-shot="left">左路</button><button data-shot="hit">挥拍</button><button data-shot="right">右路</button></div>
 </section>
-<dialog id="sheet" class="play-sheet"><div class="sheet-head play-sheet-head"><span>TIDELINE CLUB</span><button id="close" aria-label="Close">×</button></div><div id="sheet-content"></div></dialog>
-<template id="guide"><h2>First Match Guide</h2><ol><li><b>Pair Your Motion Gamepad</b><p>Requires AI Passport Motion Edition. Open "Gamepad" on the home screen, tap Pair P1, and match Passport-XXXX. Add P2, P3, or P4 anytime (3-player matches add an AI partner).</p></li><li><b>Try the Swing Drill First</b><p>After pairing, try Swing Drill: practice forehand, backhand, soft drop, and fast smash twice each to see how swing speed shapes each shot.</p></li><li><b>Time Your Swings</b><p>Your player moves automatically. Watch the incoming shuttle and swing when "Swing Now" appears—soft swing drops near the net, fast swing drives deep or smashes.</p></li><li><b>Watch Your Side</b><p>2P splits left/right; 3–4P fills quadrants. First to 7 points wins, with live scores synced right back to your Motion badge.</p></li></ol></template>
+<dialog id="sheet" class="play-sheet"><div class="sheet-head play-sheet-head"><span>TIDELINE CLUB</span><button id="close" aria-label="关闭">×</button></div><div id="sheet-content"></div></dialog>
+<template id="guide"><h2>第一次上场</h2><ol><li><b>配对自己的手柄</b><p>手柄开机并进入首页的「体感手柄」，在桌面 Chrome / Edge 的球场里按「配对 P1」，核对屏幕名称。可依次添加 P2、P3、P4。三人双打时由电脑补位，P1 / P3 一队，P2 / P4 一队。iPad Safari 使用随包的「iPad球场.command」通过 Mac 连接手柄。</p></li><li><b>先做挥拍练习</b><p>配对后选「挥拍练习」：正手、反手、轻挥吊球、加速快挥各挥两次，右侧小球场会按真实比赛的规则飞出落点和球速。</p></li><li><b>接球时轻挥或快挥</b><p>人物自动跑位。看自己画面的来球，在「现在挥拍」时击球。轻挥吊近网，快挥把球压深；在合适高度迎球还能扣杀。左右挥控制落点。</p></li><li><b>盯住自己的半屏</b><p>双人左右分屏。三、四人按左上 P1、右上 P2、左下 P3、右下 P4 排列，三人时右下留黑。先得七分获胜，网页和手柄同步显示比分。</p></li></ol></template>
 <script src="assets/three.min.js"></script><script src="../motion/i18n.js"></script>
 <script src="../motion/games.js"></script><script src="arena.js"></script><script src="match.js"></script><script src="relay.js"></script><script src="pad.js"></script><script src="../motion/pad-setup.js"></script><script src="court-lcd.js"></script><script src="drill.js"></script><script src="app.js"></script><script src="../motion/play-shell.js"></script>
 </body></html>
