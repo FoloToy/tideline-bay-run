@@ -223,6 +223,7 @@
         else if (state.view === "ceremony" && state.step === "grip") { state.gripPhase = "hold"; renderGrip(); }
         else if (!$("game-room").hidden) refreshLcd();
       } else if (link.phase === "error" || link.phase === "idle") {
+        if (state.duel?.dual || partner.connected || partner.phase === "connecting") toLobby();
         launchOnPair = false;
         if (usePad) {
           usePad = false;
@@ -247,6 +248,7 @@
 
   function onPadSample(s) {
     lastSample = s;
+    if (state.duel?.dual) return dualSample(1, s);
     const keys = s.keys & 7;
     const pressed = mask => (keys & mask) && !(prevKeys & mask);
     const trigger = !!(keys & KEY_MIDDLE);
@@ -699,6 +701,7 @@
   }
 
   function lessonCast(res, meta) {
+    window.MotionGames?.recordPlay?.();
     const id = ORDER[state.lesson.index];
     const s = byId(id);
     if (state.lesson.results[id]) return;
@@ -743,8 +746,8 @@
     nextLesson();
   });
 
-  function buildProfile() {
-    const r = Object.entries(state.lesson.results);
+  function buildProfile(lessons = state.lesson.results) {
+    const r = Object.entries(lessons || {});
     if (!r.length) return {};
     const avg = key => r.reduce((a, [, v]) => a + v[key], 0) / r.length;
     const best = r.slice().sort((a, b) => b[1].score - a[1].score)[0][0];
@@ -865,8 +868,8 @@
     if (world?.wiz1) world.wiz1.sash.material.color.setHex(house.hex);
   }
 
-  function padSN() {
-    const match = pad1.connected && /^Passport-([a-f0-9]{4})$/i.exec(pad1.name);
+  function padSN(link = pad1) {
+    const match = link.connected && /^Passport-([a-f0-9]{4})$/i.exec(link.name);
     return match ? "Passport-" + match[1].toUpperCase() : null;
   }
 
@@ -1001,6 +1004,7 @@
     AudioFX.stopVoice();
     cancelStroke();
     state.view = next;
+    overlay.hidePointer = next === "duel";
     $("practice-drawer").classList.toggle("hidden", next !== "practice");
     $("duel-select-overlay").classList.toggle("hidden", next !== "duel" || !!state.duel);
     $("duel-hud").classList.toggle("hidden", next !== "duel" || !state.duel);
@@ -1031,7 +1035,9 @@
     abandonRoom();
     launchOnPair = false;
     usePad = false;
+    cancelDual();
     state.duel = null;
+    if (partner.connected || partner.phase === "connecting") partner.close();
     switchView("ceremony");
     refreshLauncher();
     $("btn-connect-wand").focus({ preventScroll: true });
@@ -1040,6 +1046,7 @@
 
   function openSheet(kind) {
     if ($("sheet").open) return;
+    cancelDual();
     cancelStroke();
     AudioFX.stopVoice();
     sheetOpener = document.activeElement;
@@ -1060,7 +1067,7 @@
     $("device-name").textContent = pad1.name;
     $("pause-actions").hidden = kind !== "pause" && kind !== "result";
     $("btn-resume").hidden = kind !== "pause";
-    $("btn-rematch").hidden = duel?.kind === "online";
+    $("btn-rematch").hidden = duel?.kind === "online" || !!(duel?.dual && !partner.connected);
     $("result-detail").hidden = kind !== "result";
     if (kind === "result") $("result-detail").textContent = duel.match.status === "left" ? T("有玩家已离开房间。", "A player left the room.") : $("round-result").textContent;
     if (kind === "guide") renderGrimoire();
@@ -1156,6 +1163,7 @@
   }
 
   function practiceCast(res) {
+    window.MotionGames?.recordPlay?.();
     const s = byId(res.id);
     if (state.activeSpellId !== s.id) selectPracticeSpell(s.id);
     state.mastered.add(s.id);
@@ -1215,6 +1223,12 @@
     $("room-wait").hidden = !waiting;
     $("duel-alternatives").hidden = multiplayer;
     $("btn-pvp-local").hidden = !multiplayer || !!roomLink;
+    $("btn-pvp-local").disabled = partner.connected || partner.phase === "connecting";
+    $("btn-pvp-local").textContent = usePad ? T("连接 2 号魔杖 · 同屏决斗", "Connect wand 2 · Same screen")
+      : T("同屏试玩 · 双人点选", "Same screen · Tap to play");
+    $("local-hint").hidden = !multiplayer || !!roomLink;
+    $("local-hint").textContent = usePad ? T("同屏时各握一支已入学的魔杖，按住中间键画咒，松开施法。", "Use two enrolled wands. Each wizard holds the middle key, draws a spell and releases.")
+      : T("想用两支魔杖？回到大厅，先连接 1 号魔杖。", "For two wands, connect wand 1 in the lobby first.");
     const previous = window.MagicDuelRoom.saved();
     $("room-resume").hidden = !previous || !!roomLink;
     if (previous) $("room-resume").textContent = T("回到房间 ", "Rejoin room ") + previous.code;
@@ -1239,7 +1253,7 @@
   }
 
   async function enterDuelRoom(action) {
-    if (roomLink) return;
+    if (roomLink || partner.connected || partner.phase === "connecting") return;
     AudioFX.unlock();
     const old = action === "resume" ? window.MagicDuelRoom.saved() : null;
     if (action === "resume" && !old) { renderEntry(); return; }
@@ -1296,18 +1310,148 @@
   $("room-join-form").onsubmit = event => { event.preventDefault(); enterDuelRoom("join"); };
   $("room-resume").onclick = () => enterDuelRoom("resume");
   $("room-cancel").onclick = () => { abandonRoom(); renderEntry(); };
-  $("btn-pvp-local").onclick = () => { AudioFX.unlock(); startDuel({ ...friend, name: { zh: "2 号巫师", en: "Wizard 2" } }, "local"); };
+  const partner = new window.MagicWandPad(1, {
+    onState(link) {
+      if (link.connected) {
+        void startPair();
+        return;
+      }
+      if (state.duel?.dual && state.duel.finished) {
+        $("btn-rematch").hidden = true;
+      } else if (state.duel?.dual) {
+        toLobby();
+        $("bt-status").textContent = T("2 号魔杖断开，请重新连接后开始双人 PK。", "Wand 2 disconnected. Reconnect it to play again.");
+      } else if (state.view === "duel" && !state.duel && !roomLink) {
+        $("room-message").textContent = link.message;
+        $("btn-pvp-local").disabled = link.phase === "connecting";
+      }
+    },
+    onSample(sample) { dualSample(2, sample); }
+  });
+
+  function cancelDual() {
+    for (const input of state.duel?.inputs || []) {
+      clearTimeout(input.release);
+      input.points = [];
+      input.release = null;
+      input.held = false;
+    }
+  }
+
+  function dualSample(side, sample) {
+    const duel = state.duel;
+    if (!duel?.dual || duel.finished || duel.pausedAt != null || $("sheet").open) return;
+    const input = duel.inputs[side - 1];
+    const link = side === 1 ? pad1 : partner;
+    const held = Boolean(sample.keys & KEY_MIDDLE);
+    const fresh = held && !input.held;
+    input.held = held;
+    if (!sample.valid) {
+      input.points = [];
+      return;
+    }
+    if (duel.clashLive) {
+      input.energy += Math.max(0, sample.shakeEnergy - 5) * .022;
+      const pushes = Math.floor(input.energy);
+      if (pushes) {
+        input.energy -= pushes;
+        clashPush(side, pushes);
+      }
+      return;
+    }
+    input.energy = 0;
+    if (!canPlay(duel, side)) return;
+    if ((sample.keys & KEY_TOP) && !(sample.prevKeys & KEY_TOP) && !held) {
+      input.calibration.setCenter(sample);
+      try { localStorage.setItem(GRIP_KEY + padSN(link), JSON.stringify(input.calibration.toJSON())); } catch (_) {}
+      link.displayLines(T(["已居中", "中键画咒", ""], ["CENTERED", "HOLD MID + CAST", ""]));
+    }
+    const status = $("p" + side + "-status");
+    if (held) {
+      if (fresh && !input.release) {
+        input.start = performance.now();
+        input.points = [];
+      }
+      clearTimeout(input.release);
+      input.release = null;
+      if (performance.now() - input.start > MAX_STROKE_MS) {
+        input.points = [];
+        status.textContent = T("松开再画", "Release and retry");
+        return;
+      }
+      input.points.push(input.calibration.tilt(sample));
+      status.textContent = T("正在施法…", "Casting…");
+    } else if (input.points.length && !input.release) {
+      input.release = setTimeout(() => {
+        input.release = null;
+        if (state.duel !== duel || !canPlay(duel, side)) return;
+        const result = recognize(input.points, null, { minSize: minSize("pad") });
+        input.points = [];
+        if (result?.matched) castDuelSpell(side, result.id);
+        else {
+          status.textContent = T("再挥一次", "Try again");
+          link.displayLines(T(["没认出来", "再挥一次", ""], ["TRY AGAIN", "HOLD MID + CAST", ""]));
+        }
+      }, 90);
+    }
+  }
+
+  const localFriend = { ...friend, name: { zh: "2 号巫师", en: "Wizard 2" } };
+  $("btn-pvp-local").onclick = async () => {
+    AudioFX.unlock();
+    if (!usePad) return startDuel(localFriend, "local");
+    if (!pad1.connected || !pad1.dual) {
+      $("room-message").textContent = T("请先连接支持双轴的 1 号手柄。", "Connect a dual-axis pad for Wizard 1 first.");
+      return;
+    }
+    const button = $("btn-pvp-local");
+    button.disabled = true;
+    await partner.pair();
+  };
+
+  async function startPair() {
+    const button = $("btn-pvp-local");
+    try {
+      if (!partner.connected || roomLink || state.view !== "duel") return;
+      const sn = padSN(partner);
+      if (!sn || sn === padSN() || !partner.dual) {
+        return partner.close(T("请选择另一支支持双轴的魔杖。", "Select a different dual-axis wand."));
+      }
+      const generation = partner.generation;
+      $("room-message").textContent = T("正在读取 2 号魔杖…", "Loading wand 2…");
+      const data = await window.MagicEnrolment.update(sn, "open");
+      if (!partner.connected || generation !== partner.generation || !pad1.connected || roomLink || state.view !== "duel") return;
+      if (data.stage !== 10) {
+        return partner.close(T("2 号魔杖还没入学，请先在大厅单独连接它完成入学。", "Connect wand 2 on its own in the lobby to complete enrolment first."));
+      }
+      const wand = chooseWand(buildProfile(data.lessons), sn, data.legacySeed);
+      let grip;
+      try { grip = JSON.parse(localStorage.getItem(GRIP_KEY + sn)); } catch (_) {}
+      startDuel({ ...localFriend, houseId: data.house, calibration: new WandCalibration(grip?.calibrated ? grip : null),
+        wand: { form: wand.style.id, wood: wand.wood.id, core: wand.coreId } }, "local");
+    } catch {
+      if (partner.connected) partner.close(enrolUnavailable());
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   $("btn-duel-exit").onclick = () => {
     closeSheet();
     abandonRoom();
+    cancelDual();
     state.duel = null;
+    if (partner.connected) partner.close();
     switchView("duel");
   };
 
   function startDuel(rival, kind, match = E.initial([state.house.id, rival.houseId]), seat = 0) {
     cancelStroke();
     const seen = match.last?.round || 0;
-    const d = { kind, rival, seat, match, finished: false, choices: [null, null], sending: false,
+    const dual = kind === "local" && !!rival.calibration;
+    const inputs = dual ? [state.calibration, rival.calibration].map(calibration =>
+      ({ calibration, points: [], held: false, start: 0, release: null, energy: 0 })) : [];
+    const d = { kind, rival, seat, match, dual, inputs, finished: false, choices: [null, null], sending: false,
       revealedRound: seen, resolvedRound: seen, anim: null, clashLive: null, hpShown: [...match.hp] };
     state.duel = d;
     if (kind === "ai") d.choices[1] = E.aiMove(rival.id, match);
@@ -1316,7 +1460,7 @@
     const own = state.wand;
     world.equipWand(world.wiz1, match.wands?.[seat] || { form: own?.style.id || "reed", wood: own?.wood.id || "walnut", core: own?.coreId || "stupefy" });
     const rivalForm = kind === "ai" ? ({ dummy: "reed", sebastian: "thorn", graves: "crescent" })[rival.id] : "reed";
-    world.equipWand(world.wiz2, match.wands?.[1-seat] || { form: rivalForm, wood: "oak", core: "protego" });
+    world.equipWand(world.wiz2, match.wands?.[1-seat] || rival.wand || { form: rivalForm, wood: "oak", core: "protego" });
     world.clearExchange();
     hideDuelOverlay();
     $("clash-meter").style.setProperty("--me", houseById(match.houses[seat]).color);
@@ -1329,14 +1473,14 @@
     $("p1-name").textContent = kind === "local" ? T("1 号巫师", "Wizard 1") : T("你", "You");
     $("p2-name").textContent = L(rival.name);
     $("round-result").textContent = "";
-    $("p2-controls").hidden = kind !== "local";
-    $("p2-hint").textContent = touch ? T("2 号巫师 · 点按出招", "Wizard 2 · Tap a spell") : T("2 号巫师 · 点按或按 1–5", "Wizard 2 · Click or press 1–5");
+    $("p2-controls").hidden = kind !== "local" || dual;
+    $("p2-hint").textContent = T("2 号巫师 · 点选试玩", "Wizard 2 · Tap a spell");
     $("duel-bottom").replaceChildren();
-    if (kind === "local") SPELLS.forEach((s, i) => {
+    if (kind === "local" && !dual) SPELLS.forEach(s => {
       const btn = document.createElement("button");
       btn.className = "quick-spell";
       btn.dataset.spell = s.id;
-      btn.textContent = (i + 1) + " · " + L(s.name);
+      btn.textContent = L(s.name);
       btn.onclick = () => { AudioFX.unlock(); castDuelSpell(2, s.id); };
       $("duel-bottom").appendChild(btn);
     });
@@ -1351,7 +1495,7 @@
 
   $("gesture-rail-list").onclick = event => {
     const btn = event.target.closest("button[data-spell]");
-    if (btn) { AudioFX.unlock(); castDuelSpell(1, btn.dataset.spell); }
+    if (btn && !state.duel?.dual) { AudioFX.unlock(); castDuelSpell(1, btn.dataset.spell); }
   };
 
   function canPlay(d, side) {
@@ -1363,6 +1507,7 @@
   function castDuelSpell(side, spellId) {
     const d = state.duel;
     if (!canPlay(d, side) || !E.bySpell[spellId]) return;
+    window.MotionGames?.recordPlay?.();
     const move = E.bySpell[spellId].id;
     AudioFX.playChime(side === 2 ? 494 : 587, 0.22, "triangle", 0.07);
     if (d.kind === "online") {
@@ -1484,6 +1629,7 @@
       onEvent: e => onExchangeEvent(d, e)
     };
     d.anim = { spec, t: 0, round, clash, outcomeShown: false };
+    cancelDual();
     d.clashLive = clash ? {
       round, power: [0, 0], t: 0, acc: 0, aiAcc: 0, remainingMs: E.CLASH_MS, syncedAt: performance.now(),
       ai: d.kind === "ai" ? E.AI_PUSH[d.rival.id] * (0.85 + Math.random() * 0.3) : 0
@@ -1512,12 +1658,14 @@
   function onExchangeEvent(d, e) {
     if (state.duel !== d || !d.anim) return;
     if (e.kind === "lock") {
-      $("banner-main").textContent = T("同招相撞！快挥魔杖！", "Same spell — clash! Wave your wand!");
+      $("banner-main").textContent = usePad ? T("同招相撞！快挥魔杖！", "Same spell! Wave your wand!")
+        : T("同招相撞！连点推光环！", "Same spell! Tap to push!");
       $("banner-sub").textContent = usePad ? T("挥得越快，光环推得越远", "The faster you wave, the further it goes")
         : T("连点画面，把光环推向对手", "Tap the arena fast to push the halo");
       AudioFX.speak("clash");
       AudioFX.playImpact(true);
       lcd(["光环对拼!", "快挥魔杖!", ""], ["CLASH!", "WAVE THE WAND!", ""]);
+      if (d.dual) partner.displayLines(T(["光环对拼!", "快挥魔杖!", ""], ["CLASH!", "WAVE THE WAND!", ""]));
       renderDuelPanel(d);
       return;
     }
@@ -1592,11 +1740,16 @@
     const match = d.match, me = d.seat, them = 1 - me;
     const ended = match.status === "left" || match.status === "finished";
     const busy = !!d.anim;
-    $("duel-round").textContent = T("第 " + match.round + " 回合", "Round " + match.round);
-    const chainEl = match.last ? E.next(match.last.moves[me]) : null;
+    const round = d.anim?.round ?? match.round;
+    $("duel-round").textContent = T("第 " + round + " 回合", "Round " + round);
+    const chainEl = !d.dual && match.last ? E.next(match.last.moves[me]) : null;
     const preview = d.kind === "ai" && d.rival.id === "dummy" && d.choices[1] && !ended
       ? T("阿木准备出「" + spellOf(d.choices[1]) + "」。", "Timber is preparing " + spellOf(d.choices[1]) + ". ") : "";
-    $("duel-hint").textContent = ended ? "" : preview + (chainEl
+    document.querySelectorAll(".rail-item").forEach(button => {
+      const chained = !busy && !ended && E.bySpell[button.dataset.spell].id === chainEl;
+      button.classList.toggle("chained", chained);
+    });
+    $("duel-hint").textContent = busy || ended ? "" : preview + (chainEl
       ? T("这招接「" + spellOf(chainEl) + "」，命中多伤 1 点。", "Follow up with " + spellOf(chainEl) + " for 1 extra damage.")
       : T("克制对方伤 3 点；同招相撞要对拼。", "A counter deals 3. The same spell starts a clash."));
     for (const [key, i] of [["p1", me], ["p2", them]]) {
@@ -1604,7 +1757,8 @@
       $(key + "-hp-bar").style.width = (d.hpShown[i] / E.HP) * 100 + "%";
       const locked = match.ready[i] || (i === me && d.sending);
       $(key + "-status").textContent = locked && !busy ? T("已锁招", "Locked in")
-        : match.last ? T("上一招 · ", "Last · ") + spellOf(match.last.moves[i]) : T("待出招", "Choosing");
+        : busy ? spellName(d.anim.spec.moves[i === me ? 0 : 1])
+          : match.last ? T("上一招 · ", "Last · ") + spellOf(match.last.moves[i]) : T("待出招", "Choosing");
     }
     if (!busy) {
       world.setCharge(0, d.sending || match.ready[me]);
@@ -1622,7 +1776,17 @@
       return;
     }
     if (busy) {
-      setHud(T("亮招！", "Spells revealed!"), true);
+      setHud(d.anim.outcomeShown ? describe(d, match.last).report : T("亮招！", "Spells revealed!"), true);
+      return;
+    }
+    if (d.dual) {
+      [pad1, partner].forEach((link, index) => {
+        const ready = match.ready[index];
+        const next = match.last && byId(E.byId[E.next(match.last.moves[index])].spell).lcd;
+        link.displayLines(T([index + 1 + "号巫师", ready ? "已锁招" : "中键画咒", next ? "接" + next.zh + "+1" : "上键居中"],
+          ["WIZARD " + (index + 1), ready ? "LOCKED" : "HOLD MID + CAST", next ? "+1 " + next.en : "TOP: CENTER"]));
+      });
+      setHud(T("各自按住中间键画咒，松开锁招 · 按上键重新居中", "Both wizards: hold the middle key to draw, release to lock. Tap the top key to center."));
       return;
     }
     const locked = d.sending || match.ready[me];
@@ -1641,6 +1805,8 @@
     world.setCharge(1, false);
     const win = match.winner === me, draw = match.winner < 0;
     d.resultTitle = draw ? T("平局", "Draw") : win ? T("决斗胜利", "Duel won") : T("决斗惜败", "Duel lost");
+    if (d.kind === "local" && !draw) d.resultTitle = T((match.winner + 1) + " 号巫师获胜", "Wizard " + (match.winner + 1) + " wins");
+    if (d.dual) partner.displayLines([d.resultTitle, "", ""]);
     if (match.status === "left") d.resultTitle = T("对局结束", "Match ended");
     const summary = match.status === "left" ? T("有玩家已离开房间", "A player left the room") : d.resultTitle;
     setHud(summary);
@@ -1648,7 +1814,7 @@
     $("room-back").textContent = T("← 大厅", "← Lobby");
     if ($("sheet").open) closeSheet();
     openSheet("result");
-    if (!draw && match.status === "finished") AudioFX.speak(win ? "victory" : "defeat");
+    if (!draw && match.status === "finished" && d.kind !== "local") AudioFX.speak(win ? "victory" : "defeat");
   }
 
   // Every push source is capped at the same rate the server allows.
@@ -1676,7 +1842,7 @@
     const left = d.kind === "online" ? Math.max(0, live.remainingMs - (performance.now() - live.syncedAt)) : Math.max(0, E.CLASH_MS - live.t * 1000);
     $("clash-time").textContent = (left / 1000).toFixed(1) + "s";
     $("clash-score").textContent = live.power[0] + " : " + live.power[1];
-    $("clash-p2").hidden = d.kind !== "local";
+    $("clash-p2").hidden = d.kind !== "local" || d.dual;
     if (d.kind === "online") {
       roomLink?.push(live.power[0]);
       return;
@@ -1688,7 +1854,7 @@
 
   function refreshCastButtons(d) {
     document.querySelectorAll("#duel-hud [data-spell]").forEach(btn => {
-      btn.disabled = !canPlay(d, btn.classList.contains("quick-spell") ? 2 : 1);
+      btn.disabled = d.dual || !canPlay(d, btn.classList.contains("quick-spell") ? 2 : 1);
     });
   }
 
@@ -1710,6 +1876,7 @@
   }
 
   trail.addEventListener("pointerdown", e => {
+    if (state.duel?.dual) return;
     if (state.view === "duel" && state.duel?.clashLive) {
       if (e.button === 0) { AudioFX.unlock(); clashPush(1); }
       return;
@@ -1759,11 +1926,10 @@
       return;
     }
     if ($("sheet").open) return;
-    if (state.view === "duel" && state.duel?.clashLive && !e.repeat) {
-      if (e.key === " ") { e.preventDefault(); clashPush(1); return; }
-      if (e.key === "Enter" && state.duel.kind === "local") { e.preventDefault(); clashPush(2); return; }
+    if (state.duel?.clashLive && !state.duel.dual && !e.repeat && e.key === " ") {
+      e.preventDefault();
+      clashPush(1);
     }
-    if (state.duel?.kind === "local" && !e.repeat && e.key >= "1" && e.key <= String(SPELLS.length)) castDuelSpell(2, SPELLS[Number(e.key) - 1].id);
   });
   $("clash-p2").addEventListener("click", () => clashPush(2));
 

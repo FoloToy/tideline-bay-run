@@ -100,7 +100,7 @@
         ctx.restore();
       }
 
-      // Glowing wand cursor
+      if (this.hidePointer) return;
       const px = this.pointer.x * w;
       const py = this.pointer.y * h;
       ctx.save();

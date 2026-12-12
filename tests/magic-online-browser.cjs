@@ -13,7 +13,7 @@ async function device(context, sn, lang) {
     window.MagicWandPad = class {
       constructor(slot, handlers) {
         this.handlers = handlers; this.name = ${JSON.stringify(sn)}; this.phase = "idle";
-        window.wandSample = (keys, pitch) => handlers.onSample({ keys, pitch, roll: 0, shakeEnergy: 0, valid: true });
+        if (slot === 0) window.wandSample = (keys, pitch) => handlers.onSample({ keys, pitch, roll: 0, shakeEnergy: 0, valid: true });
       }
       pair() { this.connected = true; this.phase = "paired"; this.handlers.onState(this); }
       displayLines() {}

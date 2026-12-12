@@ -39,7 +39,14 @@ body.passport-ui{--zone-accent:var(--passport-green,#20e47c);--zone-on-accent:va
 .setup-note{margin:12px 0 0;font-size:14px;color:var(--zone-muted);border:1px solid transparent;border-radius:10px;transition:background-color .2s}
 .setup-note a{color:var(--zone-accent);font-weight:700}
 .setup-note.nudge{padding:9px 12px;background:var(--zone-soft);border-color:#20e47c55;color:var(--zone-text)}
-.games-head{display:flex;align-items:baseline;gap:14px;margin:32px 0 16px}
+.games-head{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin:32px 0 16px}
+.zone-sort{margin-left:auto;display:flex;gap:3px;background:var(--zone-surface);border:1px solid var(--zone-line);border-radius:12px;padding:3px}
+.zone-sort button{font-size:14px;font-weight:600;padding:0 13px;min-height:42px;border-radius:9px}
+.zone-sort button[aria-pressed=true]{color:var(--zone-accent);background:var(--zone-soft)}
+#ranking{color:var(--zone-muted);font-size:14px}
+.zone-page .art{position:relative}
+.zone-page .art strong{position:absolute;top:10px;left:10px;padding:5px 10px;border-radius:15px;background:#101526dc;color:#fff;font:600 12px var(--font-body)}
+@media(max-width:630px){.zone-sort{margin:0}.games-head #hint{order:3;flex-basis:100%}}
 .games-head h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}
 .games-head span{color:var(--zone-muted);font-size:14px}
 .linked .games-head span{color:var(--zone-accent);font-weight:600}

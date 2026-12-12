@@ -22,6 +22,12 @@
   <main id="step-welcome" class="academy-lobby">
     <div class="play-title">
       <div>
+        <svg class="academy-seal" aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke="currentColor">
+          <g class="orbit"><circle cx="50" cy="50" r="43"/><circle cx="50" cy="50" r="40" stroke-dasharray="1 4" stroke-width="3"/><path d="M50 4 89 72H11Z M50 96 11 28H89Z"/></g>
+          <circle cx="50" cy="50" r="28" fill="#172349" stroke-width="2"/>
+          <path d="M50 18 56 42 76 50 56 57 50 82 44 57 24 50 44 42Z" fill="#efc273"/>
+          <path d="M50 33 54 50 50 67 46 50Z" fill="#fff5dc" stroke="none"/>
+        </svg>
         <span class="play-kicker">FOLO ACADEMY <span class="motion-only-pill" data-en="Motion Edition Only">仅支持 Motion 版</span></span>
         <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
       </div>
@@ -40,9 +46,9 @@
         <div class="lobby-controls">
           <h2 id="mode-heading" data-en="Choose a mode">选择玩法</h2>
           <div class="mode-options" role="group" aria-labelledby="mode-heading">
-            <button data-mode="practice" aria-pressed="true" data-en="Spell lessons">魔咒学习</button>
-            <button data-mode="duel" aria-pressed="false" data-en="Computer duel">电脑决斗</button>
-            <button data-mode="pvp" aria-pressed="false" data-en="Two-player duel">双人 PK</button>
+            <button data-mode="practice" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7V21M3 4Q8 3 12 7Q16 3 21 4V18Q16 17 12 21Q8 17 3 18Z M6 9L9 10M6 13L9 14M15 10L18 9M15 14L18 13"/></svg><span data-en="Spell lessons">魔咒学习</span></button>
+            <button data-mode="duel" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q16 6 21 6C21 15 17 19 12 22C7 19 3 15 3 6Q8 6 12 2ZM12 7L13 11L16 12L13 13L12 17L11 13L8 12L11 11Z"/></svg><span data-en="Computer duel">电脑决斗</span></button>
+            <button data-mode="pvp" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21L18 6M21 21L6 6M4 14L10 20M20 14L14 20M4 1V7M1 4H7M20 1V7M17 4H23"/></svg><span data-en="Two-player duel">双人 PK</span></button>
           </div>
           <p id="mode-detail"></p>
           <div class="launch-actions">
@@ -189,6 +195,7 @@
           <div id="duel-alternatives">
             <h3 data-en="Academy opponents">学院对手</h3><div id="rival-list" class="rival-list"></div>
           </div>
+          <p id="local-hint"></p>
           <button id="btn-pvp-local" class="play-secondary" data-en="2 players on this screen">双人同屏决斗</button>
         </section>
         <section id="duel-hud" class="play-panel panel hidden">
