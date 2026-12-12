@@ -189,7 +189,7 @@
   };
   function performCast(power=null) {
     if (!canPlay()) { openSetup(); message(needsReel() ? '先连接两台手柄并完成校准。' : '先连接手柄并完成鱼竿校准。'); return; }
-    if (game.cast(power)) armAudio();
+    if (game.cast(power)) { window.MotionGames?.recordPlay?.(); armAudio(); }
   }
   function beginCast(source,now=performance.now()){
     if(castHold||game.paused||!canPlay()||!['ready','caught','lost'].includes(game.phase)||$('setup').open||$('fish-catalog').open||$('locations').open)return;

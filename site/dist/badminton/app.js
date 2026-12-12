@@ -278,6 +278,7 @@
     markMenu();drawDrill(performance.now());
   }
   function drillSwing(power,aim,speed){
+    window.MotionGames?.recordPlay?.();
     const shot=drill.swing(power,aim,speed);
     shots.push({...shot,at:performance.now()});if(shots.length>6)shots.shift();
     ring(shot.ok?(shot.power>=SwingDrill.FAST?"扣杀":"hit"):"swing");
@@ -387,6 +388,7 @@
     if (sheet.open) closeSheet();
     enableAudio(); keys.clear();
     match = new TidelineMatch(duel ? "shore" : level, Math.random, count);
+    window.MotionGames?.recordPlay?.();
     updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;feedback.length=0;
     $("lobby").hidden = true; $("court").hidden = false;
     try {

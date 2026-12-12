@@ -59,18 +59,25 @@ async function run(){
   try{
     const p=await browser.newPage({viewport:{width:1180,height:760}}),errors=[]; await p.addInitScript(()=>{window.__AP_LANG="zh";});
     p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockPad);
+    await p.route("**/motion-games/plays.json", route => route.fulfill({json:{counts:{race:10,badminton:8,magic:5,fishing:5}}}));
     await p.goto(base+'/motion/');
     const chip=p.locator('#chip-text'),cards=p.locator('.card');
-    assert.equal(await cards.count(),3);assert.equal(await chip.textContent(),'手柄未连接');
+    assert.equal(await cards.count(),4);
+    const order=()=>cards.evaluateAll(nodes=>nodes.map(card=>card.dataset.game));
+    assert.deepEqual(await order(),["magic","fishing","badminton","race"]);
+    assert.equal(await chip.textContent(),'手柄未连接');
     if(shots)await p.screenshot({path:path.join(shots,'zone-idle.png')});
     /* Every game card carries the firmware entry; all games share one guide. */
     const guide=p.locator('dialog.pad-setup');
     await p.locator('.tile').first().getByRole('link',{name:'安装手柄固件'}).click();await guide.waitFor();
-    assert.match(await guide.locator('.ps-lead').textContent(),/海湾竞速/);
+    assert.match(await guide.locator('.ps-lead').textContent(),/魔法学院/);
     assert.equal(await guide.getByRole('link',{name:/网页刷机/}).getAttribute('href'),'https://ai-passport.folotoy.cn/tools/web-flasher/');
     if(shots)await p.screenshot({path:path.join(shots,'zone-setup.png')});
     await guide.getByRole('button',{name:'知道了'}).click();await guide.waitFor({state:'hidden'});
     assert.equal(await p.evaluate(()=>pad.chooser),0);
+    await p.locator("#most-played").click();
+    await p.locator(".card[data-game=race] strong").waitFor();
+    assert.deepEqual(await order(),["race","badminton","magic","fishing"]);
     await p.locator('#connect').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>pad.chooser),1);
@@ -78,7 +85,9 @@ async function run(){
     const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),2);
+    await p.evaluate(()=>pad.key(1));assert.equal(await current(),3);
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),0);
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),3);
     await p.evaluate(()=>pad.key(0));assert.equal(await current(),2);
     await p.evaluate(()=>pad.key(0));assert.equal(await current(),1);
     if(shots)await p.screenshot({path:path.join(shots,'zone-linked.png')});
@@ -107,6 +116,7 @@ async function run(){
     await p.evaluate(()=>history.back());
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
     /* Magic Academy also borrows the same link without a chooser. */
+    await p.evaluate(()=>pad.key(0));assert.equal(await current(),3);
     await p.evaluate(()=>pad.key(0));assert.equal(await current(),2);
     await p.evaluate(()=>pad.key(2));
     await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1,null,{timeout:20000});
@@ -140,7 +150,7 @@ async function run(){
     await p.locator('.card[data-game="magic"]').click();
     const picker=p.locator('#game-picker');
     assert.equal(await picker.inputValue(),'magic');
-    assert.equal(await picker.locator('option').count(),3);
+    assert.equal(await picker.locator('option').count(),4);
     await picker.selectOption('badminton');
     assert.match(p.url(),/#badminton$/);
     await p.locator('#back').click();

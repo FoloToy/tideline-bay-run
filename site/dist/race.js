@@ -665,6 +665,7 @@
     if(typeof kind!=='string')kind='race';
     if(kind==='race'&&!crew){askStart();return;}
     if(kind==='race'){BayDrivers.control(crew[0]).seen=true;BayDrivers.save();}
+    window.MotionGames?.recordPlay?.();
     racePads=crew||[school.ui.pad?.ready?school.ui.pad:pad];
     pad=racePads[0];
     closeDialog();clearInput();audio.unlock();audio.start();cancelAnimationFrame(frame);

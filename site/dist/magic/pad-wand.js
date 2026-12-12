@@ -106,6 +106,10 @@
           filters: [{ services: [uuid(1)] }]
         });
         if (gen !== this.generation) return;
+        if (zoneLinks.some(link => link !== this && link.device?.id === device.id && link.device)) {
+          this.close(T("这支魔杖已经连接，请选另一支。", "That wand is in use. Pick a different one."));
+          return;
+        }
         await this.attach(device, gen, 25000, false);
       } catch (err) {
         if (gen !== this.generation) return;
@@ -316,11 +320,9 @@
 
   const PassportPad = {
     joinZone: () => zoneLinks.some(l => l.slot === 0 && l.joinZone()),
-    leaveZone: () => zoneLinks.forEach(l => l.leaveZone())
+    leaveZone: () => zoneLinks.forEach(link => link.slot === 0 ? link.leaveZone() : link.close())
   };
-  if (getZone()) {
-    window.addEventListener("pagehide", () => PassportPad.leaveZone());
-  }
+  window.addEventListener("pagehide", () => PassportPad.leaveZone());
 
   root.MagicWandPad = ZoneAwareWandPad;
   root.PassportPad = PassportPad;

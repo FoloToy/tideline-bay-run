@@ -34,13 +34,33 @@
     $("hint").textContent = state === "linked" ? "手柄：上键 / 中键切换，下键进入" : "点击卡片开始游戏";
   }
 
+  let counts = null, popular = false;
+  function sortGames(byPlays) {
+    if (current) return;
+    popular = byPlays;
+    GAMES.sort((first, second) => (popular && counts && counts[second.id] - counts[first.id]) || second.released - first.released);
+    $("newest").setAttribute("aria-pressed", String(!popular));
+    $("most-played").setAttribute("aria-pressed", String(popular));
+    $("ranking").hidden = !popular;
+    $("ranking").textContent = counts ? MotionI18n.t("本站全部玩家的开玩次数", "All plays on this site")
+      : MotionI18n.t("本站统计暂不可用，按最新发布显示", "Play counts unavailable. Showing newest first.");
+    render();
+  }
   function render() {
+    cards.length = 0;
+    for (const id of ["grid", "tabs", "game-picker"]) $(id).replaceChildren();
     for (const [i, game] of GAMES.entries()) {
       const card = document.createElement("button");
       card.type = "button"; card.className = "card"; card.dataset.game = game.id;
       card.innerHTML = "<div class='art'></div><div class='body'><h3></h3><div class='tags'></div><p></p><span class='needs'><b>手柄：</b></span><span class='go'>开始游戏</span></div>";
       card.querySelector(".art").style.backgroundImage = "url('" + game.art + "')";
       card.querySelector("h3").textContent = game.title;
+      if (popular && counts || game.id === window.MotionGames.list[0].id) {
+        const badge = document.createElement("strong");
+        badge.textContent = popular && counts ? counts[game.id].toLocaleString() + MotionI18n.t(" 次游玩", counts[game.id] === 1 ? " play" : " plays")
+          : MotionI18n.t("最新", "NEW");
+        card.querySelector(".art").append(badge);
+      }
       card.querySelector("p").textContent = game.desc;
       const tags = card.querySelector(".tags");
       for (const text of game.tags) { const tag = document.createElement("span"); if (text.includes("Motion")) tag.className = "motion-only-pill"; tag.textContent = text; tags.append(tag); }
@@ -213,6 +233,16 @@
   if (!navigator.bluetooth || !window.isSecureContext)
     $("support").textContent = "当前浏览器不能连接蓝牙手柄，请用电脑 Chrome / Edge 打开。游戏也可以先用键盘或触屏试玩。";
   render();
+  $("newest").textContent = MotionI18n.t("最新发布", "Newest");
+  $("most-played").textContent = MotionI18n.t("玩的最多", "Most played");
+  $("newest").onclick = () => sortGames(false);
+  $("most-played").onclick = () => sortGames(true);
+  if (/^https?:$/.test(location.protocol)) fetch("/motion-games/plays.json", { cache: "no-store", credentials: "omit" })
+    .then(response => response.json()).then(data => {
+      if (!GAMES.every(game => Number.isSafeInteger(data?.counts?.[game.id]) && data.counts[game.id] >= 0)) return;
+      counts = data.counts;
+      if (popular && !current) sortGames(true);
+    }).catch(() => {});
   chip("idle", "手柄未连接");
   const first = gameFromHash();
   if (first >= 0) open(first, false);

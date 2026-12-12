@@ -107,6 +107,128 @@
     return tex;
   }
 
+  function observatoryView() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = 1024;
+    const paint = canvas.getContext("2d");
+    const sky = paint.createLinearGradient(0, 160, 0, 805);
+    for (const [stop, colour] of [[0, "#111630"], [.32, "#292659"], [.59, "#3754a0"], [.78, "#779ad9"], [.93, "#e79e9a"], [1, "#734777"]]) {
+      sky.addColorStop(stop, colour);
+    }
+    paint.fillStyle = sky;
+    paint.fillRect(0, 0, 2048, 1024);
+    function disc(left, top, radius, colour) {
+      paint.fillStyle = colour;
+      paint.beginPath();
+      paint.arc(left, top, radius, 0, Math.PI * 2);
+      paint.fill();
+    }
+    function radiance(left, top, radius, colour) {
+      const flare = paint.createRadialGradient(left, top, 0, left, top, radius);
+      flare.addColorStop(0, colour);
+      flare.addColorStop(1, "transparent");
+      disc(left, top, radius, flare);
+    }
+    paint.globalCompositeOperation = "lighter";
+    for (let index = 0; index < 300; index++) {
+      const phase = rnd(index, 52);
+      radiance(phase * 2100, 465 + Math.sin(phase * 12) * 100 + rnd(index, 71) * 140, 30 + rnd(index, 0) * 110, "rgba(35,84,128,.058)");
+    }
+    radiance(924, 517, 220, "#4ac5fa86");
+    for (let index = 0; index < 1800; index++) {
+      const left = rnd(index, 3) * 2048, top = rnd(index, 12) * 694;
+      const size = rnd(index, 18) ** 4;
+      disc(left, top, .35 + size, "#b7eaffae");
+      if (size > .94) {
+        radiance(left, top, 12, "#9cbdff78");
+        paint.fillRect(left - .5, top - 5, 1, 10);
+        paint.fillRect(left - 3, top - .5, 6, 1);
+      }
+    }
+    paint.globalCompositeOperation = "source-over";
+    disc(924, 517, 53, "#d5f6ff");
+    paint.strokeStyle = "#defaff78";
+    paint.lineWidth = 1.5;
+    for (const radius of [62, 78, 80]) {
+      paint.beginPath();
+      paint.arc(924, 517, radius, 0, Math.PI * 2);
+      paint.stroke();
+    }
+    for (let index = 0; index < 14; index++) {
+      const angle = index / 14 * Math.PI * 2;
+      disc(924 + Math.cos(angle) * 70, 517 + Math.sin(angle) * 70, index % 2 ? 1 : 3, "#fdf6d6");
+    }
+    for (let layer = 0; layer < 3; layer++) {
+      const ink = ["#5666a2", "#373f73", "#1b244c"][layer];
+      paint.fillStyle = ink;
+      paint.beginPath();
+      paint.moveTo(0, 1024);
+      for (let left = 0; left <= 2080; left += 26) {
+        paint.lineTo(left, 670 + layer * 74 + 32 * Math.sin(left / 102 + layer * 4) - rnd(left, layer) * 50);
+      }
+      paint.lineTo(2080, 1024);
+      paint.fill();
+      for (let index = 0; index < 60; index++) {
+        const left = index * 35 + rnd(index, layer) * 21;
+        const width = 9 + layer * 8 + rnd(index, 22) * 24;
+        const height = 26 + rnd(index + layer * 6, 9) ** 3 * 180;
+        const top = 725 + layer * 69 - height;
+        paint.fillStyle = ink;
+        paint.fillRect(left - width / 2, top, width, 1024 - top);
+        paint.fillRect(left - width * .61, top, width * 1.22, 6);
+        paint.beginPath();
+        paint.moveTo(left - width * .74, top);
+        paint.lineTo(left, top - width * 2.2);
+        paint.lineTo(left + width * .74, top);
+        paint.fill();
+        paint.fillRect(left - .8, top - width * 2.2 - 12, 1.6, 20);
+        disc(left, top - width * 2.2 - 12, 1.5, "#ffdb91");
+        for (let row = 12; row < height; row += 14) {
+          for (const offset of [-.24, 0, .24]) {
+            if (rnd(index + offset, row) > .52) continue;
+            paint.fillStyle = layer ? "#ffcd83" : "#a8d9f8";
+            paint.fillRect(left + offset * width - 1, top + row, 2 + layer, 6);
+          }
+        }
+      }
+    }
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    return map;
+  }
+
+  function starDial() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 768;
+    const paint = canvas.getContext("2d");
+    paint.translate(384, 384);
+    paint.strokeStyle = "#edc07b";
+    paint.fillStyle = "#ffe6a6";
+    for (const radius of [128, 201, 278, 324, 367, 377]) {
+      paint.lineWidth = radius === 324 ? 6 : 2;
+      paint.beginPath();
+      paint.arc(0, 0, radius, 0, Math.PI * 2);
+      paint.stroke();
+    }
+    for (let index = 0; index < 96; index++) {
+      paint.rotate(Math.PI / 48);
+      paint.fillRect(-1.5, 335, 3, index % 4 ? 10 : 26);
+      if (index % 12) continue;
+      paint.beginPath();
+      paint.moveTo(0, 316);
+      paint.lineTo(46, 103);
+      paint.lineTo(0, 42);
+      paint.lineTo(-46, 103);
+      paint.closePath();
+      paint.stroke();
+      paint.fillRect(-5, 246, 10, 10);
+    }
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    return map;
+  }
+
   class MagicWorld3D {
     constructor(canvas) {
       this.canvas = canvas;
@@ -120,7 +242,7 @@
 
       this.scene = new T.Scene();
       this.scene.background = new T.Color(0x05070d);
-      this.scene.fog = new T.FogExp2(0x070b14, 0.028);
+      this.scene.fog = new T.FogExp2(0x42528c, 0.019);
       this.scene.environment = buildStudioEnv(this.renderer);
 
       this.camera = new T.PerspectiveCamera(44, 16 / 9, 0.1, 160);
@@ -155,10 +277,13 @@
     }
 
     setupLights() {
-      this.hemi = new T.HemisphereLight(0x88b4ff, 0x261a12, 0.65);
+      this.hemi = new T.HemisphereLight(0xb2caff, 0x734365, 1.2);
       this.scene.add(this.hemi);
+      const key = new T.DirectionalLight(0xffdeb9, 1.65);
+      key.position.set(-3, 6, 5);
+      this.scene.add(key);
 
-      this.moonLight = new T.DirectionalLight(0xaad2ff, 1.4);
+      this.moonLight = new T.DirectionalLight(0x91cfff, 3.2);
       this.moonLight.position.set(6, 14, -10);
       this.moonLight.castShadow = true;
       Object.assign(this.moonLight.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
@@ -266,68 +391,40 @@
         this.scene.add(arch);
       }
 
-      // Far Sanctuary Wall + 3 Tall Arched Stained Glass Lancet Windows + Soft Volumetric Moonlight
-      const backWall = new T.Mesh(new T.BoxGeometry(52, 16, 0.8), this.matStone);
-      backWall.position.set(0, 7.5, -13.2);
-      this.scene.add(backWall);
-
-      const sideWallL = new T.Mesh(new T.BoxGeometry(0.8, 16, 36), this.matStone);
-      sideWallL.position.set(-13.5, 7.5, 0);
-      const sideWallR = sideWallL.clone();
-      sideWallR.position.x = 13.5;
-      this.scene.add(sideWallL, sideWallR);
-
-      const glassMat = new T.ShaderMaterial({
-        transparent: true,
-        uniforms: { uTime: { value: 0 } },
-        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `
-          varying vec2 vUv;
-          void main(){
-            vec2 p = vUv;
-            float arch = p.y >= 0.75 ? length((p - vec2(0.5, 0.75)) * vec2(2.0, 4.0)) : abs(p.x - 0.5) * 2.0;
-            float mask = 1.0 - smoothstep(0.95, 1.0, arch);
-            vec3 base = mix(vec3(0.08, 0.14, 0.28), vec3(0.45, 0.65, 0.92), p.y * 0.85);
-            float diamond = abs(fract(p.x * 5.0 + p.y * 8.0) - 0.5) + abs(fract(p.x * 5.0 - p.y * 8.0) - 0.5);
-            float lead = smoothstep(0.06, 0.12, abs(diamond - 0.5));
-            float mullion = smoothstep(0.02, 0.045, abs(p.x - 0.5)) * smoothstep(0.015, 0.035, abs(p.y - 0.52));
-            vec3 col = base * (0.45 + 0.55 * lead * mullion);
-            gl_FragColor = vec4(col, 0.78 * mask);
+      const horizon = new T.Mesh(new T.PlaneGeometry(48, 24), new T.MeshBasicMaterial({
+        map: observatoryView(), fog: false, toneMapped: false
+      }));
+      horizon.position.set(0, 6, -17);
+      this.scene.add(horizon);
+      this.dialMap = starDial();
+      const trim = new T.MeshStandardMaterial({ color: 0xedb672, metalness: .55, roughness: .3 });
+      for (const depth of [-7, -3.5]) {
+        for (const side of [-1, 1]) {
+          const pillar = new T.Mesh(new T.CylinderGeometry(.22, .31, 7, 12), this.matStone);
+          pillar.position.set(side * (depth === -7 ? 6.2 : 6.7), 3.5, depth);
+          this.scene.add(pillar);
+          for (const level of [.22, .46, 5.2, 5.45]) {
+            const band = new T.Mesh(new T.CylinderGeometry(.36, .37, .09, 16), trim);
+            band.position.set(pillar.position.x, level, depth);
+            this.scene.add(band);
           }
-        `
-      });
-      this.stainedGlassMat = glassMat;
-
-      const shaftMat = new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        side: T.DoubleSide,
-        vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-        fragmentShader: `
-          varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
-          void main(){
-            float edge = pow(abs(dot(vNormal, vView)), 1.7);
-            float fade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.2, vUv.y);
-            gl_FragColor = vec4(0.58, 0.78, 1.0, 0.11 * edge * fade);
-          }
-        `
-      });
-
-      [-4.2, 0, 4.2].forEach((wx, idx) => {
-        const frame = new T.Mesh(new T.BoxGeometry(2.15, 6.4, 0.35), this.matGold);
-        frame.position.set(wx, 4.7, -12.75);
-        this.scene.add(frame);
-
-        const glass = new T.Mesh(new T.PlaneGeometry(1.85, 6.0), glassMat);
-        glass.position.set(wx, 4.7, -12.54);
-        this.scene.add(glass);
-
-        const shaft = new T.Mesh(new T.ConeGeometry(2.7, 13.5, 24, 1, true), shaftMat);
-        shaft.position.set(wx * 0.72, 2.7, -6.4);
-        shaft.rotation.x = Math.PI * 0.34;
-        this.scene.add(shaft);
-      });
+        }
+        const arch = new T.Mesh(new T.TorusGeometry(6.2, .13, 8, 64, Math.PI), trim);
+        arch.position.set(0, 4.9, depth);
+        arch.scale.y = .45;
+        this.scene.add(arch);
+      }
+      const rail = new T.Mesh(new T.BoxGeometry(28, .18, .4), this.matStone);
+      rail.position.set(0, .8, -5.8);
+      this.scene.add(rail);
+      const edging = new T.Mesh(new T.BoxGeometry(28, .04, .41), trim);
+      edging.position.set(0, .9, -5.8);
+      this.scene.add(edging);
+      const rails = new T.InstancedMesh(new T.CylinderGeometry(.06, .11, .8, 6), this.matStone, 47);
+      for (let index = 0; index < 47; index++) {
+        rails.setMatrixAt(index, new T.Matrix4().makeTranslation((index - 23) * .61, .38, -5.8));
+      }
+      this.scene.add(rails);
     }
 
     buildCandlesAndDust() {
@@ -355,8 +452,8 @@
         g.add(wax, flame, halo);
 
         const x = ((i % 8) - 3.5) * 1.55 + Math.sin(i * 2.3) * 0.4;
-        const y = 3.8 + (i % 5) * 0.65;
-        const z = -9.5 + Math.floor(i / 8) * 4.8 + Math.cos(i * 1.7) * 0.8;
+        const y = 4.3 + (i % 5) * 0.77;
+        const z = -8.5 + Math.floor(i / 8) * 2.2 + Math.cos(i * 1.7) * 0.8;
         g.position.set(x, y, z);
         this.scene.add(g);
         this.candles.push({ group: g, halo, baseY: y, phase: i * 0.9, sway: 0 });
@@ -770,40 +867,72 @@
       this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.28; });
     }
 
-    buildWizardModel(accentHex = 0xe86a4a, isDummy = false) {
+    buildWizardModel(accentHex = 0xe86a4a) {
       const g = new T.Group();
-      const robeMat = new T.MeshStandardMaterial({ color: isDummy ? 0x6b4728 : 0x121624, roughness: 0.7 });
-      const accentMat = new T.MeshStandardMaterial({ color: accentHex, roughness: 0.4, metalness: 0.35 });
-
-      const robe = new T.Mesh(new T.ConeGeometry(0.48, 1.55, 16), robeMat);
-      robe.position.y = 0.78;
-      robe.castShadow = true;
-
-      const sash = new T.Mesh(new T.TorusGeometry(0.22, 0.03, 10, 20), accentMat);
-      sash.rotation.x = Math.PI / 2;
-      sash.position.y = 1.08;
-
-      const head = new T.Mesh(new T.SphereGeometry(0.22, 16, 14), new T.MeshStandardMaterial({ color: isDummy ? 0xa37850 : 0xebd9c3, roughness: 0.6 }));
-      head.position.y = 1.72;
-      head.castShadow = true;
-
-      const hatGroup = new T.Group();
-      if (!isDummy) {
-        const brim = new T.Mesh(new T.CylinderGeometry(0.42, 0.44, 0.04, 18), robeMat);
-        const cone = new T.Mesh(new T.ConeGeometry(0.24, 0.68, 14), robeMat);
-        cone.position.y = 0.34;
-        cone.rotation.z = -0.1;
-        const band = new T.Mesh(new T.TorusGeometry(0.23, 0.03, 8, 16), accentMat);
-        band.rotation.x = Math.PI / 2;
-        band.position.y = 0.04;
-        hatGroup.add(brim, cone, band);
-        hatGroup.position.y = 1.88;
+      const robeMat = new T.MeshStandardMaterial({ color: 0x29315a, roughness: .78 });
+      const velvet = new T.MeshStandardMaterial({ color: 0x151932, roughness: .65 });
+      const accentMat = new T.MeshStandardMaterial({ color: accentHex, roughness: .52 });
+      const faceMat = new T.MeshStandardMaterial({ color: 0x22182e, roughness: .86 });
+      const light = new T.MeshBasicMaterial({ color: 0xffebaa });
+      const piece = (parent, shape, material, horizontal, height, depth) => {
+        const mesh = new T.Mesh(shape, material);
+        mesh.position.set(horizontal, height, depth);
+        mesh.castShadow = true;
+        parent.add(mesh);
+        return mesh;
+      };
+      const orb = new T.SphereGeometry(1, 20, 14);
+      const oval = (parent, material, position, scale) => {
+        const mesh = piece(parent, orb, material, ...position);
+        mesh.scale.set(...scale);
+        return mesh;
+      };
+      const robe = piece(g, new T.CylinderGeometry(.28, .49, 1.18, 16), robeMat, 0, .79, 0);
+      robe.scale.z = .86;
+      const cape = piece(g, new T.CylinderGeometry(.29, .56, 1.18, 16, 1, true, Math.PI * .32, Math.PI * 1.36), accentMat, 0, .81, -.06);
+      cape.rotation.x = .18;
+      const sash = piece(g, new T.CylinderGeometry(.395, .415, .13, 24), accentMat, 0, .78, 0);
+      const hem = piece(g, new T.CylinderGeometry(.489, .495, .036, 24), this.matGold, 0, .24, 0);
+      hem.scale.z = .87;
+      const head = new T.Group();
+      g.add(head);
+      head.position.y = 1.7;
+      head.rotation.y = accentHex === 0xe86a4a ? -.42 : .42;
+      oval(head, faceMat, [0, 0, 0], [.33, .354, .338]);
+      for (const side of [-1, 1]) {
+        oval(head, light, [side * .128, 0, .306], [.032, .078, .027]);
+        oval(g, velvet, [side * .205, .135, .08], [.18, .15, .26]);
+        oval(g, robeMat, [side * .316, 1.275, 0], [.175, .218, .196]);
       }
-
+      const collar = piece(g, new T.TorusGeometry(.319, .098, 10, 28), accentMat, 0, 1.42, .016);
+      collar.rotation.x = Math.PI / 2 + .1;
+      piece(g, new T.OctahedronGeometry(.093), this.matGold, 0, 1.34, .412);
+      const hatGroup = new T.Group();
+      head.add(hatGroup);
+      hatGroup.position.y = .184;
+      hatGroup.rotation.x = -.11;
+      piece(hatGroup, new T.CylinderGeometry(.596, .62, .06, 32), velvet, 0, 0, 0);
+      piece(hatGroup, new T.CylinderGeometry(.624, .62, .016, 32), this.matGold, 0, -.024, 0);
+      const crown = new T.LatheGeometry([[.41, 0], [.33, .23], [.19, .43], [.082, .71], [0, .84]].map(point => new T.Vector2(...point)), 24);
+      const vertices = crown.attributes.position;
+      for (let index = 0; index < vertices.count; index++) {
+        const height = vertices.getY(index);
+        vertices.setZ(index, vertices.getZ(index) - .83 * height ** 3);
+        vertices.setY(index, height - .7 * height ** 7);
+      }
+      crown.computeVertexNormals();
+      piece(hatGroup, crown, robeMat, 0, 0, 0);
+      piece(hatGroup, new T.CylinderGeometry(.36, .402, .11, 24), accentMat, 0, .1, 0);
+      piece(hatGroup, new T.OctahedronGeometry(.088), this.matGold, 0, .119, .386);
+      oval(hatGroup, light, [0, .63, -.489], [.06, .06, .06]);
       const armPivot = new T.Group();
-      armPivot.position.set(0.32, 1.38, 0.12);
-      const sleeve = new T.Mesh(new T.CylinderGeometry(0.08, 0.12, 0.55, 10), robeMat);
-      sleeve.position.set(0, -0.22, 0);
+      armPivot.position.set(.32, 1.38, .12);
+      const sleeve = piece(armPivot, new T.CylinderGeometry(.127, .181, .53, 12), robeMat, .1, -.208, .14);
+      sleeve.rotation.set(-.64, 0, .39);
+      const cuff = piece(armPivot, new T.CylinderGeometry(.18, .188, .072, 12), this.matGold, .184, -.38, .274);
+      cuff.rotation.copy(sleeve.rotation);
+      oval(armPivot, velvet, [.21, -.415, .31], [.134, .135, .147]);
+      oval(g, velvet, [-.32, 1.04, .15], [.14, .263, .15]);
       const wand = this.buildWandMesh(0x5c3d2e, accentHex);
       wand.scale.setScalar(0.55);
       wand.position.set(0.22, -0.42, 0.32);
@@ -825,7 +954,7 @@
       duck.position.set(0.35, 1.35, 0.45);
       duck.visible = false;
 
-      g.add(robe, sash, head, hatGroup, armPivot, shield, duck);
+      g.add(armPivot, shield, duck);
       return { group: g, armPivot, wand, shield, duck, robe, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0 };
     }
 
@@ -838,9 +967,23 @@
       const dais = new T.Mesh(new T.BoxGeometry(11.5, 0.32, 3.2), this.matStone);
       dais.position.set(0, 0.16, 0);
       dais.receiveShadow = true;
-      const daisTrim = new T.Mesh(new T.BoxGeometry(11.6, 0.08, 3.3), this.matGold);
+      const daisTrim = new T.Mesh(new T.BoxGeometry(11.6, 0.08, 3.3), new T.MeshStandardMaterial({ color: 0x202551, roughness: .38, metalness: .25 }));
       daisTrim.position.set(0, 0.33, 0);
       this.duelGroup.add(dais, daisTrim);
+      for (const depth of [-1.61, -1.52, 1.52, 1.61]) {
+        const border = new T.Mesh(new T.BoxGeometry(11.6, .042, .035), this.matGold);
+        border.position.set(0, .37, depth);
+        this.duelGroup.add(border);
+      }
+      for (const offset of [-4.1, 0, 4.1]) {
+        const size = offset ? 2.35 : 3;
+        const dial = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({
+          map: this.dialMap, transparent: true, opacity: .76, depthWrite: false
+        }));
+        dial.rotation.x = -Math.PI / 2;
+        dial.position.set(offset, .377, 0);
+        this.duelGroup.add(dial);
+      }
 
       this.wiz1 = this.buildWizardModel(0xe86a4a);
       this.wiz1.group.position.set(-4.1, 0.35, 0);
@@ -899,8 +1042,8 @@
         this.targetCamPos.set(0.3, 2.85, 7.2);
         this.targetCamLook.set(1.35, 1.75, 0);
       } else if (mode === "duel") {
-        this.targetCamPos.set(0, 3.15, 9.6);
-        this.targetCamLook.set(0, 1.4, 0);
+        this.targetCamPos.set(0, 2.65, 9.6);
+        this.targetCamLook.set(0, 1.8, 0);
       }
       if (instant) {
         this.camPos.copy(this.targetCamPos);
@@ -1123,9 +1266,13 @@
       });
       const ring = new T.Group();
       const ringMat = additive(0xffffff, 0.95);
-      const big = new T.Mesh(new T.TorusGeometry(0.42, 0.075, 10, 48), ringMat);
-      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.04, 8, 36), ringMat);
+      const big = new T.Mesh(new T.TorusGeometry(0.435, 0.034, 10, 48), ringMat);
+      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.026, 8, 36), ringMat);
       const glow = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+      const compass = new T.Mesh(new T.PlaneGeometry(1.6, 1.6), new T.MeshBasicMaterial({
+        map: this.dialMap, transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      }));
+      big.add(compass);
       ring.add(big, small, glow);
       group.add(ring);
       return { group, beams, ring, big, small, glow, ringMat };
@@ -1522,7 +1669,7 @@
       this.skyMat.uniforms.uTime.value = this.time;
       this.ambientBoost = Math.max(0, this.ambientBoost - dt * 0.08);
       this.skyMat.uniforms.uBoost.value = this.ambientBoost;
-      this.hemi.intensity = 0.65 + this.ambientBoost * 1.1;
+      this.hemi.intensity = 1.2 + this.ambientBoost * 1.1;
       this.spellLight.intensity = Math.max(0, this.spellLight.intensity - dt * 6);
       this.shake *= Math.pow(0.02, dt);
 

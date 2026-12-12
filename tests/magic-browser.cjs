@@ -65,7 +65,7 @@ async function run() {
     const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     desktop.on("pageerror", error => errors.push(error.message));
     await desktop.goto(url + "?lang=zh");
-    assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), ["竞速", "羽球", "魔法"]);
+    assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), ["魔法", "钓鱼", "羽球", "竞速"]);
     assert.equal(await desktop.locator(".tally-count").count(), 4);
     await checkAudio(desktop, "zh");
     await capture(desktop, "academy-desktop");
