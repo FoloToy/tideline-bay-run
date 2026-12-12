@@ -108,10 +108,19 @@ class FishingHands{
   // Using the nail tip put both fingertips to the left of the knob.
   const u=w*.895,v=h*.101;
   c.save();c.translate(pin.x,pin.y);c.rotate(rotation);c.scale(scale,scale*verticalScale);
-  c.drawImage(img,0,0,w,h,-u,-v,w,h);
+  // Keep the pinch in place, extending only the forearm below the viewport.
+  const fold=Math.round(h*.48);
+  const cos=Math.cos(rotation),sin=Math.sin(rotation);
+  const lowerY=v+((innerHeight+6-pin.y)/scale+u*Math.abs(sin))/(cos*verticalScale);
+  const end=Math.max(h,lowerY);
+  if(end===h)c.drawImage(img,0,0,w,h,-u,-v,w,h);
+  else{
+   c.drawImage(img,0,0,w,fold+4,-u,-v,w,fold+4);
+   c.drawImage(img,0,fold,w,h-fold,-u,fold-v,w,end-fold);
+  }
   c.restore();
   this.cropEdges.left=Array.from({length:9},(_,i)=>{
-   const x=(w*(.022+.428*i/8)-u)*scale,y=(h-v)*scale*verticalScale;
+   const x=(w*(.022+.428*i/8)-u)*scale,y=(end-v)*scale*verticalScale;
    return {x:pin.x+x*Math.cos(rotation)-y*Math.sin(rotation),y:pin.y+x*Math.sin(rotation)+y*Math.cos(rotation)};
   });
  }
@@ -122,7 +131,7 @@ class FishingHands{
   const right=projectGrip(-.11),front=projectGrip(.432),butt=projectGrip(-.653);
   const left=this.project(knob.getWorldPosition(new THREE.Vector3()));
   const lensScale=Math.tan(36*Math.PI/180)/Math.tan(this.camera.fov*Math.PI/360);
-  const height=Math.min(innerHeight*.91,innerWidth*.64)*lensScale*.82/(1+.45*framing);
+  const height=Math.min(innerHeight*.91,Math.max(innerHeight*.55,innerWidth*.64))*lensScale*.82/(1+.45*framing);
   const broadside=(1-Math.cos(turns*Math.PI*2))*.5;
   this.drawRight(front,butt);
   this.drawLeft(left,height/this.image.naturalHeight,Math.sin(turns*Math.PI*2)*.07-lift*.07,1+.20*broadside*(1-framing)*(1-lift));

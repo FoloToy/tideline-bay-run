@@ -67,3 +67,31 @@ dialog .setup-tools .pad-setup-link:hover{color:#294842}
 #motion-setup.single .device-grid{grid-template-columns:1fr}
 #single-guide b{color:#294842}
 @media(max-width:760px){.zone-back{display:none}}
+
+/* A long translated menu must not widen the mobile layout viewport. */
+header nav.header-actions{min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+header nav.header-actions button{white-space:nowrap;flex:none}
+@media(max-width:1000px){
+ header .brand,header .location{display:none}
+ header{padding:8px 3%;gap:8px;height:62px}
+ header nav.header-actions{width:100%;align-items:center;justify-content:safe center}
+ header nav.header-actions button{min-height:40px}
+ .catch-board{top:66px}
+ .center{top:70px}
+}
+@media(max-width:760px),(max-height:560px){
+ #setup{padding:16px;max-height:92vh;max-height:92dvh;overscroll-behavior:contain}
+ #setup .method-settings label,#setup .tackle-settings label{min-width:0}
+ #setup input,#setup select{max-width:100%}
+ #setup .dialog-bottom{position:sticky;bottom:-16px;background:#f2f1e9;padding:10px 0 16px;margin-bottom:-16px;gap:8px}
+ #setup .dialog-bottom>span{font-size:11px;line-height:1.4}
+ #setup #start{white-space:nowrap;flex-shrink:0;padding:12px}
+}
+@media(max-width:600px){
+ header nav.header-actions{flex-wrap:wrap;overflow:visible;gap:3px}
+ header{height:auto}
+ header nav.header-actions button{padding-inline:6px}
+ .catch-board{top:100px;left:3%;width:auto;max-width:46vw}
+ .center{top:100px;left:auto;right:3%;transform:none;width:47vw}
+ body[data-phase=caught] .center{top:172px;left:5%;width:90%}
+}
