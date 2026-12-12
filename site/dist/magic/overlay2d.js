@@ -22,7 +22,7 @@
       const rect = this.canvas.parentElement?.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width));
       const h = Math.max(1, Math.round(rect.height));
-      this.dpr = Math.min(2, window.devicePixelRatio || 1);
+      this.dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4500000 / (w * h)));
       this.w = w;
       this.h = h;
       this.canvas.width = Math.floor(w * this.dpr);

@@ -207,7 +207,7 @@
   function showPair(id){
     const p=pads[id];
     const waiting=["paired","connecting","reconnecting"].includes(p.phase);
-    const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。手柄首页进入「体感手柄」，再在蓝牙列表里选择手柄屏幕上的 Passport-XXXX。";
+    const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting || (p.message && p.message!=="待配对" && p.message!=="已返回专区")?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。手柄首页进入「体感手柄」，再在蓝牙列表里选择手柄屏幕上的 Passport-XXXX。";
     const actions=[];
     if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
     actions.push(["返回球场首页","home",()=>closeSheet()]);

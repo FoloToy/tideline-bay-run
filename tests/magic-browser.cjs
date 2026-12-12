@@ -69,8 +69,16 @@ async function run() {
     assert.equal(await desktop.locator(".tally-count").count(), 4);
     await checkAudio(desktop, "zh");
     await capture(desktop, "academy-desktop");
+    await desktop.setViewportSize({ width: 2858, height: 1428 });
+    const grid = await desktop.locator(".lobby-grid").boundingBox();
+    assert(grid.width > 2858 * .9 && grid.height > 1428 * .7, JSON.stringify(grid));
+    assert(Math.abs((await desktop.locator("#house-tally").boundingBox()).height - grid.height) < 2);
+    assert(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await desktop.locator("[data-mode=practice]").click();
     await desktop.locator("#btn-mouse-start").click();
+    await assertLayout(desktop);
+    assert((await desktop.locator("#world-canvas").boundingBox()).width > .65 * 2858);
+    await desktop.setViewportSize({ width: 1280, height: 800 });
     await assertLayout(desktop);
     await desktop.locator("#game-room [data-spellbook]").click();
     await desktop.locator("#close").click();

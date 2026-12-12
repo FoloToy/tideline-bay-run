@@ -487,6 +487,7 @@
   async function pair(thenPlay) {
     if (pad1.connected || pairing || pad1.phase === "connecting") return;
     launchOnPair = thenPlay;
+    $("bt-status").textContent = T("请选择手柄，连接后会自动进入。", "Choose your controller. The game will open when it connects.");
     pairing = true;
     refreshLauncher();
     try {
@@ -494,9 +495,10 @@
       try { if (parent !== window) zone = parent.PassportZone; } catch (_) {}
       if (zone?.connect && !zone.device) {
         const connected = await zone.connect();
-        if (!connected) {
+        if (connected && !pad1.connected && pad1.phase !== "connecting") pad1.joinZone();
+        if (!connected && !pad1.connected) {
           launchOnPair = false;
-          $("bt-status").textContent = T("手柄未连接，可以重试或先试玩。", "No pad connected. Try again or play on screen.");
+          $("bt-status").textContent = zone.lastError || T("未能连接手柄，请查看顶部连接提示。", "Check the connection message at the top.");
         }
       } else await pad1.pair();
     } finally {
