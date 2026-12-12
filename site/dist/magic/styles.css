@@ -20,7 +20,7 @@ h1, h2, h3, p { margin: 0; }
 h2 { font-size: 20px; line-height: 1.25; }
 h3 { font-size: 16px; line-height: 1.35; }
 p { line-height: 1.5; }
-.academy-lobby, #game-room { max-width: 1440px; margin-inline: auto; }
+.academy-lobby, #game-room { width: 100%; margin-inline: auto; }
 .academy-lobby { padding: 24px clamp(16px, 4vw, 48px) 0; }
 .lobby-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(270px, 1fr); gap: 16px; align-items: start; }
 .poster { position: relative; overflow: hidden; background: var(--mp-bg); }
@@ -311,7 +311,7 @@ body[data-game="magic"]::before, .poster::before {
 @keyframes stardust { to { background-position: 20px -98px, -14px -136px, 8px -70px; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
 .academy-lobby, #game-room { position: relative; }
-.academy-lobby { max-width: 1340px; }
+
 .academy-lobby .play-title { align-items: center; }
 .academy-lobby .play-title h1, .room-bar h1, .panel h2, #sheet h2, .poster h2, .lobby-controls h2 { font-family: var(--display); letter-spacing: .035em; }
 .academy-lobby .play-title h1 { font-size: clamp(26px, 3vw, 42px); color: #fff3cf; text-shadow: 0 0 25px #ffd77c4d; }
@@ -353,4 +353,75 @@ button.play-primary:not(:disabled) { background: linear-gradient(168deg, #ffecc7
   .room-bar .room-tools { flex-wrap: nowrap; }
   #house-tally .tally-tube { margin: 8px 0; }
   .tally-cols { margin-block: 6px; }
+}
+
+@media (min-width: 1000px) and (min-height: 560px) {
+  :root { font-size: clamp(16px, min(1.14vw, 2dvh), 48px); }
+  .academy-lobby {
+    display: flex;
+    flex-direction: column;
+    min-height: min(calc(100dvh - var(--mp-bar-h)), 83vw);
+    padding: clamp(14px, 2.7dvh, 2rem) 3.4vw 0;
+  }
+  .in-zone .academy-lobby { min-height: min(100dvh, 83vw); }
+  .academy-lobby .play-title { margin-bottom: 1rem; }
+  .academy-lobby .play-title h1 { font-size: 2.55rem; }
+  .academy-lobby .play-title > div:first-child { gap: .45rem .9rem; }
+  .academy-seal { width: 5rem; }
+  .academy-lobby .play-kicker, .play-kicker .motion-only-pill { font-size: .72rem; }
+  .academy-lobby .play-tools { gap: .4rem 1.15rem; }
+  .academy-lobby .play-tools .play-link, .academy-lobby .play-tools .pad-setup-link { font-size: .92rem; }
+  .lobby-grid { flex: 1; align-items: stretch; gap: 1.25rem; grid-template-columns: minmax(0, 2.12fr) minmax(17rem, 1fr); }
+  .academy-desk { display: flex; flex-direction: column; }
+  .academy-desk .poster { flex: 1 0 clamp(175px, 30dvh, 32vw); }
+  .academy-desk .poster img { position: absolute; inset: 0; height: 100%; object-position: 50% 50%; }
+  .poster h2 { padding: 2rem 1.6rem 1rem; font-size: 1.8rem; }
+  .lobby-controls, .panel { padding: 1.4rem; }
+  .lobby-controls h2, .panel h2 { font-size: 1.2rem; }
+  .mode-options { gap: .7rem; margin-top: .75rem; }
+  .mode-options button { gap: .4rem; padding: .7rem .25rem; min-height: 5rem; font-size: 1.05rem; }
+  .mode-options button svg { width: 1.7rem; height: 1.7rem; }
+  #mode-detail { margin: .65rem 0 1rem; }
+  #mode-detail, .panel p, #bt-status, #sheet p { font-size: .92rem; }
+  .launch-actions { gap: .7rem; }
+  .launch-actions button { font-size: 1rem; min-height: 2.9rem; padding-inline: 1.6rem; }
+  .academy-lobby .play-foot { margin: 1rem 0; padding-top: .8rem; font-size: .75rem; }
+  #lobby-roll { display: grid; }
+  #lobby-roll #house-tally { display: grid; grid-template-rows: auto 1fr auto; padding: 2rem 1.4rem; }
+  #lobby-roll .tally-cols { width: 100%; gap: .35rem; margin: 1.65rem 0; }
+  #lobby-roll .tally-col { grid-template-rows: auto 1fr auto; gap: .6rem; }
+  #lobby-roll .tally-tube { height: auto; align-self: stretch; margin-block: .7rem; width: min(3.2rem, 72%); }
+  #lobby-roll .tally-tube::before, #lobby-roll .tally-tube::after { inset-inline: -.35rem; height: .62rem; }
+  #lobby-roll .tally-count { font-size: 1.65rem; }
+  #lobby-roll .tally-name { font-size: 1rem; }
+  #lobby-roll .tally-note { padding-top: 1rem; font-size: .8rem; }
+  #game-room { padding: .65rem .9rem; gap: .6rem; }
+  .room-layout { gap: .8rem; grid-template-columns: minmax(0, 1fr) clamp(19rem, 27vw, 25rem); }
+  .room-bar h1 { font-size: 1.35rem; }
+  .room-bar button, #game-room .panel button { font-size: .96rem; min-height: 2.75rem; padding: .5rem .75rem; }
+  .room-desk .panel { gap: .75rem; }
+  .room-tools, .spell-list, .rival-list, .gesture-list { gap: .45rem; }
+  .grip-figure svg { width: min(100%, 13rem); }
+  .cal-pill, .fighter span, .fighter small { font-size: .75rem; }
+  .rail-item .mini-guide { width: 2.5rem; height: 2.5rem; }
+  .rail-item { gap: .55rem; }
+  .rail-name, .live-hud, #p2-hint { font-size: .95rem; }
+  .live-hud, .duel-scores { padding: .5rem .8rem; }
+  .fighter > div:first-child, .clash-head { font-size: .9rem; }
+  .duel-scores .bar-wrap { height: .5rem; }
+  .rail-gesture, .smeta, .rival-meta, .rail-effect, .duel-banner small, .clash-head span { font-size: .8rem; }
+  .duel-banner strong { font-size: 1.75rem; }
+  .clash-meter { width: min(28rem, 95%); bottom: 1rem; }
+  .clash-track { height: .9rem; }
+  dialog.play-sheet { width: min(34rem, 90vw); padding: 1.2rem; }
+}
+@media (min-width: 1000px) and (max-height: 735px) {
+  .academy-lobby { padding-top: 12px; }
+  .academy-seal { width: 60px; }
+  .academy-lobby .play-title h1 { font-size: 30px; }
+  .academy-lobby .play-title { margin-bottom: 10px; }
+  .lobby-controls { padding: 14px 20px; }
+  .mode-options button { min-height: 62px; padding-block: 6px; }
+  #mode-detail { margin: 6px 0 10px; }
+  .academy-lobby .play-foot { margin: 10px 0; padding-top: 8px; }
 }

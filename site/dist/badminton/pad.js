@@ -43,6 +43,24 @@
     async pair() {
       if (this.phase==="connecting" || this.phase==="paired") return;
       if (this.joinZone()) return;
+      // P1 uses the same picker and subscription as the zone toolbar. Hold
+      // the connecting state so the parent's joinZone callback won't race us.
+      if (this.slot===0 && zone?.connect && !zoneDevice()) {
+        this.stopRetry();
+        const gen=++this.generation;
+        this.step="choose";
+        this.changed("connecting","请在蓝牙列表中选择手柄");
+        try {
+          const ok=await zone.connect();
+          if(gen!==this.generation)return;
+          const device=zoneDevice();
+          if(!ok || !device) { this.close(zone.lastError || "手柄已断开，请重新连接"); return; }
+          await this.attach(device,gen,12000);
+        } catch(e) {
+          if(gen===this.generation)this.close(e.message || "手柄已断开，请重新连接");
+        }
+        return;
+      }
       if (!navigator.bluetooth || !window.isSecureContext) {
         this.changed("error","请在电脑 Chrome / Edge 打开此文件；iPad 请用随包的球场启动器。"); return;
       }
@@ -88,25 +106,48 @@
       this.lost=()=>{if(gen===this.generation)this.dropped("手柄已断开，请重新连接");};
       device.addEventListener("gattserverdisconnected",this.lost);
       this.step="link";
-      if(this.phase!=="reconnecting")this.changed("connecting","正在配对；如系统弹窗，请点「配对」");
+      if(this.phase!=="reconnecting")this.changed("connecting","正在连接手柄…");
       this.deadline=setTimeout(()=>{if(gen===this.generation)this.attemptFailed(timeoutMessage);},timeout);
-      const server=await device.gatt.connect();
-      if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device)device.gatt.disconnect(); return; }
-      const service=await server.getPrimaryService(uuid(1));
-      const input=await service.getCharacteristic(uuid(2));
-      const output=await service.getCharacteristic(uuid(3));
-      if(gen!==this.generation)return;
-      this.out=output; this.input=input;
-      this.received=e=>{if(gen===this.generation)this.packet(e.target.value);};
-      input.addEventListener("characteristicvaluechanged",this.received);
-      await input.startNotifications();
+      const shared=this.hosted && zone.channels?.device===device ? zone.channels : null;
+      for (let attempt=0; attempt<2; attempt++) {
+        try {
+          let input,output;
+          if(shared) {
+            ({input,output}=shared);
+          } else {
+            const server=await device.gatt.connect();
+            if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device)device.gatt.disconnect(); return; }
+            const service=await server.getPrimaryService(uuid(1));
+            input=await service.getCharacteristic(uuid(2));
+            output=await service.getCharacteristic(uuid(3));
+          }
+          if(gen!==this.generation)return;
+          if(this.input && this.received)this.input.removeEventListener("characteristicvaluechanged",this.received);
+          this.out=output; this.input=input;
+          this.received=e=>{if(gen===this.generation)this.packet(e.target.value);};
+          input.addEventListener("characteristicvaluechanged",this.received);
+          if(!shared)await input.startNotifications();
+          break;
+        } catch(e) {
+          if(gen!==this.generation)return;
+          const pairing=e?.name==="SecurityError" || /pair|auth|encrypt|access denied|insufficient/i.test(String(e?.message||""));
+          if(attempt===0 && !pairing) {
+            console.warn("[PassportPad] BLE setup attempt 1 failed, retrying:", e);
+            await new Promise(r=>setTimeout(r,250));
+            if(gen!==this.generation)return;
+            continue;
+          }
+          console.error("[PassportPad] BLE setup failed:", e);
+          throw e;
+        }
+      }
       if(gen!==this.generation)return;
       this.step="handshake";
       if(this.phase==="connecting")this.changed("connecting","已连上，正在确认手柄模式…");
       this.queue=Promise.resolve(); this.lastAck=performance.now(); this.lastPing=0;
       this.ping();
       this.timer=setInterval(()=>{
-        if(performance.now()-this.lastAck>8500) {this.dropped("手柄响应超时，请重新连接");return;}
+        if(performance.now()-this.lastAck>8500) {if(this.hosted)zone.trace?.("no-ack");this.dropped("手柄响应超时，请重新连接");return;}
         this.ping();
       },2500);
     }
@@ -115,7 +156,7 @@
     dropped(message) {
       if(this.phase==="reconnecting") { this.attemptFailed(); return; }
       const device=this.device;
-      if(!this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
+      if(this.hosted || !this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
       this.teardown(false);
       this.retryDevice=device; this.retryCount=0; this.retryMessage=message;
       this.retryLater();
@@ -143,6 +184,7 @@
       const gen=this.generation, output=this.out;
       if(!output)return Promise.resolve();
       const send=()=>output.writeValueWithResponse(Uint8Array.from(data));
+      if(this.hosted && data[0]===1 && this.phase!=="paired")zone.trace?.("claim");
       this.queue=this.queue.then(async()=>{
         if(gen!==this.generation)return;
         // One busy-radio failure should not drop a race; retry once before giving up.
@@ -152,7 +194,11 @@
           if(gen!==this.generation || !this.device?.gatt?.connected)return;
           await send();
         }
-      }).catch(()=>{if(gen===this.generation)this.dropped("写入手柄失败，请重新连接");});
+      }).catch(error=>{
+        if(gen!==this.generation)return;
+        if(this.hosted)zone.trace?.("write",error);
+        this.dropped("写入手柄失败，请重新连接");
+      });
       return this.queue;
     }
     ping() { return this.write([1,1,this.wireSlot]); }

@@ -180,6 +180,7 @@
       input.addEventListener("characteristicvaluechanged", packet);
       await input.startNotifications();
       if (gen !== generation) return;
+      zone.channels = { device: chosen, input, output };
       zone.device = chosen; retries = 0; everLinked = true;
       $("setup-note").classList.remove("nudge");
       chip("linked", (chosen.name || "手柄") + " 已连接");
@@ -190,6 +191,7 @@
     }
   }
   function lost() {
+    zone.channels = null;
     zone.device = null;
     if (!device) return;
     if (everLinked && retries < RETRY_MS.length) {
@@ -204,6 +206,7 @@
     chip(everLinked ? "idle" : "error", message);
   }
   function forget() {
+    zone.channels = null;
     ++generation;
     if (device) device.removeEventListener("gattserverdisconnected", lost);
     if (input) input.removeEventListener("characteristicvaluechanged", packet);

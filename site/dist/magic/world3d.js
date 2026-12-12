@@ -233,7 +233,7 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+
       this.renderer.outputColorSpace = T.SRGBColorSpace;
       this.renderer.toneMapping = T.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.15;
@@ -1658,7 +1658,9 @@
       const rect = this.canvas.parentElement?.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width));
       const h = Math.max(1, Math.round(rect.height));
-      this.renderer.setSize(w, h, false);
+      // Keep a Retina or 4K display from multiplying the full-screen GPU workload.
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.8, Math.sqrt(4500000 / (w * h)));
+      this.renderer.setDrawingBufferSize(w, h, dpr);
       this.camera.aspect = w / h;
       this.camera.zoom = Math.min(1, this.camera.aspect / 1.4);
       this.camera.updateProjectionMatrix();

@@ -30,7 +30,7 @@ function mockPad(){
   class Pad extends EventTarget{
     constructor(){
       super();Object.assign(this,{id:"A12B",name:"Passport-A12B",slot:0,mode:0,writes:[],chooser:0,reachable:true,subscribed:false});
-      this.input=new EventTarget();this.input.startNotifications=async()=>{this.subscribed=true;return this.input;};
+      this.input=new EventTarget();this.input.startNotifications=async()=>{this.subscriptions=(this.subscriptions||0)+1;this.subscribed=true;return this.input;};
       this.out={writeValueWithResponse:async b=>{
         if(!this.gatt.connected)throw Error("disconnected");
         const bytes=[...b];this.writes.push(bytes);
@@ -126,6 +126,7 @@ async function run(){
     await p.evaluate(()=>history.back());
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
     assert.equal(await p.evaluate(()=>pad.chooser),1,'one pairing for the whole session');
+    assert.equal(await p.evaluate(()=>pad.subscriptions),1,'P1 shares one notification subscription across games');
     /* Disconnect from the page. */
     await p.locator('#connect').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='已断开手柄'&&!pad.gatt.connected);
@@ -137,9 +138,16 @@ async function run(){
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent.startsWith('手柄已断开'),null,{timeout:9000});
     assert.equal(await p.locator('#connect').textContent(),'连接手柄');
     /* Deep link opens a game straight away, before any pad is connected. */
-    await p.goto(base+'/motion/#badminton');
+    await p.goto(base+'/motion/?fresh=1#badminton');
     await p.waitForFunction(()=>!document.querySelector('#stage').hidden);
     assert.equal(await p.locator('#playing').textContent(),'潮汐羽球');
+    await p.setViewportSize({width:2858,height:1488});
+    const court=await game.locator('.court-setup').boundingBox();
+    assert(court.width>2858*.9&&court.height>1488*.5);
+    await game.locator('#link0').click();
+    await game.locator('#slot0.ready').waitFor();
+    assert.deepEqual(await p.evaluate(()=>[pad.chooser,pad.subscriptions,window.gameChooser||0]),[1,1,0]);
+    await p.setViewportSize({width:1180,height:760});
     /* #setup opens the guide (games and uploads link here); connecting from it pairs and clears the hash. */
     await p.goto(base+'/motion/index.html#setup');
     await guide.waitFor();

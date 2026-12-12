@@ -68,3 +68,76 @@
 #split-hud>div:nth-child(3) b{color:var(--mp-p3,#ffdc77)}
 #split-hud>div:nth-child(4) b{color:var(--mp-p4,#86e1ae)}
 #split-hud span:empty,#split-hud small:empty{display:none}
+
+/* Match the available iframe, including high-DPI desktops and short laptops. */
+@media (min-width: 1000px) and (min-height: 560px) {
+  :root { font-size: clamp(16px, min(1.1vw, 1.98dvh), 46px); }
+  #lobby .spread {
+    display: flex; flex-direction: column; max-width: none;
+    padding: 2.3dvh 3.4vw 0; min-height: min(calc(100dvh - var(--mp-bar-h)), 82vw);
+  }
+  .in-zone #lobby .spread { min-height: min(100dvh, 82vw); }
+  .spread .play-title { margin-bottom: 1rem; }
+  .spread .play-title h1 { font-size: 2rem; }
+  .spread .play-kicker, .spread .motion-only-pill { font-size: .72rem; }
+  .spread .play-tools .play-link, .spread .play-tools .pad-setup-link { font-size: .92rem; }
+  .court-setup { flex: 1; grid-template-columns: minmax(0, 1.44fr) minmax(max(365px, 26rem), 1fr); gap: 1rem; margin-bottom: 1rem; }
+  .court-setup .poster { min-height: 0; }
+  .court-setup .hero-copy { left: 2.2rem; bottom: 2rem; }
+  .court-setup .hero-copy .hero-title { font-size: 4rem; margin: .5rem 0 .8rem; }
+  .court-setup .hero-copy .club { font-size: 2.5rem; }
+  .court-setup .venue { font-size: .9rem; }
+  .match-desk { gap: .95rem; padding: 1.35rem; justify-content: space-between; }
+  .desk-heading h2 { font-size: 1.6rem; }
+  .mode-cards { gap: .4rem; }
+  .mode-cards button { padding: .65rem .45rem; gap: .3rem; }
+  .mode-cards strong { font-size: 1.15rem; }
+  .mode-icon { width: 1.7rem; height: 1rem; }
+  .formation { min-height: 0; gap: 1rem; padding: .8rem; }
+  .court-diagram { height: 3.4rem; width: 6rem; }
+  .court-diagram b { font-size: .65rem; width: 1.25rem; height: 1.25rem; }
+  .match-desk #difficulty { flex-wrap: wrap; gap: .35rem; }
+  .match-desk #difficulty button { padding: .3rem .55rem; }
+  .desk-actions { flex-wrap: wrap; margin-top: 0; padding-top: .75rem; gap: .4rem; }
+  .desk-actions .launch-actions { gap: .4rem; }
+  #lobby .desk-actions button, #lobby .slot button { min-height: 2.5rem; padding: .45rem .75rem; font-size: .9rem; }
+  .pairing { padding: .85rem 1.25rem; gap: 1.4rem; }
+  .pair-guide h2 { font-size: 1rem; }
+  .pair-guide ol, .slot strong { font-size: .88rem; }
+  .slot { padding: .75rem; gap: .6rem; }
+  .slot>b { font-size: 1.3rem; }
+  .slot small { font-size: .8rem; }
+  .spread .play-foot { margin: .85rem 0; padding-top: .7rem; font-size: .75rem; }
+  dialog.play-sheet { width: min(32rem, 92vw); padding: 1.4rem; }
+  #sheet h2 { font-size: 1.6rem; }
+  #sheet .dialog-actions button { font-size: .9rem; padding: .6rem 1rem; }
+}
+@media (min-width: 1000px) and (max-height: 750px) {
+  #lobby .spread { padding-top: 10px; }
+  .spread .play-title, .court-setup { margin-bottom: 10px; }
+  .match-desk { padding: 14px; gap: 9px; }
+  .mode-cards button, .formation { padding-block: 8px; }
+  .pairing { padding-block: 9px; }
+  .pair-guide ol { line-height: 1.45; }
+}
+@media (max-width: 760px) {
+  .spread { padding-top: 12px; }
+  .spread .play-title { align-items: center; gap: 6px; margin-bottom: 8px; }
+  .spread .play-title > div:first-child { gap: 5px; }
+  .court-setup { margin-block: 8px 10px; }
+  .spread .match-desk { gap: 10px; }
+  .spread .pairing { padding: 10px; }
+  .spread .pair-slots { order: -1; }
+  .spread .slot { padding: 9px; }
+  .spread .slot button { flex-shrink: 0; min-height: 42px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .spread { padding: 10px 12px; }
+  .spread .play-title { margin-bottom: 8px; }
+  .spread .play-kicker { display: none; }
+  .court-setup { margin-block: 0 10px; }
+  .court-setup .poster { min-height: 0; }
+  .spread .match-desk { padding: 10px; gap: 8px; }
+  .spread .pairing { grid-template-columns: 1fr; padding: 10px; }
+  .spread .pair-slots { order: -1; }
+}

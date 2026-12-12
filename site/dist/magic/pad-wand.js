@@ -145,11 +145,18 @@
         if (gen === this.generation) this.close(T("连接超时，请确认设备停在「体感手柄」页", "Timed out. Keep the device on \"Gamepad\"."));
       }, timeoutMs);
 
-      const server = await device.gatt.connect();
-      if (gen !== this.generation) return;
-      const service = await server.getPrimaryService(uuid(1));
-      const input = await service.getCharacteristic(uuid(2));
-      const output = await service.getCharacteristic(uuid(3));
+      const shared = hosted && getZone()?.channels;
+      const subscribed = shared && shared.device === device;
+      let input, output;
+      if (subscribed) {
+        ({ input, output } = shared);
+      } else {
+        const server = await device.gatt.connect();
+        if (gen !== this.generation) return;
+        const service = await server.getPrimaryService(uuid(1));
+        input = await service.getCharacteristic(uuid(2));
+        output = await service.getCharacteristic(uuid(3));
+      }
       if (gen !== this.generation) return;
       this.input = input;
       this.out = output;
@@ -157,15 +164,17 @@
         if (gen === this.generation) this.handlePacket(e.target.value);
       };
       input.addEventListener("characteristicvaluechanged", this.onNotify);
-      await input.startNotifications();
+      if (!subscribed) await input.startNotifications();
       if (gen !== this.generation) return;
 
       this.queue = Promise.resolve();
       this.lastAck = performance.now();
+      this.changed("connecting", T("蓝牙已连接，正在等待手柄回应…", "Bluetooth connected. Waiting for the controller…"));
       this.sendClaim();
       this.timer = setInterval(() => {
         if (performance.now() - this.lastAck > 8500) {
-          this.close(T("魔杖响应超时", "Wand stopped responding"));
+          if (this.hosted) getZone()?.trace?.("no-ack");
+          this.close(T("蓝牙已连接，但手柄未回应。请退出并重新进入「体感手柄」后再试。", "No response from the controller. Reopen Motion Pad and try again."));
           return;
         }
         this.sendClaim();
@@ -179,13 +188,23 @@
       this.queue = this.queue
         .then(async () => {
           if (gen !== this.generation) return;
-          await out.writeValueWithResponse(Uint8Array.from(data));
+          const send = () => out.writeValueWithResponse(Uint8Array.from(data));
+          try { await send(); }
+          catch (_) {
+            await new Promise(resolve => setTimeout(resolve, 150));
+            if (gen === this.generation && this.device?.gatt.connected) await send();
+          }
         })
-        .catch(() => {});
+        .catch(error => {
+          if (gen !== this.generation) return;
+          if (this.hosted) getZone()?.trace?.("write", error);
+          if (data[0] === 1) this.close(T("写入手柄失败，请重新连接", "Could not write to the controller. Reconnect and try again."));
+        });
       return this.queue;
     }
 
     sendClaim() {
+      if (this.hosted && !this.connected) getZone()?.trace?.("claim");
       // Request dual-axis stream (01 01 slot 02) when supported, else probe (01 01 slot)
       const mode = this.flags & 32 ? [1, 1, this.wireSlot, 2] : [1, 1, this.wireSlot, 1];
       return this.write(this.flags ? mode : [1, 1, this.wireSlot]);
@@ -305,6 +324,8 @@
       this.flags = 0;
       this.dual = false;
       this.keys = 0;
+      this.lastRaw = null;
+      this.shakeEnergy = 0;
       this.changed("idle", message);
     }
   }
