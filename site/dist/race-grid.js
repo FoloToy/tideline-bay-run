@@ -113,6 +113,7 @@ window.BayStartingGrid=class BayStartingGrid {
     s.pendingPractice=false;s.ready=false;s.edit=null;s.cursor='practice';
     const host=s.card.querySelector('.grid-drill');host.replaceChildren();host.hidden=false;
     s.practice=new SeatPractice(host,{dual:s.keyboard||s.pad.dual,keyboard:s.keyboard,
+      onGrip:()=>{if(!s.pad.savedProfile)s.pad.recenter?.();},
       onChange:()=>{if(this.active)this.sync();},onComplete:()=>{
         if(!this.active)return;s.trained=true;this.endPractice(s);
       }});

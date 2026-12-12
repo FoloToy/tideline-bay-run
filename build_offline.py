@@ -31,6 +31,12 @@ def bundle(folder, root):
         html=html.replace('</head>','<script>window.BayThumbnails='+json.dumps(thumbnails)+';</script></head>')
         views={p.stem:embed(p,'image/jpeg') for p in (root/'scenery/views').glob('*.jpg')}
         html=html.replace('</head>','<script>window.BayVenueImages='+json.dumps(views)+';</script></head>')
+    # Inline only the movie and practice poses that belong to this game.
+    game='race' if folder==root else 'badminton'
+    names=['grip','left','right','up','down','item'] if folder==root else ['forehand','backhand','drop','fast']
+    media={p.name:embed(p,'video/mp4' if p.suffix=='.mp4' else 'image/webp')
+           for p in (root/'motion/lessons').iterdir() if p.stem in [game,game+'-en',*names]}
+    html=html.replace('const file = name => new URL(name,prefix).href;', 'const files='+json.dumps(media)+';const file=name=>files[name];')
     license=(root/'badminton/assets/THREE-LICENSE.txt').read_text()
     return html.replace('</head>','<!-- '+license+' -->\n</head>')
 

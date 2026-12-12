@@ -46,7 +46,7 @@
   class FishingGame {
     constructor(random = Math.random) { this.random = random; this.reset(); }
     reset() {
-      Object.assign(this, { phase: 'ready', clock: 0, phaseTime: 0, distance: 24,
+      Object.assign(this, { phase: 'ready', clock: 0, phaseTime: 0, hasHooked: false, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
         efficiency: 0, lift: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '',
         paused: false, surge: 0, combo: false, jump: 0, jumpTime: -1,method:'float',location:'shore',lureId:'metal_jig',
@@ -76,7 +76,10 @@
         this.bitePlan.push({type,duration:black?Math.max(2.2,(base+rnd()*range)*.5):(base+rnd()*range)*.5,valid:black});
         if(type!=='rest'&&rnd()>.52)this.bitePlan.push({type:'rest',duration:(.6+rnd()*3.0)*.5,valid:false});
       }
-      const committed=rnd()<.9;
+      // Until the first successful hook, offer a real take on every float cast.
+      // Later casts retain uncertain takes and the original black-float challenge.
+      this.introTake = !this.hasHooked && this.method === 'float';
+      const committed=rnd()<.9 || this.introTake;
       if(committed){
         const type=choose(['black','travel','slowBlack','slowTravel','dip','tapHold']);
         const slow=['slowBlack','slowTravel','tapHold'].includes(type);
@@ -91,7 +94,7 @@
       before.forEach(stage=>stage.duration*=scale);
       Object.assign(this, { phase: 'casting', phaseTime: 0, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
-        reason: '', biteAfter, arrivalBand, committed, paused: false,
+        reason: '', biteAfter, arrivalBand, committed, paused: false, earlyStrikeWasLow: false,
         jump: 0, jumpTime: -1, jumpCount: 0, jumpSerial: 0, washRisk: 0, fishPull: 0, nextJump: 3.2,
         dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,
         floatDepth: 0, floatSide: 0, floatTilt: 0, biteStage: '', dashCount: 0, wasSurging: false, forcedRunTime:0, forcedRunChecked:false,
@@ -112,9 +115,21 @@
       this.injurySeed=variation;this.injuryExposure=0;this.injury=null;
       return true;
     }
+    // Single-controller assist only drives the spool. The player still casts,
+    // sets the hook and controls the rod. Back off before overload or a run.
+    autoReel() {
+      if (this.paused) return 0;
+      if (this.phase === 'retrieving') {
+        const steady = this.lureProfile?.id === 'sinking_minnow';
+        return !steady && this.phaseTime % 2.7 > 2.1 ? 0 : 1.12;
+      }
+      if (this.phase !== 'fight' || this.tension >= .86) return 0;
+      const pace = this.dragActive ? .22 : this.jump > .1 ? .45 : 1.55;
+      return pace * clamp((.86 - this.tension) / .18,0,1);
+    }
     hook() {
       if (this.phase !== 'bite') return false;
-      this.phase = 'fight'; this.phaseTime = 0;return true;
+      this.hasHooked = true; this.phase = 'fight'; this.phaseTime = 0;return true;
     }
     step(dt, input = {}) {
       if (this.paused || !Number.isFinite(dt) || dt <= 0) return;
@@ -141,7 +156,7 @@
         if(!stage)this.lose('鱼儿试探后离开了，这次没有形成有效吃口');
         else{
           this.floatMotion(stage.type, this.biteElapsed, dt);
-          if (stage.valid) { this.phase = 'bite'; this.phaseTime = 0; this.biteWindow = stage.duration; this.biteVisual = stage.type; }
+          if (stage.valid) { this.phase = 'bite'; this.phaseTime = 0; this.biteWindow = Math.max(this.introTake ? 5 : 4, stage.duration); this.biteVisual = stage.type; }
           if(this.phase==='nibbling'&&rawStrike){this.earlyStrikeTime=this.clock;this.earlyStrikeWasLow=previousLift<.4;}
           if (this.phase === 'nibbling' && this.lift > .65 && previousLift < .65) {const next=this.bitePlan[this.biteIndex+1],soon=stage.duration-this.biteElapsed<.4&&next?.valid;if(!soon)this.lose('鱼儿还在试探，过早扬竿惊走了它');}
         }
@@ -149,10 +164,10 @@
       if (this.phase === 'bite') {
         this.floatMotion(this.biteVisual, this.phaseTime, dt);
         const strike = rawStrike||this.lift > .38 && (previousLift <= .38 || this.lift - previousLift > dt * 1.2)||this.earlyStrikeWasLow&&this.clock-this.earlyStrikeTime<.4;
-        if (this.phaseTime > this.biteWindow+.55) this.lose('错过了这次吃口，鱼儿吐饵游走了');
+        if (this.phaseTime > this.biteWindow) this.lose('错过了这次吃口，鱼儿吐饵游走了');
         else if (strike) {
           const black=['black','slowBlack'].includes(this.biteVisual);
-          if(this.method==='float'&&black&&this.random()>=.70)this.lose('黑漂扬竿了，但这次鱼钩没有挂牢，再试一次');
+          if(!this.introTake&&this.method==='float'&&black&&this.random()>=.70)this.lose('黑漂扬竿了，但这次鱼钩没有挂牢，再试一次');
           else this.hook();
         }
       }
@@ -373,10 +388,58 @@
       accel: [8, 10, 12].map(i => v.getInt16(i, true) / 4096),
       gyro: [14, 16, 18].map(i => v.getInt16(i, true) / 16) };
   }
+  // Operates on calibrated rod travel (0 = level, 1 = raised), at sensor rate.
+  // A low start prevents the first lowering after calibration from launching a cast.
+  class CastSwing {
+    constructor() { this.reset(); }
+    reset() {
+      this.low = false; this.peak = 0; this.last = -Infinity;
+      this.burst = []; this.fastUntil = this.lockUntil = -Infinity;
+    }
+    push(lift, now, frame) {
+      if (now - this.last > 250) this.reset();
+      this.last = now;
+      if (now < this.lockUntil) return 0;
+      // 06 includes actual acceleration and angular velocity. A backswing can
+      // cross vertical and wrap the pitch before the lure should leave the rod.
+      if (frame?.rawAccel) {
+        const g=Math.hypot(...frame.rawAccel), speed=Math.hypot(...frame.gyro);
+        if(speed>275 || g>1.85) this.fastUntil=now+380;
+        this.burst.push({g,speed,now});
+        while(now-this.burst[0].now>145) this.burst.shift();
+        const strong=this.burst.filter(x=>x.g>=2.15 && x.speed>=235);
+        const peak=Math.max(...strong.map(x=>x.speed));
+        if (strong.length>=2 && now-strong[0].now>=20 && peak>=320 && g>=2.15) {
+          return this.release(.32 + peak/1420 + g*.032, now);
+        }
+        if (now<this.fastUntil) { this.peak=0; this.low=false; return 0; }
+      }
+      // Gentle throws and 05-only pads: release on the downward acceleration.
+      // Always arm from low, so lowering the rod after calibration is harmless.
+      if (lift <= .2) this.low = true;
+      if (!this.low) return 0;
+      if (lift >= .5 && lift >= this.peak) {
+        this.peak = lift;
+        this.raisedAt = now;
+      }
+      if (!this.peak) return 0;
+      const elapsed=now-this.raisedAt, travel=this.peak-lift;
+      const speed=travel*1000/Math.max(65,elapsed);
+      if (elapsed<=460 && ((travel>=.23 && speed>=1.9) ||
+          (lift<=.32 && travel>=.35 && speed>=1.25))) return this.release(.32+speed*.125,now);
+      if (elapsed>460) this.peak=0;
+      return 0;
+    }
+    release(power, now) {
+      this.reset(); this.last=now; this.lockUntil=now+640;
+      return clamp(power,.45,1);
+    }
+  }
+
   class MotionInput {
     constructor() { this.reset(); }
     reset() {
-      this.last = null; this.seq = null; this.time = null; this.received = -Infinity;
+      this.last = null; this.seq = null; this.time = null; this.received = this.lastGood = -Infinity;
       this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
       this.lift = 0; this.rate = 0; this.buttons = 0; this.ready = false;
       this.reelCalibrated = false; this.rodCalibrated = false;
@@ -400,6 +463,7 @@
       this.ready = !!(frame.valid && frame.calibrated);
       this.buttons = this.ready ? frame.buttons : 0;
       if (!this.ready) { this.rate = 0;this.liftVelocity=0;this.orbit.rate=0;this.orbit.previousPhase=null;this.orbit.history=[];return true; }
+      this.lastGood = now;
       this.orbit.kind=this.reelGesture==='cone'?'cone':'orbit';this.orbit.ingest(frame.accel,frame.gyro,dt);
       if(this.reelGesture==='cone')this.orbitFallback.ingest(frame.accel,frame.gyro,dt);
       if(['orbit','cone'].includes(this.reelGesture)&&(this.orbit.calibrated||this.reelGesture==='cone'&&this.orbitFallback.calibrated))this.reelCalibrated=true;
@@ -460,9 +524,10 @@
       if (Math.abs(this.angles[axis]) < 180) throw new Error('转动不足，请按收线方向完整旋转一圈');
       this.axis = axis; this.sign = Math.sign(this.angles[axis]); this.reelCalibrated = true;
     }
+    interrupted(now) { return now - this.lastGood >= 1500; }
     fresh(now) { return this.ready && now - this.received < 350; }
   }
-  const api = { FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
+  const api = { CastSwing, FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tide = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

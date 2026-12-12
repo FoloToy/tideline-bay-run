@@ -87,6 +87,18 @@ class FishingAudio{
  click(speed=1,drag=false){if(!this.context||!this.enabled)return;const c=this.context,t=c.currentTime;
   const osc=c.createOscillator(),amp=c.createGain();osc.type='triangle';osc.frequency.setValueAtTime(drag?2200:1250,t);osc.frequency.exponentialRampToValueAtTime(200,t+.018);
   amp.gain.setValueAtTime(drag?.022:.018,t);amp.gain.exponentialRampToValueAtTime(.0001,t+.024);osc.connect(amp);amp.connect(this.master);osc.start();osc.stop(t+.026);osc.onended=()=>{osc.disconnect();amp.disconnect();};}
+ biteChime(){
+  const c=this.context;
+  for(const [delay,hz] of [[0,740],[.16,988]]){
+   const osc=c.createOscillator(),amp=c.createGain(),t=c.currentTime+delay;
+   osc.frequency.value=hz;
+   amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(.2,t+.012);
+   amp.gain.exponentialRampToValueAtTime(.0001,t+.45);
+   osc.connect(amp);amp.connect(this.master);osc.start(t);osc.stop(t+.46);
+   osc.onended=()=>{osc.disconnect();amp.disconnect();};
+  }
+  this.event('bite-chime');
+ }
  update(g,dt){if(!this.context||!this.enabled)return;const c=this.context,now=c.currentTime;
   const active=!g.paused&&!document.hidden;
   const ambienceLevel=document.hidden?.25:g.paused?.55:1;
@@ -105,6 +117,7 @@ class FishingAudio{
    if(g.phase==='casting'){this.jump=0;this.wasJumping=false;}
    if(g.phase==='casting')this.burst('cast-line',.55,1500,.27,.2,-1100);
    if(['waiting','retrieving'].includes(g.phase))this.water(g.method==='lure'?'lure-entry':'float-entry',g,.32);
+   if(g.phase==='bite')this.biteChime();
    if(g.phase==='fight')this.burst('hook-set',.22,2100,.3,.25,-1600);
    if(g.phase==='caught')this.water('landing-water',g,.45,true);
    if(g.phase==='lost')this.burst('slack-line',.35,1100,.14,.2,-850);

@@ -483,71 +483,53 @@
       this.scene.add(this.dustPoints);
     }
 
-    buildWandMesh(woodHex = 0x7c4a2d, coreHex = 0xffcf70, style = "reed") {
-      const g = new T.Group();
-      g.userData.wandStyle = style;
-      const wood = new T.MeshStandardMaterial({ color: woodHex, roughness: 0.42 });
-      const metal = new T.MeshStandardMaterial({ color: style === "crescent" ? 0xd8e5ff : 0xd8a559, metalness: 0.74, roughness: 0.27 });
-      const gem = new T.MeshStandardMaterial({ color: coreHex, emissive: coreHex, emissiveIntensity: 0.65, roughness: 0.12 });
-      function add(geometry, material, x, y = 0, z = 0) {
-        const m = new T.Mesh(geometry, material);
-        m.position.set(x, y, z);
-        m.castShadow = true;
-        g.add(m);
-        return m;
+    buildWandMesh(wand) {
+      return root.MagicWandModel.build(wand, this.glowTex);
+    }
+
+    // The book and pause sheet photograph the actual mesh, using the game's
+    // renderer only when opened. No extra WebGL contexts or in-duel readbacks.
+    wandPortrait(wand) {
+      this.portraits ||= new Map();
+      const key = [wand.design.id, wand.wood.id, wand.coreId].join("/");
+      if (this.portraits.has(key)) return this.portraits.get(key);
+      const width = 360, height = 144;
+      const target = new T.WebGLRenderTarget(width, height, { samples: 2 });
+      target.texture.colorSpace = T.SRGBColorSpace;
+      const scene = new T.Scene();
+      scene.background = new T.Color(0x101933);
+      scene.environment = this.scene.environment;
+      const camera = new T.OrthographicCamera(-1.46, 1.69, .73, -.53, .1, 10);
+      camera.position.z = 4;
+      const keyLight = new T.DirectionalLight(0xffe4bd, 2.2);
+      keyLight.position.set(-2, 3, 4);
+      const model = this.buildWandMesh(wand);
+      model.rotation.set(.13, -.12, .22);
+      scene.add(model, keyLight, new T.HemisphereLight(0xdbe7ff, 0xaf93d4, 1.7));
+      const prev = this.renderer.getRenderTarget();
+      const bytes = new Uint8Array(width * height * 4);
+      try {
+        this.renderer.setRenderTarget(target);
+        this.renderer.render(scene, camera);
+        this.renderer.readRenderTargetPixels(target, 0, 0, width, height, bytes);
+      } finally {
+        this.renderer.setRenderTarget(prev);
+        this.removeWand(model);
+        target.dispose();
       }
-      function shaft(x, length, base, end, sides, material) {
-        const m = add(new T.CylinderGeometry(end, base, length, sides), material, x);
-        m.rotation.z = -Math.PI / 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      const image = ctx.createImageData(width, height);
+      const stride = width * 4;
+      for (let row = 0; row < height; row++) {
+        image.data.set(bytes.subarray(row * stride, (row + 1) * stride), (height - row - 1) * stride);
       }
-      function tube(points, radius, material) {
-        const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
-        return add(new T.TubeGeometry(curve, 28, radius, 7, false), material, 0);
-      }
-      function coil(a, b, radius, turns, phase, width, material) {
-        const path = Array.from({ length: 33 }, (_, i) => {
-          const t = i / 32, ang = Math.PI * 2 * turns * t + phase;
-          return [a + (b - a) * t, radius * Math.cos(ang), radius * Math.sin(ang)];
-        });
-        tube(path, width, material);
-      }
-      shaft(-0.72, 0.70, 0.10, 0.075, style === "crescent" ? 6 : 12, wood);
-      if (style === "thorn") {
-        tube([[-0.40, 0, 0], [0.02, 0.14, 0.08], [0.35, -0.09, 0], [0.72, 0.13, -0.08], [1.15, 0, 0]], 0.077, wood);
-        [[0.03, 0.14, 1], [0.35, -0.09, -1], [0.71, 0.13, 1]].forEach(([x, y, d]) => {
-          tube([[x, y, 0], [x+0.11, y+d*0.17, 0.03], [x+0.29, y+d*0.23, 0]], 0.035, wood);
-          const bud = add(new T.OctahedronGeometry(0.086), gem, x+0.29, y+d*0.23);
-          bud.scale.set(1.35, 0.7, 0.8);
-        });
-        coil(-0.99, -0.39, 0.106, 2, 0, 0.026, wood);
-      } else if (style === "crescent") {
-        shaft(0.10, 1.0, 0.082, 0.1, 6, wood);
-        for (const side of [-1, 1]) {
-          tube([[0.56, 0, 0], [0.77, side*0.27, 0], [1.08, side*0.34, 0], [1.37, side*0.12, 0]], 0.057, metal);
-        }
-        add(new T.OctahedronGeometry(0.17), gem, 1.15);
-        shaft(-0.95, 0.16, 0.13, 0.10, 6, metal);
-      } else if (style === "orbit") {
-        shaft(-0.13, 0.50, 0.13, 0.055, 8, wood);
-        for (const phase of [0, Math.PI]) coil(-0.35, 0.91, 0.14, 1, phase, 0.054, metal);
-        for (const tilt of [-0.85, 0.85]) {
-          const ring = add(new T.TorusGeometry(0.34, 0.032, 8, 32), metal, 1.14);
-          ring.rotation.y = tilt;
-          ring.rotation.x = tilt * 0.68;
-        }
-        const crystal = add(new T.OctahedronGeometry(0.19), gem, 1.15);
-        crystal.scale.x = 1.35;
-        add(new T.OctahedronGeometry(0.15), metal, -1.08);
-      } else {
-        shaft(0.38, 1.53, 0.068, 0.022, 12, wood);
-        for (const x of [-0.97, -0.43]) shaft(x, 0.065, 0.104, 0.104, 12, metal);
-      }
-      add(new T.SphereGeometry(0.047, 10, 8), gem, 1.15);
-      const halo = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: coreHex, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false }));
-      halo.scale.set(0.50, 0.50, 1);
-      halo.position.x = 1.15;
-      g.add(halo);
-      return g;
+      ctx.putImageData(image, 0, 0);
+      const url = canvas.toDataURL("image/webp", .94);
+      this.portraits.set(key, url);
+      return url;
     }
 
     removeWand(wand) {
@@ -566,9 +548,7 @@
     equipWand(wizard, look) {
       const key = [look.form,look.wood,look.core].join("/");
       if (wizard.look === key) return;
-      const catalog = root.MagicCatalog;
-      const wood = catalog.WOODS.find(w => w.id === look.wood) || catalog.WOODS[0];
-      const next = this.buildWandMesh(wood.tone, catalog.CORES[look.core]?.aura || "#ffdf96", look.form);
+      const next = this.buildWandMesh(root.MagicCatalog.readWand(look));
       next.position.copy(wizard.wand.position);
       next.rotation.copy(wizard.wand.rotation);
       next.scale.copy(wizard.wand.scale);
@@ -614,11 +594,13 @@
       });
 
       this.revealedWand = null;
+      this.caseFX = this.buildCaseEffects();
     }
 
-    showRevealedWand(woodHex, coreHex, style) {
-      this.removeWand(this.revealedWand);
-      this.revealedWand = this.buildWandMesh(woodHex, coreHex, style);
+    showRevealedWand(wand) {
+      this.resetTrials();
+      this.revealedWand = this.buildWandMesh(wand);
+      this.revealedWand.rotation.z = .26;
       this.revealedWand.position.set(0, 2.05, 0.35);
       this.revealedWand.scale.setScalar(0.82);
       this.ceremonyGroup.add(this.revealedWand);
@@ -957,7 +939,7 @@
       cuff.rotation.copy(sleeve.rotation);
       oval(armPivot, velvet, [.21, -.415, .31], [.134, .135, .147]);
       oval(g, velvet, [-.32, 1.04, .15], [.14, .263, .15]);
-      const wand = this.buildWandMesh(0x5c3d2e, accentHex);
+      const wand = this.buildWandMesh(root.MagicCatalog.readWand({ form: 'reed', wood: 'walnut', core: 'stupefy' }));
       wand.scale.setScalar(0.55);
       wand.position.set(0.22, -0.42, 0.32);
       wand.rotation.y = -Math.PI / 2;
@@ -1091,14 +1073,16 @@
       this.trialWand = null;
       this.removeWand(this.revealedWand);
       this.revealedWand = null;
-      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; });
+      this.caseFX.group.visible = false;
+      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; c.group.position.y = 1.12; });
     }
 
-    presentTrialWand(idx, woodHex, coreHex, style) {
+    presentTrialWand(idx, wand) {
       this.removeWand(this.trialWand?.mesh);
       this.wandCases.forEach((c, i) => { c.open = i === idx ? 1 : 0; c.hovered = false; });
       const box = this.wandCases[idx].group.position;
-      const mesh = this.buildWandMesh(woodHex, coreHex, style);
+      box.y = 1.12;
+      const mesh = this.buildWandMesh(wand);
       mesh.scale.setScalar(0.62);
       mesh.position.set(box.x, box.y + 0.12, box.z);
       this.ceremonyGroup.add(mesh);
@@ -1110,26 +1094,144 @@
       return this.trialWand ? this.trialWand.mesh.localToWorld(tip) : new T.Vector3(0, 1.8, 0);
     }
 
+    // Reuse one set of stage effects across replays. Sparks are a single
+    // coloured line buffer, smoke is a short, buoyant trail of soft billboards.
+    buildCaseEffects() {
+      const group = new T.Group();
+      const pulse = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true,
+        blending: T.AdditiveBlending, depthWrite: false }));
+      const paths = new Float32Array(72 * 6);
+      const colors = new Float32Array(paths.length);
+      const sparks = new T.BufferGeometry();
+      for (let i = 0; i < 72; i++) {
+        new T.Color(0xb52305).toArray(colors, 6*i);
+        new T.Color(i % 3 ? 0xffae30 : 0xfff4ba).multiplyScalar(3).toArray(colors, 6*i+3);
+      }
+      sparks.setAttribute("position", new T.BufferAttribute(paths, 3));
+      sparks.setAttribute("color", new T.BufferAttribute(colors, 3));
+      const fire = new T.LineSegments(sparks, new T.LineBasicMaterial({ vertexColors: true,
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+      fire.frustumCulled = false;
+      const smokeMap = makeGlowTexture("rgba(230,242,255,.96)", "rgba(171,196,220,.62)");
+      const smoke = Array.from({length: 15}, () => new T.Sprite(new T.SpriteMaterial({
+        map: smokeMap, color: 0xc8dcf4, transparent: true, depthWrite: false })));
+      const dial = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({
+        map: this.dialMap, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+      const beams = new T.Group();
+      const shaft = new T.SpriteMaterial({ map: this.glowTex, transparent: true, depthWrite: false,
+        blending: T.AdditiveBlending, color: 0xffde94 });
+      for (let i = 0; i < 9; i++) {
+        const ray = new T.Sprite(shaft.clone());
+        ray.material.rotation = (i - 4) * .108;
+        beams.add(ray);
+      }
+      group.add(pulse, fire, ...smoke, dial, beams);
+      this.ceremonyGroup.add(group);
+      group.visible = false;
+      return { group, pulse, fire, paths, smoke, beams, dial };
+    }
+
+    lightCase(mode, origin) {
+      const fx = this.caseFX;
+      fx.mode = mode;
+      fx.time = 0;
+      fx.group.visible = true;
+      fx.group.position.copy(origin);
+      fx.pulse.visible = mode !== "smoke";
+      fx.fire.visible = mode === "sparks";
+      fx.smoke.forEach(puff => { puff.visible = mode === "smoke"; });
+      fx.beams.visible = fx.dial.visible = mode === "bond";
+      fx.pulse.material.color.setHex(mode === "sparks" ? 0xff7124 : 0xffdd91);
+    }
+
+    waitForLastCase() {
+      this.resetTrials();
+      const box = this.wandCases[2].group.position;
+      this.lightCase("waiting", new T.Vector3(box.x, box.y + .23, box.z + .15));
+    }
+
     trialMisfire() {
       if (!this.trialWand) return;
       const tip = this.trialTipWorld();
-      this.spawn3DBurst(tip, 0xff4a2e, 60, { speed: 1.5 });
-      this.spawn3DBurst(tip, 0xffb03a, 30, { speed: 1.2 });
-      this.spellLight.color.set(0xff5a3a);
-      this.spellLight.intensity = 11;
-      this.spellLight.position.copy(tip).add(new T.Vector3(0, 0.4, 0.6));
-      this.shake = 0.24;
-      this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.6; });
+      this.lightCase("sparks", tip);
+      this.spellLight.color.set(0xff5726);
+      this.spellLight.position.copy(tip).add(new T.Vector3(0,.4,.55));
+      this.spellLight.intensity = 10;
+      this.shake = .17;
+      this.candles.forEach((c,i) => { c.sway = .38 * Math.sin(i * 2.4); });
       this.trialWand.mode = "jitter";
       this.trialWand.t = 0;
     }
 
     trialFizzle() {
       if (!this.trialWand) return;
-      const tip = this.trialTipWorld();
-      this.spawn3DBurst(tip, 0x8a8f99, 26, { speed: 0.35, gravity: -0.6, life: 1.6, size: 0.45 });
+      this.lightCase("smoke", this.trialTipWorld());
+      this.trialWand.mesh.traverse(m => {
+        if (m.isSprite) m.visible = false;
+        if (m.material?.emissiveIntensity) m.material.emissiveIntensity = 0;
+      });
       this.trialWand.mode = "sag";
       this.trialWand.t = 0;
+    }
+
+    stepCaseEffects(dt) {
+      const fx = this.caseFX;
+      if (!fx.group.visible) return;
+      const t = fx.time += dt;
+      const pulse = fx.pulse;
+      if (fx.mode === "sparks") {
+        if (t > 1.55) { fx.group.visible = false; return; }
+        const flicker = Math.pow(Math.cos(t*10), 6) * Math.max(0,1-t);
+        pulse.scale.setScalar(.46 + 1.64*flicker);
+        pulse.material.opacity = Math.max(0, 1-t);
+        this.spellLight.intensity = 9*flicker;
+        for (let i = 0; i < 72; i++) {
+          const age = Math.max(0, t - (i%3)*.31);
+          const a = i * 2.39996, speed = 1.8 + 2.8 * rnd(i, 3);
+          const vx = Math.cos(a)*speed+.8, vy = Math.sin(a)*speed+1.95;
+          for (let j = 0; j < 2; j++) {
+            const s = Math.max(0, Math.min(.93, age - (1-j)*.074));
+            const k = 6*i + 3*j;
+            fx.paths[k] = vx*s;
+            fx.paths[k+1] = vy*s - 4.8*s*s;
+            fx.paths[k+2] = .06 + .74*s*Math.sin(a*3);
+          }
+        }
+        fx.fire.geometry.attributes.position.needsUpdate = true;
+        fx.fire.material.opacity = Math.min(1,(1.55-t)*2);
+      } else if (fx.mode === "smoke") {
+        if (t > 2.45) { fx.group.visible = false; return; }
+        fx.smoke.forEach((puff, i) => {
+          const age = t - i*.062, s = Math.max(0,age);
+          puff.position.set(.15*Math.sin(5*s+i*.25) + .22*s, 1.08*s - .017*i, .12 + .045*Math.cos(3*s+i));
+          puff.scale.setScalar(.24 + s*.68);
+          puff.material.opacity = age < 0 ? 0 : Math.max(0, .74 - .48*age);
+        });
+      } else if (fx.mode === "waiting") {
+        const k = .5 + .5*Math.sin(4*t);
+        pulse.scale.set(1.4 + .38*k, .5 + .5*k, 1);
+        pulse.material.opacity = .55 + k*.4;
+        this.wandCases[2].group.position.y = 1.12 + .018*k;
+      } else if (fx.mode === "bond") {
+        if (t > 4.85) { fx.group.visible = false; return; }
+        const fly = smooth(t/1.6), bloom = smooth((t-.65)/.87);
+        const fade = 1 - smooth((t-3.55)/1.3);
+        const flash = Math.exp(-Math.pow((t-1.31)/.34, 2));
+        fx.group.position.set(1.95 * (1-fly), 1.31+.74*fly+.4*Math.sin(fly*Math.PI), -.15);
+        pulse.scale.setScalar(1.2 + 2.6*flash);
+        pulse.material.opacity = (.88 - .54*bloom + .46*flash)*fade;
+        fx.dial.rotation.z = -.37 + t*.33;
+        fx.dial.scale.setScalar(.12 + 2.66*bloom);
+        fx.dial.material.opacity = .88*bloom*fade;
+        fx.beams.children.forEach((ray,i) => {
+          const height = 2.3+1.7*rnd(i,42);
+          ray.position.set((i-4)*.19,.45,0);
+          ray.scale.set(.18+.24*rnd(i,8),height*(.35+.65*fly),1);
+          ray.material.opacity = (.32+.14*Math.sin(i*3+t*2)+.38*flash)*fade;
+        });
+        this.targetCamPos.set(0,3.3-.6*fly,5.2-.74*fly);
+        this.targetCamLook.set(0,1.35+.55*fly,.16*fly);
+      }
     }
 
     clearBond() {
@@ -1147,11 +1249,12 @@
       tw.mode = "chosen";
       tw.t = 0;
       tw.from = tw.mesh.position.clone();
-      this.ambientBoost = 0.36;
+      this.ambientBoost = .51;
+      this.lightCase("bond", tw.from);
       this.spellLight.color.set(0xffd27a);
       this.clearBond();
       const geometry = new T.BufferGeometry();
-      const count = 42;
+      const count = 88;
       const positions = new Float32Array(count * 3);
       const colours = new Float32Array(count * 3);
       for (let i = 0; i < count; i++) new T.Color(i % 4 ? 0xffdf96 : coreHex).toArray(colours, i * 3);
@@ -1586,6 +1689,31 @@
 
     /* Stateless per frame: the app owns the clock t (seconds since both spells were revealed),
      * so a paused duel freezes. Events fire once each through spec.fired and spec.onEvent. */
+    // Live duels reuse the academy spell meshes. Visual recovery runs
+    // independently from the next cast, including a reply while recoiling.
+    renderCombat(game, reduced) {
+      const { FLIGHT } = root.MagicCombat;
+      for (const [i,f] of game.fighters.entries()) {
+        const wiz = i ? this.wiz2 : this.wiz1;
+        const set = this.fxSets[i], sign = i ? 1 : -1;
+        const age = game.time - f.castAt;
+        const hit = game.time - f.hurtAt;
+        this.hideFxSet(set);
+        if (f.shot) {
+          const spell = root.MagicElements.byId[f.shot.move].spell;
+          const progress = Math.min(1, .03 + .97 * age / FLIGHT);
+          this.drawSpell(set, spell, this.lane(i,spell), 0, progress, 1);
+        } else if (f.guardUntil) {
+          this.drawShield(set, sign * FX.SHIELD_X, smooth(age/95), 1-smooth(age/260), smooth((f.guardUntil-game.time)/200));
+        }
+        const lift = smooth(age/65) * (1-smooth((age-135)/210));
+        const recoil = reduced ? 0 : (f.power >= 3 ? 1 : .58) * smooth((hit+22)/85) * (1-smooth((hit-65)/285));
+        wiz.pose = { lift, lean: .26*recoil - .1*lift, shake: 0 };
+        wiz.group.position.x = sign * (4.1 + .58*recoil - (reduced ? 0 : .18*lift));
+        wiz.group.position.y = .35 + .17*recoil;
+      }
+    }
+
     renderExchange(spec, t) {
       const plan = spec.plan || (spec.plan = this.planExchange(spec));
       this.hideFxSet(this.fxSets[0]);
@@ -1665,10 +1793,10 @@
       };
       if (e.kind === "hit") {
         const at = new T.Vector3(e.side ? 4.0 : -4.0, 1.5, 0);
-        this.spawn3DBurst(at, color(e.spell), 46, { speed: 1.25 });
+        this.spawn3DBurst(at, color(e.spell), e.quick && !e.heavy ? 20 : 46, { speed: 1.25 });
         this.spawn3DBurst(at, 0xffffff, 14, { speed: 0.8, size: 0.18 });
-        this.shake = Math.max(this.shake, 0.26);
-        flash(at, color(e.spell), 14);
+        this.shake = Math.max(this.shake, e.quick ? (e.heavy ? .20 : .095) : .26);
+        flash(at, color(e.spell), e.quick ? (e.heavy ? 9 : 5) : 14);
       } else if (e.kind === "break") {
         const at = new T.Vector3(e.x ?? 0, e.spell === "terra" ? 0.6 : 1.8, 0);
         this.spawn3DBurst(at, color(e.spell), 36, { speed: 1.1 });
@@ -1694,6 +1822,8 @@
       this.hideFxSet(this.fxSets[1]);
       this.clashFx.group.visible = false;
       for (const wiz of [this.wiz1, this.wiz2]) {
+        wiz.group.position.set(wiz === this.wiz1 ? -4.1 : 4.1, .35, 0);
+        wiz.chargeOn = false;
         wiz.pose = { lift: 0, lean: 0, shake: 0 };
         this.homeWand(wiz);
       }
@@ -1759,22 +1889,27 @@
 
       // Revealed Wand turntable
       if (this.revealedWand) {
-        this.revealedWand.rotation.y += dt * 0.9;
+        // A gentle turn keeps the crown readable even when the book is left open.
+        this.revealedWand.rotation.y = .29 * Math.sin(this.time * .79);
+        this.revealedWand.rotation.x = .18 * Math.cos(this.time * 1.05);
         const p = this.revealedWand.position;
         const k = Math.min(1, dt * 3);
-        p.x += (0 - p.x) * k;
+        p.x += (-.115 - p.x) * k;
         p.z += (0.35 - p.z) * k;
         p.y += (2.05 + Math.sin(this.time * 2.2) * 0.08 - p.y) * k;
         const sc = this.revealedWand.scale.x;
-        this.revealedWand.scale.setScalar(sc + (0.82 - sc) * k);
+        // Leave room for the long crown as it turns towards the camera.
+        const size = this.cameraMode === "wand_reveal" ? Math.min(1.46, 1.13 * Math.max(1, this.camera.aspect / 1.4)) : 1.13;
+        this.revealedWand.scale.setScalar(sc + (size - sc) * k);
       }
 
       this.stepTrials(dt);
+      this.stepCaseEffects(dt);
 
       if (this.houseGlow != null && this.cameraMode === "wand_reveal") {
         this.spellLight.color.setHex(this.houseGlow);
         this.spellLight.position.set(0, 2.4, 1.1);
-        this.spellLight.intensity = Math.max(this.spellLight.intensity, 5 + Math.sin(this.time * 3) * 1.2);
+        this.spellLight.intensity = Math.max(this.spellLight.intensity, 2.6 + Math.sin(this.time * 3) * .65);
       }
 
       if (this.passportGroup.visible) {
@@ -1792,7 +1927,7 @@
       // Wand boxes hover & open lid animation
       if (this.wandCases) {
         this.wandCases.forEach(c => {
-          const target = c.open > 0 ? 1.35 : c.hovered ? 0.38 : 0;
+          const target = c.open > 0 ? -1.52 : c.hovered ? -.38 : 0;
           c.lidPivot.rotation.x += (target - c.lidPivot.rotation.x) * Math.min(1, dt * 8);
         });
       }
@@ -1846,23 +1981,25 @@
           m.position.lerp(new T.Vector3(lift.x, lift.y + Math.sin(this.time * 2.4) * 0.05, lift.z), k);
           m.rotation.z = Math.sin(this.time * 1.7) * 0.06;
         } else if (tw.mode === "jitter") {
-          m.position.set(lift.x + (Math.random() - 0.5) * 0.08, lift.y + (Math.random() - 0.5) * 0.08, lift.z);
-          m.rotation.z = (Math.random() - 0.5) * 0.5;
-          if (tw.t > 0.9) { tw.mode = "drop"; tw.t = 0; }
+          const recoil = Math.exp(-3.9 * (tw.t % .31));
+          m.position.set(lift.x - .13*recoil, lift.y + .06*Math.sin(tw.t*42), lift.z);
+          m.rotation.z = .35*recoil + .11*Math.sin(tw.t*56);
+          if (tw.t > .94) { tw.mode = "drop"; tw.t = 0; }
         } else if (tw.mode === "sag") {
-          m.rotation.z += (-0.35 - m.rotation.z) * Math.min(1, dt * 2);
-          if (tw.t > 1.1) { tw.mode = "drop"; tw.t = 0; }
+          m.rotation.z = -.58 * smooth(tw.t/.62) - .08 * Math.sin(9*tw.t);
+          m.position.y += (lift.y - m.position.y)*Math.min(1,dt*5);
+          if (tw.t > 1.12) { tw.mode = "drop"; tw.t = 0; }
         } else if (tw.mode === "drop") {
-          m.position.lerp(tw.home, Math.min(1, dt * 5));
+          m.position.lerp(tw.home, Math.min(1, dt * 6));
           m.rotation.z *= Math.pow(0.05, dt);
-          if (tw.t > 0.5) this.wandCases[tw.idx].open = 0;
+          if (tw.t > .42) { this.wandCases[tw.idx].open = 0; m.visible = false; }
         } else if (tw.mode === "chosen") {
           const t = Math.min(1, tw.t / 1.6);
           const e = t * t * (3 - 2 * t);
-          m.position.lerpVectors(tw.from, new T.Vector3(0, 2.05, 0.35), e);
+          m.position.lerpVectors(tw.from, new T.Vector3(-.115, 2.05, .35), e);
           m.position.y += Math.sin(e * Math.PI) * 0.4;
-          m.scale.setScalar(0.62 + (0.82 - 0.62) * e);
-          m.rotation.y = -0.35 * e;
+          m.scale.setScalar(.62 + .51 * e);
+          m.rotation.y = .29 * Math.sin(this.time * .79) * e;
           m.rotation.z += (0.18 - m.rotation.z) * Math.min(1, dt * 3);
           if (tw.t > 1.6) {
             this.wandCases[tw.idx].open = 0;
@@ -1876,7 +2013,7 @@
       if (!bond) return;
       bond.age += dt;
       const t = bond.age;
-      if (t >= 3.9) { this.clearBond(); return; }
+      if (t >= 4.72) { this.clearBond(); return; }
       for (let j = 0; j < bond.positions.length; j += 3) {
         const i = j / 3;
         const a = i * 2.39996 + t * 0.42;
@@ -1886,7 +2023,7 @@
         bond.positions[j + 2] = r * Math.sin(i * 1.73 + t * 0.3) * 0.55;
       }
       bond.points.geometry.attributes.position.needsUpdate = true;
-      const fade = Math.min(1, t / 0.45, (3.9 - t) / 1.0);
+      const fade = Math.min(1, t / .45, (4.72 - t) / 1.1);
       bond.points.material.opacity = fade;
       bond.points.getWorldPosition(bond.tip);
       this.spellLight.position.copy(bond.tip);

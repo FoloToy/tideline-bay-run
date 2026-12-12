@@ -137,14 +137,83 @@
     return h >>> 0;
   }
 
-  /* profile: {best, accuracy 0..1, duration ms, size deg} from the gesture lessons.
-   * The same player and pad get the same wand; how they cast decides which. */
+  // The room API and older clients know four families. Each wood/core pairing
+  // resolves to the same named model on both screens without exchanging a serial.
   const WAND_STYLES = [
-    { id: "reed", name: { zh: "行旅杖", en: "Wayfarer" }, tier: { zh: "常见", en: "Common" }, detail: { zh: "细长直杖，握柄上有两道黄铜箍。", en: "A slender straight shaft with twin brass bands on the grip." }, weight: 60 },
-    { id: "thorn", name: { zh: "荆枝杖", en: "Briar" }, tier: { zh: "少见", en: "Uncommon" }, detail: { zh: "弯曲的枝条长出三枚侧芽，树藤绕住握柄。", en: "Three buds branch from a crooked stem above a vine-wrapped grip." }, weight: 28 },
-    { id: "crescent", name: { zh: "月弧杖", en: "Moonbow" }, tier: { zh: "稀有", en: "Rare" }, detail: { zh: "银色月牙托住悬空的杖芯，杖身带有清晰的棱面。", en: "A silver crescent cups a floating core above a faceted shaft." }, weight: 10 },
-    { id: "orbit", name: { zh: "双曜杖", en: "Orrery" }, tier: { zh: "传说", en: "Legendary" }, detail: { zh: "双股螺旋在杖首分开，两道倾斜的星环环抱水晶。", en: "Twin spirals open into tilted orbital rings around an exposed crystal." }, weight: 2 }
+    { id: "reed", name: { zh: "行旅杖", en: "Wayfarer" }, weight: 60 },
+    { id: "thorn", name: { zh: "荆枝杖", en: "Briar" }, weight: 28 },
+    { id: "crescent", name: { zh: "月弧杖", en: "Moonbow" }, weight: 10 },
+    { id: "orbit", name: { zh: "双曜杖", en: "Orrery" }, weight: 2 }
   ];
+
+  function design(form, id, zh, en, story, lore, sample) {
+    return { form, id, name: { zh, en }, story: { zh: story, en: lore }, sample };
+  }
+
+  const DESIGNS = [
+    design("reed", "wings", "霜羽", "Frostwing", "雪夜里，第一片羽毛落在守夜人的肩上。如今它的银翼仍会为人展开。",
+      "The first feather settled on a watchkeeper one snowy night. Its silver wings still open to shelter others.", "protego"),
+    design("reed", "compass", "北辰", "Northstar", "杖尖的四芒星曾为失路的船队指过一整夜的方向。",
+      "Its four-point star once guided a lost fleet through a moonless night.", "terra"),
+    design("reed", "lotus", "朝莲", "Dawnlotus", "莲瓣合拢时，里面藏着学院湖面上的第一缕晨光。",
+      "Folded petals keep the first light that touched the academy lake.", "patronum"),
+    design("reed", "lyre", "鸣弦", "Skyharp", "拨动金弦，能听见很久以前有人在塔楼里哼过的小调。",
+      "Brush the golden strings to hear a tune once hummed in the bell tower.", "expelliarmus"),
+    design("reed", "comet", "流萤", "Firefly", "一对长长的光尾，来自两只不肯熄灯的林间萤火虫。",
+      "Two fireflies who refused to dim their lights left these long ribbons behind.", "stupefy"),
+    design("reed", "spire", "冰棱", "Icetower", "三座冰塔在极夜里结成，最细的那一座还在生长。",
+      "Three spires froze in the polar night. The smallest is still growing.", "protego"),
+    design("thorn", "stag", "鹿鸣", "Hartcall", "白鹿每年春天留下一枝新角。只有最安静的巫师能听见林中的回声。",
+      "Each spring the white stag leaves an antler behind. Stillness brings out its forest echo.", "terra"),
+    design("thorn", "rose", "蔷薇", "Wildrose", "旧花园的最后一朵蔷薇，连同保护它的刺一起封在杖上。",
+      "The last rose of the old garden lives here, together with the thorns that kept it safe.", "stupefy"),
+    design("thorn", "serpent", "灵蛇", "Viper", "盘在杖身上的小蛇守着一颗光珠，一遇危险就会睁眼。",
+      "A coiled serpent guards a pearl of light. Its eyes open at the first sign of danger.", "expelliarmus"),
+    design("crescent", "moon", "弦月", "Moonrise", "银月托住了一颗坠落的星。每逢新月，星光就会透过杖尖。",
+      "A silver crescent caught a falling star. Its light shines through at each new moon.", "protego"),
+    design("crescent", "sun", "日冕", "Suncrest", "日食那天，山巅最后一圈阳光化作了杖首的金冠。",
+      "On the day of the eclipse, the last rim of sunlight became a golden crown.", "patronum"),
+    design("orbit", "orbit", "双曜", "Twin Suns", "两颗小星沿着相交的星环追逐。每次相逢，都有一粒星尘落下。",
+      "Two tiny stars chase each other on crossing orbits. Each meeting sheds a grain of stardust.", "expelliarmus")
+  ];
+
+  const families = Object.fromEntries(WAND_STYLES.map(s => [s.id, DESIGNS.filter(d => d.form === s.id)]));
+  // Offsets in opposite pairs keep all six Wayfarers in the draw even if
+  // every lesson is skipped (three slow woods and the four original cores).
+  const coreOffset = { stupefy: 0, protego: 2, expelliarmus: 3, patronum: 5, terra: 1 };
+  function readWand({ form, wood, core }) {
+    const style = WAND_STYLES.find(s => s.id === form) || WAND_STYLES[0];
+    const index = Math.max(0, WOODS.findIndex(w => w.id === wood));
+    const coreId = Object.hasOwn(CORES, core) ? core : "stupefy";
+    const family = families[style.id];
+    return { style, wood: WOODS[index], coreId, core: CORES[coreId],
+      design: family[(index + coreOffset[coreId]) % family.length] };
+  }
+
+  function wandLook(wand) {
+    return { form: wand.style.id, wood: wand.wood.id, core: wand.coreId };
+  }
+
+  const specimens = WAND_STYLES.flatMap(s => WOODS.flatMap(w =>
+    Object.keys(CORES).map(core => readWand({ form: s.id, wood: w.id, core }))));
+
+  function specimen(model) {
+    return specimens.find(w => w.design === model && w.coreId === model.sample);
+  }
+
+  function trialPlan(wand) {
+    // Two distinct misfits precede the bonded wand. Randomise their designs,
+    // keeping the same line-up on resume and on a read-only replay.
+    const pick = (items, key) => items[hashString(wand.seal + "/" + key) % items.length];
+    const wands = [wand];
+    for (let i = 1; i <= 2; i++) {
+      const pool = specimens.filter(w => wands.every(other =>
+        w.design.id !== other.design.id && w.wood.id !== other.wood.id && w.coreId !== other.coreId));
+      const model = pick([...new Set(pool.map(w => w.design))], "model" + i);
+      wands.push(pick(pool.filter(w => w.design === model), "sample" + i));
+    }
+    return { wands: [wands[1], wands[2], wand], winner: 2 };
+  }
 
   function styleForSN(sn) {
     let n = hashString("academy/wand-form/1/" + sn) % 100;
@@ -174,10 +243,8 @@
     const both = fn => ({ zh: fn("zh"), en: fn("en") });
     return {
       seed: h,
-      style: styleForSN(seedText),
-      coreId,
-      wood,
-      core,
+      seal: hashString("academy/bond/1/" + seedText + "/" + h).toString(16).padStart(8, "0").toUpperCase(),
+      ...readWand({ form: styleForSN(seedText).id, wood: wood.id, core: coreId }),
       length,
       flex,
       stats,
@@ -217,7 +284,7 @@
     WOODS,
     CORES,
     AI_RIVALS,
-    WAND_STYLES,
+    WAND_STYLES, DESIGNS, wandLook, readWand, trialPlan, specimen,
     byId: id => SPELLS.find(s => s.id === id) || null,
     houseById: id => HOUSES.find(h => h.id === id) || HOUSES[0],
     chooseWand

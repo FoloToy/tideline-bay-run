@@ -32,22 +32,12 @@
    "psnr_min_channel": 44.73
   },
   {
-   "asset": "photoreal-long-forearms-atlas.png",
-   "psnr": 36.96,
-   "ssim": 0.99372
-  },
-  {
-   "asset": "photoreal-long-forearms-atlas.png (lossless)",
+   "asset": "reel-glove.png",
    "psnr": 99.0,
    "ssim": 1.0
   },
   {
-   "asset": "photoreal-closed-cork-grip-v4.png",
-   "psnr": 38.98,
-   "ssim": 0.99391
-  },
-  {
-   "asset": "photoreal-closed-cork-grip-v4.png (lossless)",
+   "asset": "rod-glove.png",
    "psnr": 99.0,
    "ssim": 1.0
   },

@@ -457,6 +457,11 @@ class SeaScene{
   }
  }
  castLift(g){
+  // Motion players have already wound up. Follow their actual rod through
+  // release, with a brief damped recoil, rather than playing a second wind-up.
+  if(g.thrown && g.phase==='casting'){
+    return clamp(g.lift + .13*Math.exp(-6*g.phaseTime)*Math.sin(24*g.phaseTime),0,1);
+  }
   const castProgress=clamp(g.phaseTime/(g.method==='lure'?1.8:1.2),0,1);
   return g.castCharge!=null?.12+.62*g.castCharge:g.phase==='casting'?(g.castPower!=null?(castProgress<.38?(.12+.62*g.castPower)*(1-castProgress/.38):.08*Math.sin((castProgress-.38)/.62*Math.PI)):clamp(castProgress<.32?castProgress/.32:1-(castProgress-.32)/.28,0,1)*.85):g.lift;
  }
@@ -485,6 +490,7 @@ class SeaScene{
    const mass=clamp(Math.log1p(Math.max(.1,g.fish?.kg||1))/Math.log(26),0,1);
    const force=clamp((g.fishPull||0)/140,0,1);
    let degrees=fighting?(g.dragActive?(16+96*mass+18*mass**3)*(.65+.35*pressure)*leverage:(3+(15+52*mass+9*mass**3)*load)*leverage):2;
+   if(g.thrown&&g.phase==='casting')degrees+=16*g.castPower*Math.exp(-8*g.phaseTime);
    if(fighting&&g.dragActive)degrees=clamp(degrees+Math.sin(g.phaseTime*11)*g.surge*(.3+force*.4),0,130);
   const length=3.35,start=base.clone().addScaledVector(axis,.09);
   const requested=fighting?limitRodTurn(degrees*Math.PI/180,target.clone().sub(start),axis,bend,length):degrees*Math.PI/180;
@@ -596,7 +602,16 @@ class SeaScene{
   target.y=surface+.042-floatDip;
   this.float.visible=g.method==='float'&&active&&g.phase!=='fight';this.float.position.set(target.x,surface-.025*floatScale-floatDip,z);this.float.rotation.set(Math.sin(t*1.5)*.05,0,g.floatTilt+Math.sin(t)*.03);
   if(this.float.visible&&g.phase!=='casting')target.copy(this.float.localToWorld(new T.Vector3(0,.067,0)));
-  if(g.phase==='casting'){const q=clamp(g.phaseTime/(g.method==='lure'?1.8:1.2),0,1);target.set(q*(castLane+g.floatSide),(1-q)*1.5+Math.sin(q*Math.PI)*(g.method==='lure'?7:3.2),4+(z-4)*q);this.float.position.copy(target);if(q>.98&&!this.castSplash){this.emitSplash(target,35,.7);this.castSplash=true;}}else this.castSplash=false;
+  if(g.phase==='casting'){
+    const q=clamp(g.phaseTime/(g.method==='lure'?1.8:1.2),0,1);
+    if(!this.launchTip) this.launchTip=this.rodTip.clone();
+    const from=g.thrown ? this.launchTip : new T.Vector3(0,1.5,4);
+    target.lerpVectors(from,target,q);
+    target.y+=4*q*(1-q)*(g.method==='lure'?6.1:1.8+1.15*(g.castPower||.5));
+    this.float.position.copy(target);
+    this.float.scale.setScalar(1.5+(floatScale-1.5)*q);
+    if(q>.98&&!this.castSplash){this.emitSplash(target,35,.7);this.castSplash=true;}
+  }else {this.castSplash=false;this.launchTip=null;}
   if(g.phase==='retrieving'){target.x=g.lureSide;target.y=surface-g.lureDepth;if(g.popSerial!==this.lastPop){this.lastPop=g.popSerial;if(g.popSerial)this.emitSplash(new T.Vector3(target.x,surface,target.z),24,.45);}}
   this.lureView.update(g,target,t);
   if(this.fishId!==g.fish.id)this.loadPhotoFish(g.fish);

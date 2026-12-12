@@ -1,0 +1,498 @@
+// Run against the loopback arcade. Simulate the BLE transport, not the game logic.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const {test,before,after}=require("node:test");
+const base=process.env.ARCADE_URL||"http://127.0.0.1:8916/";
+assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
+let browser;
+before(async()=>{ browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:["--enable-unsafe-swiftshader"]}); });
+after(async()=>browser.close());
+
+function controllers(){
+  class Pad extends EventTarget {
+    constructor(id){
+      super();
+      this.id=id;this.name="Passport-"+id;
+      this.input=new EventTarget();
+      this.input.startNotifications=async()=>this.input;
+      const output={writeValueWithResponse:async bytes=>{
+        if(this.failScreen && bytes[0]>=16)throw new Error("GATT busy");
+        if(bytes[0]!==1)return;
+        this.slot=bytes[2];this.mode=bytes[3];
+        if(this.slot)setTimeout(()=>this.send([1,1,this.slot,(this.mode===2?51:35)|(this.raw?128:0)]),5);
+      }};
+      this.gatt={connected:false,connect:async()=>{
+        this.gatt.connected=true;
+        return {getPrimaryService:async()=>({getCharacteristic:async id=>id.startsWith("97c10002")?this.input:output})};
+      },disconnect:()=>{this.gatt.connected=false;this.dispatchEvent(new Event("gattserverdisconnected"));}};
+    }
+    send(bytes){this.input.value=new DataView(Uint8Array.from(bytes).buffer);this.input.dispatchEvent(new Event("characteristicvaluechanged"));}
+    pose(roll,pitch,keys=0,valid=1){
+      const a=Math.round(roll*100),b=Math.round(pitch*100);
+      this.send([5,a,a>>8,b,b>>8,keys,valid]);
+    }
+  }
+  const pads=window.pads=[new Pad("AF32"),new Pad("B234")];
+  let index=window===window.top?0:1; // In the arcade P1 belongs to the parent.
+  Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>pads[index++],getDevices:async()=>[]}});
+}
+async function pageFor(name,stage=10) {
+  const p=await browser.newPage({viewport:{width:1440,height:900}});
+  p.setDefaultTimeout(12000);
+  await p.addInitScript(controllers);
+  await p.route("**/api/session",r=>r.fulfill({json:{csrfToken:"local"}}));
+  await p.route("**/api/motion/enrolments",r=>{
+    const v=r.request().postDataJSON();
+    if(v.action==="advance")stage++;
+    return r.fulfill({json:{sn:v.sn,stage,advanced:v.action==="advance",house:v.house||"tide",lessons:{}}});
+  });
+  await p.goto(base+name+"/?lang=zh");
+  return p;
+}
+// Invert the nonlinear compass to aim at actual button centers with 05 frames.
+async function aim(p,selector,hold=0,hoverOnly=false) {
+  await p.evaluate(selector=>{
+    const b=document.querySelector(selector).getBoundingClientRect();
+    const angle=(v,r)=>Math.sign(v)*(.55+r*(Math.sqrt(.76**2+.96*Math.abs(v))-.76)/.48);
+    const x=angle((b.x+b.width/2)/innerWidth*2-1,31)*Math.PI/180;
+    const y=angle((b.y+b.height/2)/innerHeight*2-1,24)*Math.PI/180;
+    const a=Math.sin(x),c=Math.sin(y),s=Math.sqrt(1-a*a-c*c),l=Math.PI/18;
+    const roll=-Math.asin(c*Math.cos(l)+s*Math.sin(l))*180/Math.PI;
+    const pitch=Math.atan2(c*Math.sin(l)-s*Math.cos(l),a)*180/Math.PI;
+    clearInterval(window.stream);
+    window.hoverAngles={roll,pitch};
+    window.keys=0;
+    window.stream=setInterval(()=>pads[0].pose(roll,pitch,window.keys),32);
+  },selector);
+  await p.locator(selector+".wand-hover").waitFor();
+  await p.waitForTimeout(115);
+  if(hoverOnly)return;
+  await p.evaluate(()=>{window.keys=2;});
+  await p.waitForTimeout(hold || 130);
+  await p.evaluate(()=>{window.keys=0;});
+}
+test("local wand check waits for a middle press and samples BLE frames without changing grip",async()=>{
+  const p=await browser.newPage({viewport:{width:1440,height:840}});
+  p.setDefaultTimeout(5500);
+  try{
+    await p.addInitScript(controllers);
+    await p.route("**/api/session",r=>r.fulfill({json:{csrfToken:"local"}}));
+    await p.route("**/api/motion/enrolments",r=>r.fulfill({json:{sn:r.request().postDataJSON().sn,stage:10,house:"tide",lessons:{}}}));
+    await p.goto(base+"motion/?lang=zh#magic");
+    await p.click("#connect");
+    const f=p.frameLocator("iframe");
+    await f.locator("#wand-test").waitFor();
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{window.keys=0;setInterval(()=>pads[0].pose(0,-90,window.keys),38);});
+    await f.locator("#wand-test").click();
+    await f.getByText("按一下中键开始",{exact:true}).waitFor({timeout:1200});
+    await f.locator("#test-angle").fill("40.8");
+    await f.locator("#test-apply").click();
+    await f.getByText(/已试用.*40.8/).waitFor();
+    await p.evaluate(()=>{window.keys=2;});
+    await f.getByText("竖握，保持不动",{exact:true}).waitFor();
+    await p.evaluate(()=>{window.keys=0;});
+    await f.getByText("向右倾斜，停住",{exact:true}).waitFor({timeout:8000});
+    assert.match(await f.locator("#test-report").innerText(),/光点/);
+    await p.evaluate(()=>pads[0].gatt.disconnect());
+    await f.getByText("手柄已断开",{exact:true}).waitFor();
+    await f.locator("#test-close").click();
+    assert(!await f.locator("#wand-test-sheet").isVisible());
+  }finally{await p.close();}
+});
+test("the arcade can read a six-axis swipe from 15-byte notifications with no change in gravity",async()=>{
+  const p=await pageFor("magic",10);
+  try{
+    await p.evaluate(()=>{pads[0].raw=true;});
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===3,null,{timeout:1900});
+    await p.click("#wand-lab");
+    await p.evaluate(async()=>{
+      const send=(x,keys)=>pads[0].send([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,keys,1]);
+      send(0,0);
+      for(let i=0;i<15;i++) {send(-55,i>=6 && i<=9 ? 0 : 2);await new Promise(r=>setTimeout(r,40));}
+      send(0,0);
+    });
+    await p.getByText("流星击 1/1",{exact:true}).waitFor({timeout:1800});
+    assert.match(await p.innerText("#lab-link"),/六轴/);
+  }finally{await p.close();}
+});
+test("AI live combat takes consecutive raw strokes, reports misses, pauses on request and rematches cleanly",async()=>{
+  const p=await pageFor("magic",10);
+  try{
+    await p.evaluate(()=>{
+      const pad=pads[0];
+      pad.raw=true;
+      setInterval(()=>{
+        if(pad.mode===3 && pad.gatt.connected)pad.send([6,232,3,0,0,0,0,0,0,0,0,0,0,0,1]);
+      },250);
+    });
+    await p.click("[data-mode=duel]");
+    await p.click("#btn-connect-wand");
+    await p.waitForFunction(()=>pads[0].mode===3);
+    await p.click("#rival-list button");
+    assert.equal(await p.textContent("#duel-round"),"连击对决");
+    await p.evaluate(()=>{
+      window.sweepRaw = x=>{
+        const send=(x,keys)=>pads[0].send([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,keys,1]);
+        send(0,0);
+        for(let i=0;i<16;i++) send(x,2);
+        send(0,0);
+      };
+      sweepRaw(-110);
+    });
+    await p.waitForFunction(()=>__magic.state.duel.combat.fighters[0].last==="metal");
+    await p.evaluate(()=>sweepRaw(-110));
+    await p.waitForFunction(()=>__magic.state.duel.combat.fighters[0].hits===2);
+    assert.equal(await p.textContent("#chain-1 strong"),"2");
+    assert.equal(await p.textContent("#p2-hp-text"),"27 / 30");
+    await p.evaluate(()=>sweepRaw(0));
+    await p.waitForFunction(()=>document.querySelector("#p1-status").textContent.includes("太小"));
+    await p.click("#room-back");
+    const paused=await p.evaluate(()=>__magic.state.duel.combat.time);
+    await p.waitForTimeout(350);
+    assert.equal(await p.evaluate(()=>__magic.state.duel.combat.time),paused);
+    await p.click("#btn-resume");
+    for(let i=0;i<14 && !await p.isVisible("#sheet");i++){
+      const playing=await p.evaluate(()=>{
+        if(__magic.state.duel.match.status!=="playing")return false;
+        ["expelliarmus","terra","stupefy"].forEach(id=>document.querySelector('.rail-item[data-spell="'+id+'"]').click());
+        return true;
+      });
+      if(!playing)break;
+      await p.waitForTimeout(1140);
+    }
+    await p.waitForSelector("#sheet[open]");
+    assert.match(await p.innerText("#result-detail"),/最高.*连击.*识别出招 2\/3/);
+    await p.click("#btn-rematch");
+    assert.deepEqual(await p.evaluate(()=>__magic.state.duel.match.hp),[30,30]);
+    assert(await p.isHidden("#chain-1"));
+    assert(await p.isHidden("#combat-call"));
+  }finally{await p.close();}
+});
+test("gesture lab counts misses, never awards the prompted spell, separates retests",async()=>{
+  const p=await pageFor("magic",10);
+  try {
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.click("#wand-lab");
+    await p.waitForSelector("#lab-sheet[open]");
+    await p.evaluate(()=>pads[0].pose(-10,-90,0));
+    const sweep = async dir=>{
+      await p.evaluate(dir=>{
+        for(let i=0;i<15;i++)pads[0].pose(-10,-90+i*dir,2);
+        pads[0].pose(-10,-90,0);
+      },dir);
+      await p.waitForTimeout(145);
+    };
+    await sweep(-1);
+    await sweep(1);
+    await sweep(1);
+    assert.match(await p.innerText("#lab-stats"),/流星击 2[ ]*\/[ ]*3/);
+    assert.match(await p.innerText("#lab-heading"),/星盾术/);
+    await p.click("#lab-verify");
+    await sweep(-1);
+    assert.match(await p.innerText("#lab-stats"),/流星击 0[ ]*\/[ ]*1/);
+    await p.click("#lab-focus");
+    assert.match(await p.innerText("#lab-heading"),/雷霆夺杖/);
+    for(let i=0;i<5;i++) await sweep(1);
+    assert.match(await p.innerText("#lab-heading"),/星辉光环/);
+    assert.match(await p.innerText("#lab-stats"),/雷霆夺杖 0[ ]*\/[ ]*5/);
+    await p.getByRole("button",{name:"雷霆夺杖 0/5",exact:true}).click();
+    assert.match(await p.innerText("#lab-heading"),/雷霆夺杖.*1 \/ 5/);
+    assert.match(await p.innerText("#lab-stats"),/雷霆夺杖 0\/0/);
+    for(let i=0;i<6;i++) await sweep(1);
+    assert.match(await p.innerText("#lab-heading"),/本轮验收完成/);
+    assert.match(await p.innerText("#lab-stats"),/雷霆夺杖 0\/5/);
+    await p.click("#lab-train");
+    assert.match(await p.innerText("#lab-stats"),/流星击 2[ ]*\/[ ]*3/);
+    await p.click("#lab-close");
+    assert(await p.isVisible("#wand-lab"));
+  } finally {await p.close();}
+});
+test("a spell drawn over a menu button never navigates away, a still tap works", async()=>{
+  const p=await pageFor("magic",3);
+  try {
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#step-lesson");
+    await aim(p,"#room-back",0,true);
+    await p.evaluate(()=>{
+      clearInterval(window.stream);
+      const q=window.hoverAngles;
+      for(let i=0;i<15;i++)pads[0].pose(q.roll,q.pitch+i*1.6,2);
+      pads[0].pose(q.roll,q.pitch+22,0);
+    });
+    await p.waitForTimeout(200);
+    assert(await p.isVisible("#step-lesson"));
+    assert.equal(await p.evaluate(()=>__magic.strokeLog.length),1);
+    await aim(p,"#room-back");
+    await p.waitForSelector("#step-welcome:visible",{timeout:2600});
+  }finally{await p.close();}
+});
+test("a wand spell starts on the guide even from the edge and doesn't leave a stale score",async()=>{
+  const p=await pageFor("magic",3);
+  try{
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#step-lesson");
+    await p.evaluate(()=>{
+      window.drawPose=([x,y],key=2)=>{
+        const sinX=Math.sin(x*Math.PI/180),sinY=Math.sin(y*Math.PI/180),n=Math.sqrt(1-sinX*sinX-sinY*sinY);
+        const l=Math.PI/18;
+        pads[0].pose(-Math.asin(sinY*Math.cos(l)+n*Math.sin(l))*180/Math.PI,
+          Math.atan2(sinY*Math.sin(l)-n*Math.cos(l),sinX)*180/Math.PI,key);
+      };
+      drawPose([-6,21],0);
+      for(let i=0;i<6;i++)drawPose([-6,21]);
+      for(let x=0;x<24;x+=3)drawPose([x,21]);
+    });
+    const pts=await p.evaluate(()=>__magic.state.stroke.screen);
+    assert(pts.length>=3 && pts.every(p=>p.x>0 && p.x<1 && p.y>0 && p.y<1));
+    assert(pts[0].x<.5 && pts[0].y<.5);
+    assert(!await p.isVisible("#wand-dot"));
+    await p.evaluate(()=>drawPose([21,21],0));
+    await p.waitForFunction(()=>__magic.strokeLog.length===1);
+    assert.doesNotMatch(await p.innerText("#hud-text"),/正在画|%/);
+    assert(!await p.evaluate(()=>__magic.state.lesson.results.expelliarmus));
+    // Two live pad strokes ran into the old 2.4 second cut-off while still drawing.
+    await p.evaluate(()=>{window.drawing=setInterval(()=>drawPose([-6,21]),40);});
+    await p.waitForTimeout(2570);
+    await p.evaluate(()=>{
+      clearInterval(window.drawing);
+      const path=[[-6,21],[-8,21],[3,25],[18,28],[23,33],[16,46],[14,50],[22,52],[26,56],[34,49],[35,46],[32,45],[31,44]];
+      for(const point of path)drawPose(point);
+      drawPose(path.at(-1),0);
+    });
+    await p.waitForFunction(()=>__magic.state.lesson.results.expelliarmus);
+    assert.match(await p.innerText("#hud-text"),/雷霆夺杖/);
+  }finally{await p.close();}
+});
+test("point at a mode and start in the lobby, then aim at each row of the house grid",async()=>{
+  const p=await pageFor("magic",9);
+  try{
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await aim(p,"[data-mode=duel]");
+    assert.equal(await p.getAttribute("[data-mode=duel]","aria-pressed"),"true");
+    await aim(p,"#btn-connect-wand");
+    await p.waitForSelector(".house-banner");
+    await aim(p,".house-banner[data-idx='0']");
+    assert.equal(await p.evaluate(()=>__magic.state.houseHover),0);
+    await aim(p,".house-banner[data-idx='3']",1150);
+    await p.waitForFunction(()=>__magic.state.houseChosen);
+    assert.equal(await p.evaluate(()=>__magic.state.house.id),"harvest");
+  }finally{await p.close();}
+});
+test("twelve inspectable wands and a read-only replay for an enrolled pad",async()=>{
+  const p=await pageFor("magic",10);
+  const writes=[], errors=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  p.on("request",r=>{if(r.url().endsWith("/enrolments") && r.postDataJSON().action!=="open") writes.push(r.url());});
+  const snap=async file=>{if(process.env.MAGIC_QA) await p.screenshot({path:process.env.MAGIC_QA+"/"+file+".png"});};
+  try{
+    await p.click("#link0");
+    await p.click("#btn-view-cert");
+    const before=await p.evaluate(()=>JSON.stringify([__magic.state.wand,__magic.state.house,__magic.state.calibration.toJSON()]));
+    const name=await p.evaluate(()=>__magic.state.wand.design.name.zh);
+    assert.equal(await p.textContent("#wand-title"),name);
+    const stars=await p.getAttribute("#wand-plaque polyline","points");
+    assert(stars);
+    await p.click("#btn-cert-atlas");
+    const cells=p.locator("#wand-atlas-list button");
+    assert.equal(await cells.count(),12);
+    await p.waitForFunction(()=>[...document.querySelectorAll("#wand-atlas-list img")].every(im=>im.naturalWidth>0));
+    assert.equal(await p.locator("#atlas-title").textContent(),name);
+    await snap("wand-atlas");
+    for(const cell of await cells.all()){
+      await cell.click();
+      assert.equal(await cell.getAttribute("aria-pressed"),"true");
+      assert.equal(await cell.locator("b").textContent(),await p.textContent("#atlas-title"));
+    }
+    await p.setViewportSize({width:390,height:760});
+    await snap("atlas-phone");
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.click("#btn-atlas-done");
+    await p.setViewportSize({width:1440,height:900});
+    await p.click("#btn-replay-wand");
+    await p.click("#btn-try-wand");
+    await p.click("#btn-stop-replay");
+    await p.waitForSelector("#step-wand-cert:visible");
+    await p.click("#btn-replay-wand");
+    const cues = ["misfire", "fizzle", "wand-chose-you"];
+    for(let i=0;i<3;i++){
+      await p.waitForSelector("#btn-try-wand:enabled");
+      assert.equal(await p.locator("#choose-trials .sealed").count(),3-Math.min(i+1,2));
+      assert(!(await p.innerText("#step-choosing")).includes(name));
+      await p.click("#btn-try-wand");
+      await p.waitForFunction(cue=>MagicAudio.voice.currentSrc.endsWith("/"+cue+".mp3") &&
+        MagicAudio.voice.currentTime>.1 && !MagicAudio.voice.paused, cues[i]);
+      if(i<2) assert.equal(await p.locator("#choose-trials .bonded").count(),0);
+      if(process.env.MAGIC_QA){
+        await p.waitForTimeout([160,360,680][i]);
+        await snap(["wand-sparks","wand-smoke","wand-chosen"][i]);
+      }
+    }
+    await p.waitForSelector("#choose-trials .bonded");
+    assert.equal(await p.evaluate(()=>__magic.state.trial.winner),2);
+    assert(await p.isVisible("#choose-trials > :last-child.bonded"));
+    assert.equal(await p.textContent("#choose-trials .bonded b"),name);
+    assert.match(await p.textContent("#choose-sub"),new RegExp(name));
+    await snap("wand-return");
+    await p.waitForSelector("#step-wand-cert:visible");
+    assert.equal(await p.textContent("#wand-title"),name);
+    assert.equal(await p.evaluate(()=>JSON.stringify([__magic.state.wand,__magic.state.house,__magic.state.calibration.toJSON()])),before);
+    assert.equal(await p.getAttribute("#wand-plaque polyline","points"),stars);
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+    await snap("wand-cert");
+  }finally{await p.close();}
+});
+test("an enrolled player can teach a reversed grip and return to the same lobby",async()=>{
+  const p=await pageFor("magic",10);
+  try{
+    await p.click("#link0");
+    await p.waitForFunction(()=>pads[0].mode===2 && __magic.state.houseChosen);
+    await p.click("#wand-calibrate");
+    await p.waitForSelector("#step-grip");
+    await p.evaluate(()=>{
+      window.pitch=-90;
+      window.keys=2;
+      window.stream=setInterval(()=>pads[0].pose(0,pitch,keys),35);
+    });
+    await p.waitForFunction(()=>__magic.state.gripPhase==="flick");
+    await p.evaluate(()=>{window.keys=0;window.pitch=-110;});
+    await p.waitForTimeout(370);
+    await p.evaluate(()=>{window.pitch=-90;});
+    await p.waitForFunction(()=>__magic.state.gripPhase==="check");
+    await p.evaluate(()=>{window.pitch=-109;});
+    await p.waitForFunction(()=>document.querySelector("#wand-dot").getBoundingClientRect().left>innerWidth*.7);
+    assert(await p.isVisible("#tilt-pad [data-dir=right].on"));
+    await p.evaluate(()=>{window.pitch=-90;});
+    await p.waitForTimeout(460);
+    await p.evaluate(()=>{window.keys=2;});
+    await p.waitForSelector("#step-welcome:visible");
+    assert(await p.evaluate(()=>__magic.state.houseChosen && __magic.state.calibration.rightOffsetDegrees()>170));
+  }finally{await p.close();}
+});
+test("P1 first, swing cast, short dropout, real lift, display write failure and reconnect",async()=>{
+  const p=await pageFor("fishing");
+  try{
+    assert(await p.isVisible("#connect-rod"));
+    assert(!await p.isVisible("#drag-setting"));
+    await p.click("#connect-rod");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{
+      window.pitch=0;
+      window.stream=setInterval(()=>{if(!window.skip)pads[0].pose(0,pitch);},35);
+    });
+    await p.click("#rod-neutral");
+    await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
+    await p.evaluate(()=>{window.pitch=-54;});
+    await p.waitForFunction(()=>Lakeside.motion.rod.rodCalibrated);
+    assert(await p.isVisible("#add-reel"));
+    await p.click("#fish-drill");
+    await p.waitForSelector('#rod-demo[data-clip="cast"] .lesson-pose');
+    await p.evaluate(async()=>{
+      for(const angle of [0,0,0,0,-12,-25,-40,-47,-42,-29,-9,0]){
+        window.pitch=angle;
+        await new Promise(r=>setTimeout(r,65));
+      }
+    });
+    await p.waitForSelector('#rod-demo[data-clip="strike"]');
+    await p.evaluate(()=>{window.pitch=-36;});
+    await p.waitForSelector('#rod-class[data-stage="done"]');
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"ready");
+    assert.match(await p.textContent("#class-hint"),/自动收线/);
+    if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/fish-drill.jpg"});
+    await p.click("#start");
+    await p.evaluate(()=>{window.pitch=0;});
+    await p.waitForTimeout(200);
+    await p.evaluate(async()=>{
+      for(const angle of [0,-12,-25,-40,-47,-42,-29,-9,0]){
+        window.pitch=angle;
+        await new Promise(r=>setTimeout(r,55));
+      }
+    });
+    await p.waitForFunction(()=>Lakeside.game.phase!=="ready");
+    await p.evaluate(()=>{window.skip=true;pads[0].pose(0,0,0,0);});
+    await p.waitForTimeout(540);
+    assert.equal(await p.evaluate(()=>Lakeside.game.paused),false);
+    await p.evaluate(()=>{window.skip=false;});
+    await p.waitForSelector("#bite:not([hidden])",{timeout:35000});
+    assert(await p.evaluate(()=>Lakeside.mixer.events.some(e=>e.name==="bite-chime")));
+    if (process.env.MAGIC_QA) await p.screenshot({path:process.env.MAGIC_QA+"/bite.jpg"});
+    await p.evaluate(()=>{window.pitch=-30;});
+    await p.waitForFunction(()=>Lakeside.game.phase==="fight");
+    await p.waitForFunction(()=>Lakeside.game.turns>.1 && Lakeside.game.reelRate>0,null,{timeout:4500});
+    assert.match(await p.textContent("#reel-state"),/自动/);
+    await p.evaluate(async()=>{pads[0].failScreen=true;await Lakeside.pads.rod.write([16,123,1]);});
+    assert.equal(await p.evaluate(()=>Lakeside.pads.rod.phase),"paired");
+    await p.evaluate(()=>{pads[0].failScreen=false;pads[0].gatt.disconnect();});
+    await p.waitForFunction(()=>Lakeside.game.paused);
+    await p.waitForFunction(()=>Lakeside.pads.rod.phase==="paired" && Lakeside.motion.rod.fresh(performance.now()));
+    assert(await p.evaluate(()=>Lakeside.motion.rod.rodCalibrated));
+    await p.click("#resume");
+    assert.equal(await p.evaluate(()=>Lakeside.game.paused),false);
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"fight");
+  }finally{await p.close();}
+});
+test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect and skip P2",async()=>{
+  const p=await browser.newPage({viewport:{width:1280,height:720}});
+  try{
+    p.setDefaultTimeout(13000);
+    await p.addInitScript(controllers);
+    await p.goto(base+"motion/#fishing");
+    const rodButton=p.frameLocator("iframe").locator("#connect-rod");
+    await rodButton.click();
+    const game=p.frames().find(f=>f.url().includes("/fishing/"));
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{
+      window.pitch=0;
+      window.stream=setInterval(()=>pads[0].pose(0,pitch),38);
+    });
+    await game.click("#rod-neutral");
+    await game.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
+    await p.evaluate(()=>{window.pitch=-46;});
+    await game.waitForFunction(()=>Lakeside.motion.rod.rodCalibrated);
+    await game.click("#add-reel");
+    await p.waitForFunction(()=>pads[1].mode===2);
+    await p.evaluate(()=>{
+      window.spinning=false;
+      window.stream=setInterval(()=>{
+        const a=performance.now()/130;
+        pads[1].pose(spinning?18*Math.cos(a):0,spinning?18*Math.sin(a):0);
+      },39);
+    });
+    assert(!await game.isVisible("#start"));
+    await game.click("#reel-start");
+    await game.waitForSelector('#rod-demo[data-clip="reel"] .lesson-pose');
+    await p.evaluate(()=>{window.spinning=true;});
+    await game.waitForFunction(()=>Lakeside.motion.reel.reelCalibrated);
+    await game.waitForSelector("#start:visible");
+    assert(await game.evaluate(()=>Lakeside.pads.rod.hosted));
+    await p.evaluate(()=>pads[0].gatt.disconnect());
+    await game.waitForFunction(()=>Lakeside.pads.rod.phase!=="paired");
+    await game.waitForFunction(()=>Lakeside.pads.rod.phase==="paired" && Lakeside.motion.rod.fresh(performance.now()));
+    assert(await game.evaluate(()=>Lakeside.motion.rod.rodCalibrated));
+    await game.click("#skip-reel");
+    assert.equal(await game.evaluate(()=>Lakeside.mode),"single");
+    await game.click("#start");
+    assert(!await game.isVisible("#setup"));
+    assert(await p.evaluate(()=>pads[0].gatt.connected));
+  }finally{await p.close();}
+});
+test("lobbies use the same desktop margins",async()=>{
+  const p=await browser.newPage({viewport:{width:2400,height:1200}});
+  try{
+    const widths=[];
+    for (const [route,sel] of [[""," .garage-grid"],["badminton/",".court-setup"],["magic/",".lobby-grid"],["fishing/","#setup"]]) {
+      await p.goto(base+route+"index.html");
+      await p.locator(sel).waitFor();
+      widths.push(Math.round((await p.locator(sel).boundingBox()).width));
+    }
+    assert(Math.max(...widths)-Math.min(...widths)<8,JSON.stringify(widths));
+  }finally{await p.close();}
+});

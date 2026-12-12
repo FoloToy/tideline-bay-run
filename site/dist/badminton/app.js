@@ -17,7 +17,7 @@
   const slots=[0,1,2,3];
   let count=1,setup=null,menuIndex=0;
   const stats=slots.map(()=>({swings:0,buttons:0,speed:0}));
-  const drill=new SwingDrill(),shots=[];let drillFrame=0;
+  const drill=new SwingDrill(),shots=[];let drillFrame=0,practiceAfterPair=-1;
   class RemotePad {
     constructor(slot) { this.slot=slot; this.reset(); }
     reset() { this.phase="idle"; this.message="等待 Mac 配对"; this.ready=false; this.name=""; this.screenKey=""; }
@@ -137,6 +137,11 @@
     }
   }
   function onPadState(pad) {
+    if(!active && !host && !remote && pad.ready && PassportPad.zone){
+      let n=0;
+      while(n<pads.length && pads[n].ready && MotionPadAccess.device(n))n++;
+      if(n>count)setCount(n);
+    }
     if(pad.phase!=="paired")stats[pad.slot]={swings:0,buttons:0,speed:0};
     if(host) {
       postState(pad);
@@ -146,7 +151,8 @@
     if(active && !canPlay() && !paused && match.phase!=="over")pause("手柄未就绪");
     refreshInputs();syncScreens();
     if(!active && !host && setup?.kind==="pair" && setup.id===pad.slot) {
-      if(pad.ready)showReady(pad.slot);
+      if(pad.ready && practiceAfterPair===pad.slot)showDrill(pad.slot);
+      else if(pad.ready)showReady(pad.slot);
       else showPair(pad.slot);
     }else if(!active && setup && setup.id===pad.slot && ["ready","test"].includes(setup.kind)&&!pad.ready){showPair(pad.slot);
     }
@@ -189,6 +195,7 @@
   function menuButtons(){if(!sheet.open)return [];return Array.from(content.querySelectorAll(".pad-choice:not(:disabled)")).filter(b=>!b.hidden);}
   function markMenu(){menuButtons().forEach((b,i)=>b.setAttribute("aria-current",String(i===menuIndex)));syncScreens();}
   function menuKey(key,side){
+    if(MotionLessons.open)return;
     if(key===undefined)return;
     if(!sheet.open){if(key===1)showReady(side);else if(key===0||key===2)setCount((count-1+(key===2?3:1))%4+1);return;}
     const buttons=menuButtons();if(!buttons.length)return;
@@ -244,11 +251,12 @@
   /* Swing drill: four short steps with a top-down court that flies each detected
      swing to where the match would land it, at the match's own flight time. */
   function showDrill(id){
-    if(!pads[id]?.ready){showPair(Math.max(0,id));return;}
+    if(!pads[id]?.ready){practiceAfterPair=Math.max(0,id);showPair(practiceAfterPair);return;}
+    practiceAfterPair=-1;
     enableAudio();drill.reset();shots.length=0;
     menu("drill",id,"P"+(id+1)+" 挥拍练习","",[["跳过这一步","skipDrill",()=>{drill.skip();renderDrill();}],["完成练习","finishDrill",()=>showReady(id)]]);
     const panel=document.createElement("div");panel.className="drill";
-    panel.innerHTML="<ol class='drill-steps'></ol><canvas class='drill-court' width='416' height='176' aria-label='挥拍落点'></canvas><p class='test-reading' id='drill-live' aria-live='polite'>挥动手柄开始练习</p>";
+    panel.innerHTML="<ol class='drill-steps'></ol><div class='drill-scenes'><div class='drill-demo'></div><canvas class='drill-court' width='416' height='176' aria-label='挥拍落点'></canvas></div><p class='test-reading' id='drill-live' aria-live='polite'>挥动手柄开始练习</p>";
     content.querySelector(".dialog-actions").before(panel);
     content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。";
     for(const step of SwingDrill.STEPS){
@@ -262,6 +270,9 @@
   function renderDrill(){
     const panel=content.querySelector(".drill");if(!panel||setup?.kind!=="drill")return;
     const current=drill.current;
+    const demo=panel.querySelector(".drill-demo");
+    demo.hidden=drill.done;
+    if(current)MotionLessons.demo(demo,current.id,current.how);
     content.querySelector("p").textContent=drill.done?"练习完成！最快一拍约 "+drill.best+" km/h。可以开始比赛了。":current.how;
     panel.querySelectorAll(".drill-steps li").forEach((li,i)=>{
       const state=i<drill.step||drill.done?"done":i===drill.step?"now":"next";
@@ -335,7 +346,7 @@
     updateText("pair-heading","为 iPad 配对手柄");
     $("platform-help").hidden=false;
     updateText("platform-help","在此依次连接 P1 至 P4，保持本页开启。在 iPad 球场上选择人数。");
-  } else if(remote || !navigator.bluetooth || !window.isSecureContext) {
+  } else if(remote || !MotionPadAccess.available()) {
     $("platform-help").hidden=false;
     updateText("platform-help",remote?"在 Mac 蓝牙配对页连接手柄，此处会自动显示就绪状态。":"电脑请用 Chrome / Edge 打开离线文件。iPad Safari 请在同网 Mac 双击「iPad球场.command」。");
   }
@@ -364,7 +375,7 @@
     level = b.dataset.level;
     document.querySelectorAll("[data-level]").forEach(o => o.setAttribute("aria-pressed",String(o===b)));
   });
-  function closeSheet() { setup=null;if(sheet.open)sheet.close();syncScreens(); }
+  function closeSheet() { practiceAfterPair=-1;setup=null;if(sheet.open)sheet.close();syncScreens(); }
   $("close").onclick = () => {
     if (active && match.phase === "over") { lobby(); return; }
     closeSheet(); if (paused) resume();

@@ -58,7 +58,7 @@ class PosePlayback{
     this.preference=()=>{this.staticRest=false;this.elapsed=0;this.last=null;this.paint();this.schedule();};
     this.media.addEventListener('change',this.preference);
     this.layout=()=>{
-      if(!this.dual)return;
+      if(!this.dual||this.art.querySelector('.lesson-pose'))return;
       const svg=this.art.querySelector('svg'),side=svg.querySelector('[data-side-view]');
       const compact=this.narrow.matches,pitch=this.pose==='up'||this.pose==='down';
       const width=compact?274:440,height=compact&&pitch?374:181;

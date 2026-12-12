@@ -91,3 +91,26 @@ for (const turns of [.8, 1.5, 2.5]) {
   assert.equal(rod.ready, false, 'invalid pose sample is not ready');
 }
 console.log('fishing pad ok');
+
+// A single rod must be playable without holding a reel key or borrowing P2.
+{
+  const {FishingGame}=require(path.join(dir,"model.js"));
+  const g=new FishingGame(()=>.27);
+  assert.equal(g.autoReel(),0);
+  g.cast(.33);
+  for(let n=0;n<1000 && g.phase!=="bite";n++)g.step(.025,{lift:0,reelRate:g.autoReel()});
+  assert.equal(g.phase,"bite");
+  assert.equal(g.autoReel(),0);
+  g.step(.025,{lift:.6,strike:true});
+  assert.equal(g.phase,"fight");
+  assert.ok(g.autoReel()>0);
+  for(let n=0;n<4000 && g.phase==="fight";n++)g.step(.025,{lift:.55,reelRate:g.autoReel()});
+  assert.equal(g.phase,"caught",g.reason);
+  assert.equal(g.autoReel(),0);
+  Object.assign(g,{phase:"fight",tension:.96});
+  assert.equal(g.autoReel(),0);
+  Object.assign(g,{phase:"retrieving",phaseTime:.7});
+  assert.ok(g.autoReel()>0);
+  g.paused=true;
+  assert.equal(g.autoReel(),0);
+}

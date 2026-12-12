@@ -60,6 +60,8 @@ body.in-room { overflow: hidden; }
 body.in-room header.play-bar { display: none; }
 #game-room {
   height: var(--academy-height, 100vh);
+  /* A rotation can update CSS before visualViewport's resize event arrives. */
+  max-height: 100dvh;
   display: flex; flex-direction: column; gap: 10px;
   padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
@@ -425,3 +427,203 @@ button.play-primary:not(:disabled) { background: linear-gradient(168deg, #ffecc7
   #mode-detail { margin: 6px 0 10px; }
   .academy-lobby .play-foot { margin: 10px 0; padding-top: 8px; }
 }
+
+
+/* The pointer belongs to the whole game viewport, including dialogs. */
+#wand-dot {
+  position: fixed; top: 0; left: 0; width: 16px; height: 16px; margin: -8px;
+  z-index: 1000; border-radius: 50%; pointer-events: none; background: #fff;
+  border: 3px solid var(--wand-tint, #ffcf70);
+  box-shadow: 0 0 0 2px #142344cc, 0 0 10px 3px var(--wand-tint, #ffcf70);
+  transition: transform 48ms linear; will-change: transform;
+}
+#wand-dot.pressed { box-shadow: 0 0 0 6px #fff8, 0 0 22px 5px var(--wand-tint); }
+.wand-hover:not(:disabled) { outline: 3px solid #ffdb93; outline-offset: 3px; filter: brightness(1.14); }
+#wand-help { margin: 10px 0 0; font-size: .88rem; color: var(--mp-muted); }
+
+#wand-test-sheet { width: min(34rem, 93vw); padding: 1.35rem; border-radius: 1rem; color: #f4f7fb; background: #111d30; }
+#wand-test-sheet h2 { margin: .6em 0 .4em; font: 750 1.65rem/1.3 var(--mp-font); }
+#test-guide { color: #c1d6eb; }
+#test-time { width: 100%; height: 10px; margin: 1em 0; accent-color: #74edb0; }
+#test-report { white-space: pre-wrap; font: .82rem/1.75 var(--mp-mono); color: #8ff0c1; }
+
+#test-controls { display: flex; flex-wrap: wrap; gap: .65em; align-items: center; }
+#test-angle { color: inherit; background: var(--mp-bg); border: 1px solid var(--mp-line-strong); border-radius: 6px; font: inherit; width: 5.5em; padding: .35em; }
+#test-status { color: var(--mp-accent); margin-top: .65em; font-size: .9rem; }
+
+#lab-sheet { width: min(39rem,94vw); padding: clamp(14px,3vw,24px); background: #101b35; color: var(--mp-text); }
+#lab-heading { margin: 16px 0 5px; font-size: clamp(22px,4vw,30px); color: var(--mp-accent); }
+.lab-controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.lab-controls [aria-pressed="true"] { color:var(--mp-accent); border-color:var(--mp-accent); background:var(--mp-accent-soft); }
+.lab-charts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
+.lab-charts figure { margin:0; background:#081225; padding:10px; border-radius:13px; }
+.lab-charts svg { width:100%; display:block; max-height:22vh; }
+.lab-charts figcaption, #lab-details { color:var(--mp-muted); font-size:14px; }
+#lab-feedback { min-height:2em; color:#97e5d3; font-weight:650; }
+#lab-stats button { padding:6px 9px; font-size:.85rem; }
+#lab-details { margin-top:12px; }
+#lab-details summary { cursor:pointer; }
+#lab-log { white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.55 var(--mp-mono); max-height:21vh; overflow:auto; }
+
+#lab-link, #lab-replay { font: .82rem/1.5 var(--mp-mono); margin-top: .5em; color: var(--mp-muted); }
+
+/* Live duels. Match the two ink colours even when both wizards share a house. */
+#combat-choice { display: grid; gap: 9px; }
+.duel-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #090f24; border-radius: 12px; }
+.duel-modes button { border: 1px solid transparent; border-radius: 9px; font-weight: 650; font-size: 14px; background: transparent; color: #c1cae2; }
+.duel-modes [aria-pressed="true"] { border-color: #f5cf87a1; color: #ffe1a2; background: linear-gradient(135deg,#523a36,#292442); box-shadow: inset 0 0 16px #ffc46514; }
+.duel-modes button:hover { border-color: #f5cf87; }
+#combat-explain { font-size: 13px; }
+.duel-scores.live { gap: clamp(22px, 3vw, 42px); }
+.duel-scores.live .fighter { --team: #75fadd; }
+.duel-scores.live .fighter + .fighter { --team: #ffab86; text-align: right; }
+.duel-scores.live .fighter + .fighter > div:first-child { flex-direction: row-reverse; }
+.duel-scores.live .fighter + .fighter .bar-wrap { transform: scaleX(-1); }
+.duel-scores.live .fighter .bar-wrap { height: 10px; background: #080d21; box-shadow: 0 0 0 1px #c7ccff26; }
+.duel-scores.live .fighter .bar-wrap i { transition: width .16s ease-out; }
+.duel-scores.live .fighter small { color: var(--team); min-height: 1.35em; }
+.duel-scores.live .fighter span { color: #fff1cf; font-variant-numeric: tabular-nums; }
+#duel-select-overlay #friends-heading { border-top: 1px solid var(--mp-line); padding-top: 16px; margin-top: 6px; }
+#combat-overlay { position: absolute; inset: 0; pointer-events: none; container-type: inline-size; }
+.chain {
+  --tone: #75fadd;
+  position: absolute; top: 4%; left: 4%;
+  display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .38em;
+  padding: .2em .68em .48em .4em; min-width: 5em; font-size: clamp(11px,2.1cqw,18px);
+  color: var(--tone); font-weight: 800; letter-spacing: .06em; text-shadow: 0 2px 5px #02061b,0 0 16px currentColor;
+  background: linear-gradient(115deg,#080f2ad9, #080f2a00 95%); border-radius: .4em;
+  transform-origin: 40% 50%;
+}
+#chain-2 { --tone: #ffab86; left: auto; right: 4%; }
+.chain strong { font: italic 900 2.75em/.95 Georgia, serif; color: #fff9e8; letter-spacing: -.055em; }
+.chain.strong strong { color: #ffe390; text-shadow: 0 2px 5px #21102e,0 0 16px #ffb220ab; }
+.chain i { grid-column: 1 / -1; width: 100%; height: 3px; background: currentColor; box-shadow: 0 0 7px currentColor; transform-origin: left; margin-top: .38em; }
+#chain-2 i { transform-origin: right; }
+#combat-call {
+  position: absolute; left: 50%; top: 8%; translate: -50% 0;
+  color: #ffdd95; font: 900 clamp(16px,3.5cqw,35px)/1.1 var(--display);
+  white-space: nowrap; text-shadow: 0 2px 4px #050820, 0 0 16px #ffc46285;
+  background: linear-gradient(90deg,transparent,#0a0c2cc7 28% 72%,transparent); padding: .16em .94em;
+}
+#combat-call[data-side="0"] { color: #92ffe4; }
+#combat-call[data-side="1"] { color: #ffb39c; }
+.burst { animation: combo-punch .29s cubic-bezier(.16,.9,.25,1); }
+@keyframes combo-punch { from { transform: scale(1.42) rotate(-5deg); } 55% { transform: scale(.94); } to { transform: scale(1); } }
+.duel-scores.live + .stage-wrap .dmg-pop { animation-duration: .68s; color: #fff1bb; }
+@media (prefers-reduced-motion: reduce) {
+  .burst, .duel-scores.live .fighter.hit { animation: none; }
+  .duel-scores.live + .stage-wrap .dmg-pop { animation: none; }
+}
+
+#voice-settings, .sound-section { display: grid; gap: 10px; }
+#voice-settings h3 { color: #ffde9d; font-family: var(--display); }
+.sound-section { border-bottom: 1px solid var(--mp-line); padding-bottom: 16px; margin-bottom: 6px; }
+.music-volume { display: flex; align-items: center; gap: 12px; color: #d1daf1; font-size: 14px; }
+#music-level { flex: 1; min-width: 0; accent-color: var(--mp-accent); height: 30px; }
+#level-label { min-width: 4ch; font-variant-numeric: tabular-nums; }
+#voice-settings [role=switch] { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#voice-settings [role=switch]::after { content: ""; height: 20px; width: 36px; border-radius: 12px; background: radial-gradient(circle at 10px center, #eee 6px,transparent 7px), #485277; }
+#voice-settings [aria-checked=true]::after { background: radial-gradient(circle at 26px center, #1a2039 6px,transparent 7px), #f9d388; }
+#voice-settings .voice-samples { margin-top: 0; }
+
+/* Wand book, the three cases and the bond certificate */
+.wand-heading, .bond-actions { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
+.wand-heading { font: 600 .76rem var(--mp-mono); letter-spacing: .07em; color: #d6bb88; }
+.bond-actions button { flex: 1; }
+#step-wand-cert #wand-title, #step-wand-atlas #atlas-title {
+  font-size: clamp(24px, 1.85rem, 48px); line-height: 1.1;
+  color: color-mix(in srgb, var(--aura) 58%, white);
+  text-shadow: 0 2px 18px color-mix(in srgb, var(--aura) 40%, transparent);
+}
+#step-wand-cert #wand-spec { color: #f5dbac; font-size: .85rem; }
+#wand-persona, #atlas-story, #choose-sub { line-height: 1.65; }
+#step-wand-atlas #atlas-story { min-height: 3.3em; }
+.wand-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; }
+#game-room .wand-grid > * {
+  display: flex; flex-direction: column; align-items: center; position: relative;
+  min-width: 0; padding: .47rem 0 .4rem; gap: .18rem; border-radius: 9px;
+  background: #101933; color: #e2e6fb; border: 1px solid #7c92cb50;
+}
+.wand-grid img, #duel-wands img { width: 100%; aspect-ratio: 2.5; display: block; mix-blend-mode: lighten; }
+.wand-grid small { align-self: flex-start; margin-left: .45rem; color: #a9b7d7; font: 600 .66rem var(--mp-mono); }
+.wand-grid .mine small, .wand-grid .bonded small { color: #ffdb8b; }
+.wand-grid b { font: 700 .91rem/1.15 var(--display); }
+:lang(en) .wand-grid b { font-size: .78rem; letter-spacing: -.02em; }
+#game-room .wand-grid :is([aria-pressed=true],button:hover,.active,.bonded) {
+  border-color: var(--aura); color: #ffebc3;
+  background: radial-gradient(ellipse at 70% 45%, color-mix(in srgb, var(--aura) 22%, #101933), #101933 77%);
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--aura) 17%, transparent);
+}
+#game-room #choose-trials .done:not(.bonded) { opacity: .69; }
+#game-room #choose-trials .bonded { border-color: #ffe3a3; box-shadow: 0 0 22px color-mix(in srgb, var(--aura) 36%, transparent); }
+.wand-grid :is(.mine,.bonded)::after { content: "✦"; position: absolute; right: .45rem; top: .18rem; color: #ffdc91; }
+.fighter .wand-name {
+  flex: 1; font-size: .82em; font-weight: 600; font-style: normal; color: color-mix(in srgb, var(--aura) 64%, white);
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.fighter .wand-name::before { content: "✦"; color: var(--aura); margin-inline: .4em; }
+#duel-wands { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-block: 1rem; gap: .6rem; }
+#duel-wands article { background: #101933; padding: .75rem; border: 1px solid #7c92cb55; border-radius: 10px; text-align: center; }
+#duel-wands h3 { color: color-mix(in srgb, var(--aura) 72%, white); font: 700 1.22rem var(--display); }
+#duel-wands small { color: #e6d4b1; font-size: .77rem; }
+#sheet #duel-wands p { color: #ced5f4; font-size: .8rem; margin: .15em 0; }
+@media (max-width: 700px) {
+  .fighter .wand-name::before { display: none; }
+  .fighter .wand-name { min-width: min(5.8ch,12vw); }
+  #duel-wands article { padding: .5rem .2rem; }
+  #duel-wands img { margin-block: .25rem; }
+  #game-room .wand-grid > * { padding-block: .3rem; }
+  .wand-grid b { font-size: .83rem; }
+  .wand-heading { font-size: .72rem; }
+}
+
+.bond-stars { width: 100%; max-width: 11rem; height: auto; color: var(--aura); filter: drop-shadow(0 0 5px var(--aura)); }
+#duel-wands .bond-stars { display: block; width: 72%; margin: .2rem auto; }
+.stage-wrap { container-type: size; }
+#wand-plaque {
+  position: absolute; pointer-events: none; inset: auto 0 0; text-align: center;
+  display: grid; justify-items: center; gap: 1cqh; padding: 6cqh 0 5cqh;
+  background: linear-gradient(transparent, #06091edb 70%); color: #ffebbf;
+}
+#wand-plaque .bond-stars { width: 28cqh; max-width: 45%; }
+#wand-plaque strong {
+  display: flex; align-items: center; gap: 1.2em; letter-spacing: .15em; padding-left: .15em;
+  font: 700 clamp(18px,4.8cqh,3.3rem)/1.18 var(--display);
+  text-shadow: 0 1px 12px #090c22, 0 0 28px color-mix(in srgb, var(--aura) 64%, transparent);
+}
+#wand-plaque strong::before, #wand-plaque strong::after {
+  content: ""; width: min(12vw,5em); height: 1px; background: linear-gradient(90deg, transparent, #f4ca80);
+}
+#wand-plaque strong::after { transform: rotate(180deg); }
+#wand-plaque span {
+  text-transform: uppercase; font: 500 clamp(10px,1.7cqh,1.2rem)/1.2 var(--display);
+  letter-spacing: .34em; padding-left: .34em; color: #ecdecb;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #wand-plaque:not([hidden]) { animation: plaque-in .72s ease-out both; }
+  @keyframes plaque-in { from { opacity: 0; transform: translateY(9px); } }
+}
+.duel-scores { container-type: inline-size; }
+@container (max-width: 550px) {
+  .fighter > div:first-child { flex-wrap: wrap; row-gap: 1px; }
+  .fighter .wand-name { order: 1; flex: 1 0 100%; font-size: 12px; }
+  .fighter b { max-width: calc(100% - 4.9em); }
+}
+@container (max-height: 260px) {
+  #wand-plaque { padding-bottom: 3cqh; }
+  #wand-plaque span { display: none; }
+}
+
+@media (min-width: 701px) and (max-width: 999px) {
+  #step-wand-cert #wand-spec { font-size: .79rem; text-wrap: balance; }
+  .bond-actions button { padding-inline: 6px; }
+  #step-wand-atlas .wand-grid b:lang(en) { font-size: .69rem; }
+}
+
+#choose-trials .sealed { --aura: #ffd789; }
+#choose-trials .sealed span {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 2.5; color: #eac587;
+  background: radial-gradient(circle, #94693250, transparent 59%); font-size: 1.2rem;
+}
+#choose-trials .sealed b { color: #bfc8dc; font-size: .78rem; }
+#choose-trials .sealed.active span { color: #fff4bf; text-shadow: 0 0 9px #ffbe49; }

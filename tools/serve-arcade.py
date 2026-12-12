@@ -8,7 +8,19 @@ from urllib.parse import urlsplit
 root = Path(__file__).resolve().parents[1] / "site/dist"
 
 
+class ArcadeServer(ThreadingHTTPServer):
+    # Chrome can open a burst of connections for the games' many scripts/models.
+    request_queue_size = 64
+
+
 class Arcade(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def end_headers(self):
+        # Always revalidate local assets after a playtest edit.
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(root), **kwargs)
 
@@ -44,6 +56,11 @@ class Arcade(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self.proxy()
+        if self.path.startswith("/motion-games/started/"):
+            # Never submit playtest events to the live ranking service.
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path.startswith("/motion-games/"):
             self.path = self.path[len("/motion-games"):]
         return super().do_GET()
@@ -54,6 +71,6 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--api-port", type=int, default=8789)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Arcade) as server:
+    with ArcadeServer(("127.0.0.1", args.port), Arcade) as server:
         server.api_port = args.api_port
         server.serve_forever()

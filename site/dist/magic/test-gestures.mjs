@@ -111,7 +111,7 @@ for (const side of ["left", "right"]) {
     for (const id of Object.keys(GUIDES)) {
       for (const [size, noise] of [[26, 0], [16, 1.2], [34, 2]]) {
         const pts = wandStroke(GUIDES[id], cal, { side, lean, size, noise });
-        const res = recognize(pts, null, { minSize: 4 });
+        const res = recognize(pts, null, { minSize: 5, wand: true });
         assert.equal(res?.matched, true, `${side}/${lean}/${size}: ${id} should match ${JSON.stringify(res)}`);
         assert.equal(res.id, id, `${side}/${lean}/${size}: ${id} matched ${res.id}`);
       }
@@ -143,7 +143,7 @@ for (const lean of [5, 10, 18]) {
   const up = moved(0, 12);
   assert.ok(up.y < -10 && Math.abs(up.x) < 2, `uncalibrated ${lean}°: tip back maps up ${JSON.stringify(up)}`);
   for (const id of Object.keys(GUIDES)) {
-    const res = recognize(wandStroke(GUIDES[id], cal, { side: "left", lean, size: 26, noise: 0.8 }), null, { minSize: 4 });
+    const res = recognize(wandStroke(GUIDES[id], cal, { side: "left", lean, size: 26, noise: 0.8 }), null, { minSize: 5, wand: true });
     assert.equal(res?.id, id, `uncalibrated ${lean}°: ${id} matched ${JSON.stringify(res)}`);
   }
 }

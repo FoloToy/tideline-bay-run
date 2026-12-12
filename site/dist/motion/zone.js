@@ -1,4 +1,4 @@
-/* AI Passport 体感游戏专区. The zone page holds the one Bluetooth link to the pad.
+/* AI Passport 体感游戏专区. The zone keeps all Bluetooth links. P1 navigates the lobby.
    Games open in a same-origin iframe and borrow it through window.PassportZone, so
    switching games never re-pairs. While no game claims the pad the device sends every
    key as a button: top / middle move between games, bottom opens one. Leaving a game
@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
+  const access = window.MotionPadAccess;
   /* 游戏清单在 games.js，专区大厅、顶栏切换和游戏页头共用。 */
   const GAMES = window.MotionGames.list.map(game => ({...game, url: "../" + game.page, art: "../" + game.art}));
   const RETRY_MS = [700, 1500, 2500];
@@ -25,6 +25,7 @@
   const frameWindow = () => { try { return frame && frame.contentWindow; } catch (e) { return null; } };
 
   function chip(state, text) {
+    zone.lastError = state === "error" || state === "idle" ? text : "";
     $("chip").dataset.state = state; $("chip-text").textContent = text;
     document.body.classList.toggle("linked", state === "linked");
     const button = $("connect");
@@ -38,12 +39,12 @@
   function sortGames(byPlays) {
     if (current) return;
     popular = byPlays;
-    GAMES.sort((first, second) => (popular && counts && counts[second.id] - counts[first.id]) || second.released - first.released);
+    GAMES.sort((first, second) => (popular && counts && counts[second.id] - counts[first.id]) || second.updatedAt - first.updatedAt);
     $("newest").setAttribute("aria-pressed", String(!popular));
     $("most-played").setAttribute("aria-pressed", String(popular));
     $("ranking").hidden = !popular;
     $("ranking").textContent = counts ? MotionI18n.t("本站全部玩家的开玩次数", "All plays on this site")
-      : MotionI18n.t("本站统计暂不可用，按最新发布显示", "Play counts unavailable. Showing newest first.");
+      : MotionI18n.t("本站统计暂不可用，按最近更新显示", "Play counts unavailable. Showing recently updated games.");
     render();
   }
   function render() {
@@ -52,7 +53,7 @@
     for (const [i, game] of GAMES.entries()) {
       const card = document.createElement("button");
       card.type = "button"; card.className = "card"; card.dataset.game = game.id;
-      card.innerHTML = "<div class='art'></div><div class='body'><h3></h3><div class='tags'></div><p></p><span class='needs'><b>手柄：</b></span><span class='go'>开始游戏</span></div>";
+      card.innerHTML = "<div class='art'></div><div class='body'><h3></h3><div class='tags'></div><p></p><span class='go'>开始游戏</span></div>";
       card.querySelector(".art").style.backgroundImage = "url('" + game.art + "')";
       card.querySelector("h3").textContent = game.title;
       if (popular && counts || game.id === window.MotionGames.list[0].id) {
@@ -63,14 +64,19 @@
       }
       card.querySelector("p").textContent = game.desc;
       const tags = card.querySelector(".tags");
-      for (const text of game.tags) { const tag = document.createElement("span"); if (text.includes("Motion")) tag.className = "motion-only-pill"; tag.textContent = text; tags.append(tag); }
+      for (const text of game.tags) {
+        // The Motion edition requirement is shown once above the game list.
+        if (text.includes("Motion")) continue;
+        const tag = document.createElement("span");
+        tag.textContent = text;
+        tags.append(tag);
+      }
       const grip = document.createElement("span"); grip.className = "grip"; grip.textContent = game.grip; tags.append(grip);
-      card.querySelector(".needs").append(game.pad);
       card.onclick = () => open(i);
       card.onfocus = () => mark(i);
       const fw = PadSetup.link("安装手柄固件", () => guideOptions(game.title));
       fw.classList.add("fw");
-      const tile = document.createElement("div"); tile.className = "tile"; tile.append(card, fw);
+      const tile = document.createElement("div"); tile.className = "tile"; tile.append(card, MotionLessons.button(game.id,document.createElement("button")), fw);
       $("grid").append(tile); cards.push(card);
     }
     mark(0);
@@ -102,7 +108,7 @@
   function open(i, push = true) {
     const game = GAMES[i];
     if (!game || game === current) return;
-    const switching = Boolean(current && history.state && history.state.game);
+    const switching = Boolean(current);
     if (current) leaveGame();
     mark(i); current = game;
     frame = document.createElement("iframe");
@@ -117,7 +123,10 @@
       if (tab.dataset.game === game.id) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
     }
     document.title = game.title + " · 体感游戏专区";
-    if (push) history[switching ? "replaceState" : "pushState"]({game: game.id}, "", "#" + game.id);
+    if (push) {
+      const entry = switching && !history.state?.game ? null : {game: game.id};
+      history[switching ? "replaceState" : "pushState"](entry, "", "#" + game.id);
+    }
   }
   function leaveGame() {
     try { frameWindow()?.PassportPad?.leaveZone?.(); } catch (e) {}
@@ -136,7 +145,7 @@
 
   /* Keys from an unclaimed pad. A game that claims the pad gets them instead. */
   function padKey(key) {
-    if (current) return;
+    if (current || MotionLessons.open) return;
     if (key === 2) { open(focus); return; }
     mark(focus + (key === 0 ? -1 : 1), true);
     cards[focus].focus({preventScroll: true});
@@ -157,8 +166,9 @@
     if (!navigator.bluetooth || !window.isSecureContext) { chip("error", "请用电脑 Chrome / Edge 打开本页"); return; }
     let chosen;
     chip("connecting", "在列表中选择 Passport-XXXX");
-    try { chosen = await navigator.bluetooth.requestDevice({filters: [{services: [uuid(1)]}]}); }
+    try { chosen = await access.choose(); }
     catch (e) { chip("idle", e.name === "NotFoundError" ? "未选择手柄" : "连接失败，请重试"); if (!current) nudge(); return; }
+    if (access.taken(0, chosen.id)) { chip("idle", MotionI18n.t("这只手柄已分配给另一位玩家。", "This pad is already assigned.")); return false; }
     if (device && device !== chosen) forget();
     retries = 0; everLinked = false;
     await link(chosen);
@@ -170,16 +180,13 @@
     device.addEventListener("gattserverdisconnected", lost);
     if (!retries) chip("connecting", "正在连接 " + (chosen.name || "手柄") + "…");
     try {
-      const server = await chosen.gatt.connect();
-      const service = await server.getPrimaryService(uuid(1));
-      const inChar = await service.getCharacteristic(uuid(2));
-      const outChar = await service.getCharacteristic(uuid(3));
-      if (gen !== generation) return;
-      if (input && input !== inChar) input.removeEventListener("characteristicvaluechanged", packet);
-      input = inChar; output = outChar;
+      const channels = await access.open(chosen, () => gen === generation, (step, n) => {
+        if (!retries) chip("connecting", access.describe(step) + (n ? " · " + (n+1) + "/3" : "") + "…");
+      }, !retries);
+      if (gen !== generation || !channels) return;
+      if (input && input !== channels.input) input.removeEventListener("characteristicvaluechanged", packet);
+      ({input,output} = channels);
       input.addEventListener("characteristicvaluechanged", packet);
-      await input.startNotifications();
-      if (gen !== generation) return;
       zone.channels = { device: chosen, input, output };
       zone.device = chosen; retries = 0; everLinked = true;
       $("setup-note").classList.remove("nudge");
@@ -215,6 +222,8 @@
   function disconnect() {
     const target = device;
     if (current) leaveGame();
+    for (const entry of zone.seats || []) if (entry?.device.gatt.connected) entry.device.gatt.disconnect();
+    if (zone.seats) zone.seats.length = 0;
     forget(); everLinked = false;
     if (target && target.gatt.connected) target.gatt.disconnect();
     chip("idle", "已断开手柄");
@@ -236,7 +245,7 @@
   if (!navigator.bluetooth || !window.isSecureContext)
     $("support").textContent = "当前浏览器不能连接蓝牙手柄，请用电脑 Chrome / Edge 打开。游戏也可以先用键盘或触屏试玩。";
   render();
-  $("newest").textContent = MotionI18n.t("最新发布", "Newest");
+  $("newest").textContent = MotionI18n.t("最近更新", "Recently updated");
   $("most-played").textContent = MotionI18n.t("玩的最多", "Most played");
   $("newest").onclick = () => sortGames(false);
   $("most-played").onclick = () => sortGames(true);

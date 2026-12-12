@@ -1,17 +1,12 @@
 (function (root) {
   "use strict";
 
-  const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
+  const access = root.MotionPadAccess;
   const encoder = new TextEncoder();
   const T = (zh, en) => (root.MotionI18n && root.MotionI18n.isEn ? en : zh);
   const getZone = () => {
     try { return window.parent !== window && window.parent.PassportZone || null; } catch (_) { return null; }
   };
-  const zoneDevice = () => {
-    const d = getZone()?.device;
-    return d && d.gatt?.connected ? d : null;
-  };
-
   function fieldBytes(text, limit = 18) {
     const bytes = [];
     for (const ch of String(text || "")) {
@@ -32,6 +27,9 @@
       this.name = "";
       this.deviceId = "";
       this.flags = 0;
+      this.motionPose = null;
+      this.motionRequested = 0;
+      this.motionFallback = false;
       this.dual = false;
       this.keys = 0;
       this.prevKeys = 0;
@@ -52,13 +50,13 @@
       this.lastAck = 0;
       this.shakeEnergy = 0;
       this.lastRaw = null;
-      if (this.slot === 0 && zoneDevice()) {
+      if (access.device(this.slot)) {
         setTimeout(() => this.joinZone(), 0);
       }
     }
 
     joinZone() {
-      const dev = zoneDevice();
+      const dev = access.device(this.slot);
       if (!dev || this.phase === "connecting" || this.phase === "paired") return false;
       const gen = ++this.generation;
       this.changed("connecting", T("正在连接专区手柄…", "Connecting to the arcade pad…"));
@@ -84,14 +82,15 @@
     changed(phase, message) {
       this.phase = phase;
       this.message = message;
+      if (phase === "paired") access.remember(this);
       this.handlers.onState?.(this);
     }
 
     async pair() {
       if (this.phase === "connecting" || this.phase === "paired") return;
-      if (this.slot === 0 && this.joinZone()) return;
+      if (this.joinZone()) return;
 
-      if (!navigator.bluetooth || !window.isSecureContext) {
+      if (!access.available()) {
         const msg = T("这个窗口不支持网页蓝牙，请用电脑上的 Chrome 或 Edge 打开本页。", "This window can't use Web Bluetooth. Open this page in desktop Chrome or Edge.");
         this.changed("error", msg);
         this.handlers.onBluetoothBlocked?.({ reason: "sandbox", message: msg });
@@ -102,11 +101,10 @@
       const startedAt = performance.now();
       this.changed("connecting", T("请在蓝牙弹窗里选择你的 AI PASSPORT…", "Pick your AI PASSPORT in the Bluetooth dialog…"));
       try {
-        const device = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [uuid(1)] }]
-        });
+        this.step = "choose";
+        const device = await access.choose();
         if (gen !== this.generation) return;
-        if (zoneLinks.some(link => link !== this && link.device?.id === device.id && link.device)) {
+        if (access.taken(this.slot, device.id) || zoneLinks.some(link => link !== this && link.device?.id === device.id && link.device)) {
           this.close(T("这支魔杖已经连接，请选另一支。", "That wand is in use. Pick a different one."));
           return;
         }
@@ -114,20 +112,20 @@
       } catch (err) {
         if (gen !== this.generation) return;
         const elapsed = performance.now() - startedAt;
-        let msg = err.message || T("蓝牙连接失败", "Bluetooth connection failed");
+        let msg = access.failure(this.step, err) || T("蓝牙连接失败", "Bluetooth connection failed");
         if (err.name === "SecurityError" || /permissions policy|disallowed|sandbox/i.test(msg)) {
           msg = T("这个窗口拦截了蓝牙权限，请用电脑上的 Chrome 或 Edge 打开本页。", "Bluetooth is blocked here. Open this page in desktop Chrome or Edge.");
           this.close(msg);
           this.handlers.onBluetoothBlocked?.({ reason: "policy", message: msg });
           return;
         }
-        if (err.name === "NotFoundError" && elapsed < 350) {
+        if (this.step === "choose" && err.name === "NotFoundError" && elapsed < 350) {
           msg = T("这个窗口弹不出蓝牙选择框，请用电脑上的 Chrome 或 Edge 打开本页。", "No Bluetooth chooser here. Open this page in desktop Chrome or Edge.");
           this.close(msg);
           this.handlers.onBluetoothBlocked?.({ reason: "no_chooser", message: msg });
           return;
         }
-        if (err.name === "NotFoundError") msg = T("没有选择手柄。列表里找不到时，请确认设备停在「体感手柄」页，且没有连着别的电脑。", "No pad selected. If it is missing, open \"Gamepad\" on the device and disconnect it from other computers.");
+        if (this.step === "choose" && err.name === "NotFoundError") msg = T("没有选择手柄。列表里找不到时，请确认设备停在「体感手柄」页，且没有连着别的电脑。", "No pad selected. If it is missing, open \"Gamepad\" on the device and disconnect it from other computers.");
         this.close(msg);
       }
     }
@@ -145,26 +143,22 @@
         if (gen === this.generation) this.close(T("连接超时，请确认设备停在「体感手柄」页", "Timed out. Keep the device on \"Gamepad\"."));
       }, timeoutMs);
 
-      const shared = hosted && getZone()?.channels;
-      const subscribed = shared && shared.device === device;
-      let input, output;
-      if (subscribed) {
-        ({ input, output } = shared);
-      } else {
-        const server = await device.gatt.connect();
-        if (gen !== this.generation) return;
-        const service = await server.getPrimaryService(uuid(1));
-        input = await service.getCharacteristic(uuid(2));
-        output = await service.getCharacteristic(uuid(3));
+      const shared = access.channel(this.slot);
+      const channels = shared?.device === device ? shared : await access.open(device, () => gen === this.generation, (step, n) => {
+        this.step = step;
+        this.changed("connecting", access.describe(step) + (n ? " · " + (n+1) + "/3" : "") + "…");
+      });
+      if (gen !== this.generation || !channels) {
+        if (!hosted && device.gatt.connected && device !== getZone()?.device && !zoneLinks.some(l => l.device === device) && root.MotionRuntime?.phase !== "exited") device.gatt.disconnect();
+        return;
       }
-      if (gen !== this.generation) return;
-      this.input = input;
-      this.out = output;
+      this.step = "handshake";
+      this.input = channels.input;
+      this.out = channels.output;
       this.onNotify = e => {
         if (gen === this.generation && root.MotionRuntime?.running !== false) this.handlePacket(e.target.value);
       };
-      input.addEventListener("characteristicvaluechanged", this.onNotify);
-      if (!subscribed) await input.startNotifications();
+      this.input.addEventListener("characteristicvaluechanged", this.onNotify);
       if (gen !== this.generation) return;
 
       this.queue = Promise.resolve();
@@ -205,9 +199,13 @@
 
     sendClaim() {
       if (this.hosted && !this.connected) getZone()?.trace?.("claim");
-      // Request dual-axis stream (01 01 slot 02) when supported, else probe (01 01 slot)
-      const mode = this.flags & 32 ? [1, 1, this.wireSlot, 2] : [1, 1, this.wireSlot, 1];
-      return this.write(this.flags ? mode : [1, 1, this.wireSlot]);
+      // 06 contains the calibrated accelerometer & gyro. Fall back to 05
+      // if an older bridge advertises the mode but cannot deliver frames.
+      if (this.motionRequested && performance.now()-this.motionRequested > 1700) this.motionFallback=true;
+      const motion = (this.flags & 128) && root.MagicGesture?.MotionPose && !this.motionFallback;
+      const mode = motion ? 3 : this.flags & 32 ? 2 : 1;
+      if (motion && !this.motionRequested) this.motionRequested=performance.now();
+      return this.write(this.flags ? [1,1,this.wireSlot,mode] : [1,1,this.wireSlot]);
     }
 
     handlePacket(v) {
@@ -216,10 +214,10 @@
         this.lastAck = performance.now();
         const flags = v.getUint8(3);
         const first = this.phase !== "paired";
-        const upgradedDual = !(this.flags & 32) && (flags & 32);
+        const upgraded = (flags & ~this.flags & (32|128)) !== 0;
         this.flags = flags;
         this.dual = !!(flags & 32);
-        if (upgradedDual) this.sendClaim();
+        if (upgraded) this.sendClaim();
         if (first) {
           this.changed("paired", this.dual ? T("魔杖已连接", "Wand connected") : T("魔杖已连接 · 固件过旧，只有单轴", "Wand connected · old firmware, single axis"));
           if (!this.screenKey) this.displayLines(T(["魔法学院", "魔杖已连接", "拇指按住中键"], ["FOLO MAGIC", "WAND READY", "HOLD UPRIGHT"]));
@@ -228,6 +226,17 @@
       }
 
       if (this.phase !== "paired") return;
+
+      if (v.byteLength===15 && v.getUint8(0)===6 && !this.motionFallback && root.MagicGesture?.MotionPose) {
+        const now = performance.now();
+        this.motionRequested=now;
+        this.motionPose ||= new root.MagicGesture.MotionPose();
+        const accel=[1,3,5].map(i=>v.getInt16(i,true)/1000);
+        const gyro=[7,9,11].map(i=>v.getInt16(i,true));
+        const pose=v.getUint8(14)===1 && this.motionPose.update(accel,gyro,now);
+        this.ingestSample(pose?.roll ?? this.roll,pose?.pitch ?? this.pitch,v.getUint8(13)&7,!!pose,gyro);
+        return;
+      }
 
       // Dual-axis packet: 05 roll_lo roll_hi pitch_lo pitch_hi keys valid
       if (v.byteLength === 7 && v.getUint8(0) === 5) {
@@ -248,15 +257,16 @@
       }
     }
 
-    ingestSample(roll, pitch, keys, valid) {
+    ingestSample(roll, pitch, keys, valid, gyro = null) {
       const now = performance.now();
-      if (this.lastRaw) {
+      this.lastAck = now;
+      if (valid && this.lastRaw) {
         const dRoll = roll - this.lastRaw.roll;
         const dPitch = ((pitch - this.lastRaw.pitch + 540) % 360) - 180;
         const speed = Math.hypot(dRoll, dPitch);
         this.shakeEnergy = this.shakeEnergy * 0.72 + Math.min(40, speed) * 0.28;
       }
-      this.lastRaw = { roll, pitch };
+      this.lastRaw = valid ? { roll, pitch } : null;
       this.roll = roll;
       this.pitch = pitch;
       this.valid = valid;
@@ -266,7 +276,7 @@
       this.keys = keys;
       // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       this.handlers.onSample?.({
-        roll,
+        gyro, roll,
         pitch,
         keys,
         prevKeys: prev,
@@ -312,19 +322,16 @@
         if (root.MotionRuntime?.phase === "exited") {
           // Native detach owns the slot and keeps the physical link alive.
           this.input?.stopNotifications?.().catch(() => {});
-        } else if (this.hosted) {
-          if (this.out && this.device.gatt.connected) {
-            this.out.writeValueWithResponse(Uint8Array.of(1, 1, 0)).catch(() => {});
-          }
-        } else if (this.device.gatt?.connected) {
-          this.device.gatt.disconnect();
-        }
+        } else access.release(this, this.returning);
       }
       this.device = this.input = this.out = null;
       this.screenKey = "";
       this.pendingLines = null;
       this.drawing = false;
       this.flags = 0;
+      this.motionPose = null;
+      this.motionRequested = 0;
+      this.motionFallback = false;
       this.dual = false;
       this.keys = 0;
       this.lastRaw = null;
@@ -345,7 +352,10 @@
 
   const PassportPad = {
     joinZone: () => zoneLinks.some(l => l.slot === 0 && l.joinZone()),
-    leaveZone: () => zoneLinks.forEach(link => link.slot === 0 ? link.leaveZone() : link.close())
+    leaveZone: () => {
+      for (const link of zoneLinks) link.returning = true;
+      for (const link of zoneLinks) if (link.device || link.phase === "connecting") link.close();
+    }
   };
   window.addEventListener("pagehide", () => PassportPad.leaveZone());
 

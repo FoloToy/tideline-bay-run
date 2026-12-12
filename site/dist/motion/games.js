@@ -4,19 +4,19 @@
 window.MotionGames = (() => {
   "use strict";
   const list = [
-    {id: "race", released: 2026112800, title: "海湾竞速", short: "竞速", page: "index.html", art: "coast.jpg",
+    {id: "race", released: 2026112800, updatedAt: 20261212235948, title: "海湾竞速", short: "竞速", page: "index.html", art: "coast.jpg",
      tags: ["仅支持 Motion 版", "驾驶", "1–4 人"], grip: "横握 · 倾斜转向", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。"},
-    {id: "badminton", released: 2026120500, title: "潮汐羽球", short: "羽球", page: "badminton/index.html", art: "badminton/assets/keyart.webp",
+    {id: "badminton", released: 2026120500, updatedAt: 20261213000020, title: "潮汐羽球", short: "羽球", page: "badminton/index.html", art: "badminton/assets/keyart.webp",
      tags: ["仅支持 Motion 版", "挥拍", "1–4 人"], grip: "竖握 · 挥动击球", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。"},
-    {id: "fishing", released: 2026121116, title: "听潮 · 深蓝之约", short: "钓鱼", page: "fishing/index.html", art: "fishing/cover.jpg",
+    {id: "fishing", released: 2026121116, updatedAt: 20261213000059, title: "听潮 · 深蓝之约", short: "钓鱼", page: "fishing/index.html", art: "fishing/cover.jpg",
      tags: ["仅支持 Motion 版", "海钓", "1–2 台手柄"], grip: "持竿 · 扬竿摇轮", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "礁岸、港湾、外海三处钓点。扬起手柄打口，画圈或按键摇轮遛鱼；一台手柄当鱼竿，两台再加转轮。"},
-    {id: "magic", released: 2026121123, title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
+     desc: "向前或侧向甩竿，等咬钩提示亮起再扬竿。单柄自动收线，双柄用 P2 摇轮。"},
+    {id: "magic", released: 2026121123, updatedAt: 20261213000756, title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
      tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "竖握 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "首次入学时魔杖会选中你。学习五行手势，挑战电脑，或用房间码与朋友对招。"}
-  ].sort((first, second) => second.released - first.released);
+     desc: "学习五行手势，挑战电脑，或用两支魔杖在同一台电脑上对决。"}
+  ].sort((first, second) => second.updatedAt - first.updatedAt);
   let started = false;
   function recordPlay() {
     const id = document.body.dataset.game;

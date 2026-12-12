@@ -15,6 +15,17 @@ async function capture(page, name) {
 
 async function checkAudio(page, locale) {
   await page.locator(".academy-lobby [data-audio-settings]").click();
+  await page.locator("#commentary-demo").click();
+  await page.waitForFunction(path => {
+    const v=MagicDuelAudio.voice;
+    return v.currentSrc.endsWith(path) && !v.paused && v.currentTime > 0;
+  }, "/voices/" + locale + "/arena-you-stupefy.mp3");
+  await page.locator("#commentary-toggle").click();
+  assert(await page.evaluate(()=>MagicDuelAudio.voice.paused && !MagicDuelAudio.commentaryEnabled));
+  await page.locator("#commentary-toggle").click();
+  await page.locator("#music-toggle").click();
+  assert(await page.locator("#music-level").isDisabled());
+  await page.locator("#music-toggle").click();
   for (const role of ["mentor", "keeper"]) {
     await page.locator('[data-audition="' + role + '"]').click();
     await page.waitForFunction(path => {
@@ -69,6 +80,19 @@ async function run() {
     assert.equal(await desktop.locator(".tally-count").count(), 4);
     await checkAudio(desktop, "zh");
     await capture(desktop, "academy-desktop");
+    await desktop.locator("#btn-wand-atlas").click();
+    await desktop.locator("#wand-atlas-list button").last().waitFor();
+    assert.equal(await desktop.locator("#wand-atlas-list button").count(),12);
+    assert.equal(await desktop.textContent("#atlas-title"),"霜羽");
+    await desktop.setViewportSize({width:780,height:724});
+    await assertLayout(desktop);
+    await desktop.waitForFunction(()=>[...document.querySelectorAll("#wand-atlas-list img")].every(im=>im.naturalWidth>0));
+    await capture(desktop, "frostwing-small");
+    await desktop.setViewportSize({width:1440,height:900});
+    await desktop.mouse.move(15,38);
+    await capture(desktop, "frostwing-book");
+    await desktop.locator("#btn-atlas-done").click();
+    await desktop.locator("#step-welcome").waitFor();
     await desktop.setViewportSize({ width: 2858, height: 1428 });
     const grid = await desktop.locator(".lobby-grid").boundingBox();
     assert(grid.width > 2858 * .9 && grid.height > 1428 * .7, JSON.stringify(grid));
@@ -101,6 +125,8 @@ async function run() {
     await phone.locator("#room-back").tap();
     await phone.locator("[data-mode=pvp]").tap();
     await phone.locator("#btn-mouse-start").tap();
+    assert.equal(await phone.getAttribute("#combat-live","aria-pressed"), "true");
+    await phone.locator("#combat-classic").tap();
     await phone.locator("#btn-pvp-local").tap();
     await assertLayout(phone);
     await phone.locator(".rail-item").nth(1).tap();
@@ -152,6 +178,33 @@ async function run() {
     await phone.locator("#btn-mouse-start").tap();
     await phone.locator(".box-pick").first().tap();
     await assertLayout(phone);
+    assert.equal(await phone.innerText("#duel-round"), "Live combos");
+    assert(await phone.locator(".fighter .wand-name").evaluateAll(tags => tags.length === 2 &&
+      tags.every(el => el.clientWidth >= el.scrollWidth && el.clientHeight > 0)));
+    await phone.waitForFunction(()=>MagicDuelAudio.music.currentTime > 0 && !MagicDuelAudio.music.paused);
+    await phone.evaluate(()=>{
+      window.heard=[];
+      MagicDuelAudio.voice.addEventListener("playing",()=>heard.push(MagicDuelAudio.voice.currentSrc.split("/").pop()));
+    });
+    await phone.locator(".rail-item").nth(2).tap();
+    await phone.locator(".rail-item").nth(3).tap();
+    await phone.locator(".rail-item").nth(0).tap();
+    await phone.waitForFunction(() => window.__magic.state.duel.combat.fighters[0].best === 3);
+    await capture(phone, "academy-combo");
+    await phone.waitForFunction(()=>heard.length>=3);
+    const calls = await phone.evaluate(()=>heard.slice(0,3));
+    assert.equal(calls[0], "arena-you-expelliarmus.mp3");
+    assert.match(calls[1], /^(cast|arena-you)-terra[.]mp3$/);
+    assert.match(calls[2], /^(cast|arena-you)-stupefy[.]mp3$/);
+    await phone.waitForFunction(()=>heard.some(n=>n.startsWith("arena-foe-")));
+    assert(await phone.evaluate(()=>MagicDuelAudio.music.volume < MagicDuelAudio.level));
+    await phone.locator("#room-back").tap();
+    assert(await phone.evaluate(()=>MagicDuelAudio.music.paused && MagicDuelAudio.voice.paused));
+    await phone.locator("#btn-resume").tap();
+    await phone.waitForFunction(()=>!MagicDuelAudio.music.paused);
+    await phone.locator("#room-back").tap();
+    await phone.locator("#btn-exit-room").tap();
+    assert(await phone.evaluate(()=>MagicDuelAudio.music.paused && MagicDuelAudio.voice.paused));
     assert.deepEqual(errors, []);
     console.log("Magic Academy: three modes, touch practice, local duel, pause, rotation and both voice locales passed.");
   } finally {
