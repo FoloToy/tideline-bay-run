@@ -107,9 +107,9 @@ class PosePlayback{
     if(this.all){this.all.hidden=reduced;this.all.setAttribute('aria-pressed',String(this.sequence));}
   }
   schedule(){
-    cancelAnimationFrame(this.raf);this.raf=0;
+    (globalThis.MotionRuntime || globalThis).cancelAnimationFrame(this.raf);this.raf=0;
     if(this.media.matches||this.paused||this.pose==='center'&&!this.sequence)return;
-    this.raf=requestAnimationFrame(now=>{
+    this.raf=(globalThis.MotionRuntime || globalThis).requestAnimationFrame(now=>{
       if(this.last!==null)this.elapsed+=Math.min(now-this.last,100);
       this.last=now;
       const duration=this.pose==='center'?1600:this.capture?3440:2710;
@@ -124,14 +124,14 @@ class PosePlayback{
     });
   }
   stop(){
-    cancelAnimationFrame(this.raf);
+    (globalThis.MotionRuntime || globalThis).cancelAnimationFrame(this.raf);
     this.media.removeEventListener('change',this.preference);this.narrow.removeEventListener('change',this.layout);
   }
 }
 window.DrivingSchool=class DrivingSchool{
   constructor(ui){this.ui=ui;this.mode='';this.session=null;this.timer=0;this.note='';this.demo=null;}
   stop(){
-    clearInterval(this.timer);this.demo?.stop();this.demo=null;
+    (globalThis.MotionRuntime || globalThis).clearInterval(this.timer);this.demo?.stop();this.demo=null;
     this.mode='';this.timer=0;this.session=null;this.autoAt=null;
   }
   showArt(parent,pose,dual,sequence=false){
@@ -182,7 +182,7 @@ window.DrivingSchool=class DrivingSchool{
     if(!pad.ready||!(pad.flags&1)){this.intro(this.first);return;}
     this.stop();this.mode='capture';this.session=DriveTuning.begin(pad.dual);
     this.phaseUI();
-    this.timer=setInterval(()=>this.updatePose(),70);
+    this.timer=(globalThis.MotionRuntime || globalThis).setInterval(()=>this.updatePose(),70);
   }
   phaseUI(){
     const {title,text,body,buttons,btn}=this.ui;
@@ -238,7 +238,7 @@ window.DrivingSchool=class DrivingSchool{
       const sig=pad.signals(),fresh=sig.valid;
       live.textContent=!pad.ready?'键盘 / 触屏模式':!fresh?'等待有效体感数据':this.ui.describe(sig.steer,sig.throttle,pad.dual);
     };
-    update();this.timer=setInterval(update,100);
+    update();this.timer=(globalThis.MotionRuntime || globalThis).setInterval(update,100);
     const wrap=document.createElement('div');wrap.className='drive-settings';body.append(wrap);
     for(const [id,label,min,max,step] of [['steer','转向灵敏度',.6,1.6,.05],['throttle','控速灵敏度',.6,1.6,.05],['deadzone','回正容差',2,8,.5]]){
       if(id==='throttle'&&pad.ready&&!pad.dual)continue;

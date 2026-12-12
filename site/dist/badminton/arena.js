@@ -4,6 +4,7 @@
   window.createArena = function createArena(canvas) {
     const T = window.THREE;
     const renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false, powerPreference: 'high-performance'});
+    const lens = new window.MotionFilm.Lens(renderer, "COURT");
     renderer.outputColorSpace = T.SRGBColorSpace;
     // Sunlight on the immobile grandstand is rendered once. Animated subjects use
     // soft contact shadows, so their motion never schedules another shadow pass.
@@ -13,11 +14,13 @@
     renderer.shadowMap.needsUpdate = true;
     const scene = new T.Scene();
     scene.background = new T.Color(0xffd6af);
-    scene.fog = new T.FogExp2(0xffd4ac, 0.0135);
+    scene.fog = new T.FogExp2(0xe79479, .014);
     const camera = new T.PerspectiveCamera(48, 1, 0.12, 180);
-    const ambient = new T.HemisphereLight(0xfffaef, 0xaab9bd, 1.83);
-    const sun = new T.DirectionalLight(0xffebc8, 1.72);
-    sun.position.set(-9, 14, -8);
+    const ambient = new T.HemisphereLight(0xffede1,0x8587a7,1.23);
+    const sun = new T.DirectionalLight(0xffbe85,2.6);
+    sun.position.set(-9,10,-17);
+    const rim=new T.DirectionalLight(0xb7b0ff,.83);
+    rim.position.set(10,6,3);scene.add(rim);
     sun.castShadow=true;
     Object.assign(sun.shadow.camera,{left:-15,right:15,top:14,bottom:-14,near:.5,far:42});
     sun.shadow.camera.updateProjectionMatrix();
@@ -95,34 +98,52 @@
       }));
     }
     const dome = track(new T.SphereGeometry(120,32,20));
+    const clockUniform={value:0};
+    const windNoise=`
+      float hashCell(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float field(vec2 p){
+        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(hashCell(i),hashCell(i+vec2(1,0)),f.x),mix(hashCell(i+vec2(0,1)),hashCell(i+vec2(1)),f.x),f.y);
+      }
+    `;
     const skyMat = shader(`
       varying vec3 vWorld;
+      uniform float uTime;
+      ${windNoise}
       void main(){
         vec3 d=normalize(vWorld-cameraPosition);
-        float t=smoothstep(-.012,.182,d.y);
-        vec3 sky=mix(vec3(1.,.64,.43),vec3(.26,.66,.72),t);
-        sky=mix(sky,vec3(.12,.42,.56),smoothstep(.28,1.,d.y)*.8);
-        vec3 s=normalize(vec3(-.42,.057,-1.));
-        float dist=length(d-s);
-        sky+=vec3(.38,.15,.035)*exp(-9.*dist);
-        sky=mix(sky,vec3(1.,.87,.58),1.-smoothstep(.056,.058,dist));
+        vec3 s=normalize(vec3(-.41,.068,-1.));
+        float r=length(d-s);
+        vec3 sky=mix(vec3(1.18,.40,.162),vec3(.42,.16,.235),smoothstep(-.036,.155,d.y));
+        sky=mix(sky,vec3(.059,.14,.285),smoothstep(.09,.39,d.y));
+        vec2 wind=d.xz/max(.034,d.y+.078)*vec2(.76,1.25)+uTime*vec2(.015,.003);
+        float cloud=field(wind)*.54+field(wind*2.14)*.26+field(wind*5.3)*.14+field(wind*11.)*.06;
+        vec3 vapour=mix(vec3(1.59,.53,.28),vec3(.18,.092,.16),smoothstep(.38,.66,cloud));
+        sky=mix(sky,vapour,smoothstep(.345,.615,cloud)*smoothstep(-.02,.09,d.y)*.87);
+        sky+=vec3(1.4,.48,.105)*exp(-r*4.)+vec3(2.1,1.1,.42)*exp(-r*16.);
+        sky+=vec3(4.5,3.35,1.65)*(1.-smoothstep(.041,.044,r));
         gl_FragColor=vec4(sky,1.);
-    `);
+    `,{uTime:clockUniform});
     skyMat.depthWrite=false;
     const sky = new T.Mesh(dome, skyMat); sky.renderOrder=-3; scene.add(sky);
     const oceanGeo=track(new T.PlaneGeometry(190,150));
     const waterMat = shader(`
       varying vec3 vWorld; uniform float uTime;
+      ${windNoise}
       void main(){
-        float depth=smoothstep(-63.,-.8,vWorld.z);
-        vec3 sea=mix(vec3(.41,.72,.72),vec3(.055,.41,.46),depth);
-        float p=sin(vWorld.z*5.7+sin(vWorld.x*.4)+uTime*.55);
-        float q=sin(vWorld.x*2.1-vWorld.z*.7+uTime*.25);
-        float glint=smoothstep(.77,.99,p)*smoothstep(.58,.94,q)*(.35+.65*(1.-depth));
-        float sunpath=exp(-.016*abs(vWorld.x-.42*vWorld.z)*abs(vWorld.x-.42*vWorld.z));
-        sea=mix(sea,vec3(.95,.82,.59),glint*(.24+.76*sunpath));
+        vec3 v=normalize(cameraPosition-vWorld);
+        vec2 st=vWorld.xz*vec2(.92,5.1);
+        float r=field(st+vec2(uTime*.32,uTime*.95))-.5;
+        float ripple=.7*r+.3*(field(st*2.3-vec2(1.,uTime*.6))-.5);
+        float band=exp(-pow(abs(v.x-.376+ripple*.26)*6.3,2.));
+        vec3 sea=mix(vec3(.013,.10,.135),vec3(.37,.177,.162),1.-smoothstep(.05,.235,v.y));
+        sea+=vec3(.05,.085,.102)*ripple;
+        sea+=band*vec3(1.,.41,.095)*(.4+ripple*.75);
+        float sparks=smoothstep(.13,.31,ripple)*smoothstep(.12,.2,r);
+        sea+=vec3(3.5,1.46,.38)*sparks*(.075+band);
         gl_FragColor=vec4(sea,1.);
-    `,{uTime:{value:0}});
+    `,{uTime:clockUniform});
+
     const sea = new T.Mesh(oceanGeo,waterMat); sea.rotation.x=-Math.PI/2; sea.position.set(0,-1.65,-24); scene.add(sea);
 
     const terrain = new Batch(), scenery = new Batch(), sports = new Batch();
@@ -176,10 +197,6 @@
         scenery.cube(0xe0dfbc,x,-1.57,z,range(.65,2.4),.023,.08);
       }
     }
-    // Slender distant clouds and birds, leaving a clear backdrop behind the net.
-    for (const c of [[-26,5,-44,7],[5,8,-54,6],[28,7.0,-53,5],[-5,4,-59,4]]) {
-      for (let i=0;i<4;i++) scenery.orb(0xffdfbc,c[0]+i*c[3]*.58,c[1]+range(-.16,.18),c[2],c[3]*(.46+random()*.24),.16+random()*.17,1.15);
-    }
     for(let b=0;b<6;b++){
       const x=range(-14,-5),y=range(3.6,5.4),z=range(-34,-24);
       scenery.tri(0x6d8880,[x-.28,y+.07,z],[x-.06,y+.02,z],[x,y-.06,z]);
@@ -191,7 +208,7 @@
     terrain.cube(0xe6be8e,0,-.13,0,21.3,.17,19.5);
     for(let x=-9.9;x<10.3;x+=1.12) terrain.cube(0xd9af82,x,-.041,0,.018,.009,19.45);
     terrain.cube(0x207d7d,0,-.042,0,8.65,.09,15.83);
-    const courtColors=[0x328f88,0x36958b];
+    const courtColors=[0x175964,0x1c6066];
     for(let n=0;n<10;n++) sports.cube(courtColors[n%2],0,.009,-6.7+.67+n*1.34,6.1,.014,1.34);
     // Official service, singles and doubles markings. Net covers the central seam.
     const white=0xf6edcd;
@@ -380,6 +397,51 @@
     floorMesh.receiveShadow=setMesh.receiveShadow=sportsMesh.receiveShadow=true;
     setMesh.castShadow=sportsMesh.castShadow=true;
 
+    // Lamps on the two walkways. One draw for all the cables, one for the bulbs.
+    const lamps=new Batch(),cables=new Batch();
+    for(const side of [-1,1]){
+      for(const z of [-8.3,-2.5,3.3])cables.rod(0x19393e,[side*5.64,0,z],[side*5.64,3.34,z],.027);
+      for(let span=0;span<2;span++){
+        const point=i=>[side*5.64,3.34-.43*Math.sin(i*Math.PI/12),-8.3+5.8*(span+i/12)];
+        for(let j=1;j<=12;j++){
+          const p=point(j);
+          cables.rod(0x202d37,point(j-1),p,.011);
+          const bulb=[p[0],p[1]-.105,p[2]];
+          cables.rod(0x39333c,p,bulb,.018);
+          lamps.orb(j%3?0xffd691:0xff8f53,...bulb,.05,.066,.05);
+        }
+      }
+    }
+    cables.mesh(scene);
+    lamps.mesh(scene,track(new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(5.6,3.8,2.65)})));
+    // Warm light skims the paint. Keep the markings neutral so lines stay legible.
+    const floorLight=`
+      if(courtLocal.y<.035){
+        vec3 V=normalize(cameraPosition-courtLocal);
+        float spec=pow(max(0.,dot(reflect(-V,vec3(0.,1.,0.)),normalize(vec3(-.41,.34,-1.)))),31.);
+        float stripe=sin(1.7*courtLocal.z+.4*sin(4.*courtLocal.x))*.5+.5;
+        float corner=1.-smoothstep(2.1,4.65,abs(courtLocal.x));
+        outgoingLight*=mix(.64,1.,corner);
+        outgoingLight+=vec3(.44,.163,.05)*spec*(.78+.16*stripe+.28*grain);
+      }
+    `;
+    paint.onBeforeCompile=((base)=>program=>{
+      base(program);
+      program.fragmentShader=program.fragmentShader.replace("#include <opaque_fragment>",floorLight+"\n#include <opaque_fragment>");
+    })(paint.onBeforeCompile);
+    // A light breeze bends only the high palm tips in the static batch.
+    const breeze=track(solids.clone());
+    breeze.onBeforeCompile=program=>{
+      program.uniforms.breezeTime=clockUniform;
+      program.vertexShader="uniform float breezeTime;\n"+program.vertexShader.replace("#include <begin_vertex>",`
+        #include <begin_vertex>
+        float leaf=smoothstep(3.7,6.7,position.y)*(1.-smoothstep(9.,12.,abs(position.z)));
+        transformed.x+=leaf*(.105*sin(breezeTime*1.4+position.z*.55)+.04*sin(position.x*2.4+breezeTime*3.));
+        transformed.y+=leaf*.053*cos(position.z*2.2+breezeTime*2.);
+      `);
+    };
+    setMesh.material=breeze;
+
     function canvasTexture(w,h,draw) {
       const c=document.createElement('canvas'); c.width=w; c.height=h;
       draw(c.getContext('2d'));
@@ -505,6 +567,23 @@
       return {actor,pelvis,spine,neck,legs,arms,shadow:shadowBlob,near,lastX:null,step:0,motion:0};
     }
     const athletes=[athlete(true),athlete(false),athlete(true,true),athlete(false,true)];
+    const longShadow=canvasTexture(128,256,ctx=>{
+      ctx.fillStyle="#0a1227";
+      ctx.filter="blur(3px)";
+      for(const [x,y,a,b,r] of [[64,44,25,31,0],[64,102,30,56,0],[49,177,10,70,.08],[79,177,10,70,-.08],
+        [33,99,10,32,.42],[95,99,10,32,-.42]]){
+        ctx.beginPath();ctx.ellipse(x,y,a,b,r,0,2*Math.PI);ctx.fill();
+      }
+    });
+    const shadowMaterial=track(new T.MeshBasicMaterial({map:longShadow,transparent:true,opacity:.45,depthWrite:false}));
+    for(const a of athletes){
+      a.cast=new T.Mesh(shadowGeometry,shadowMaterial);
+      a.cast.rotation.order="YXZ";
+      a.cast.rotation.set(-Math.PI/2,Math.atan2(9,17)+Math.PI,0);
+      a.cast.renderOrder=1;
+      scene.add(a.cast);
+    }
+
     const clamp = T.MathUtils.clamp;
     const viewMaterial=track(solids.clone());
     // Keep the near-camera model in front of the floor at steep look angles.
@@ -643,6 +722,7 @@
       right.hand.rotation.z=-.66+.87*drive-.39*reach;
       right.hand.rotation.y=-.34+.95*drive;
       a.shadow.position.set(x+.060,.042,z+.036);a.shadow.scale.set(1.18, .74, 1);
+      a.cast.position.set(x+.59,.038,z+1.1);a.cast.scale.set(1.17,2.98+.12*drive,1);
     }
 
     // Place the racket face on the sampled contact point. The arm bends at its
@@ -720,7 +800,7 @@
     }
     const trailAttr=new T.BufferAttribute(trailPositions,3).setUsage(T.DynamicDrawUsage);
     trailGeo.setAttribute('position',trailAttr);trailGeo.setAttribute('color',new T.Float32BufferAttribute(trailColors,3));trailGeo.setIndex(indices);
-    const trailMat=track(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.67,depthWrite:false}));
+    const trailMat=track(new T.MeshBasicMaterial({color:new T.Color(3,1.8,1.2),vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.84,depthWrite:false}));
     const ribbon=new T.Mesh(trailGeo,trailMat);ribbon.frustumCulled=false;scene.add(ribbon);
     const pulseGroup=group(scene),pulseBatch=new Batch();
     for(let j=0;j<10;j++){
@@ -728,8 +808,18 @@
       const v=(radius,w)=>[radius*Math.cos(a)-w*Math.sin(a),radius*Math.sin(a)+w*Math.cos(a),0];
       pulseBatch.tri(j%2?0xfff4d3:0xffc078,v(.25,-.018),v(.61,0),v(.25,.018));
     }
-    const pulseMaterial=track(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}));
+    const pulseMaterial=track(new T.MeshBasicMaterial({color:new T.Color(4,2.6,1.5),vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}));
     pulseBatch.mesh(pulseGroup,pulseMaterial);
+    // A short fan of slowing glints originates at the sampled racket face.
+    const glints = new Batch();
+    for(let i=0;i<33;i++){
+      const a=i*2.39996,r=.16+.86*Math.sqrt((i*13%33)/33),x=r*Math.cos(a),y=r*Math.sin(a),z=.45*Math.sin(i*9.3);
+      const size=.012+.015*(i%4)/3;
+      glints.tri(i%2?0x9efbff:0xffcd77,[x-size,y,z],[x,y+size*1.6,z],[x*1.127+size,y*1.127,z]);
+    }
+    const burstMat=track(new T.MeshBasicMaterial({color:new T.Color(3.4,2.43,1.35),vertexColors:true,
+      transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));
+    const burst=glints.mesh(scene,burstMat);
     const up=vec(0,1,0), velocity=vec(0,0,0), prevBall=vec(0,0,0), targetRot=new T.Quaternion();
     const fromCamera=vec(0,0,0),sideVector=vec(0,0,0),direction=vec(0,0,0);
     let prevValid=false,lastHit=0,pulseAge=1,lastPhase='',time=0,viewW=0,viewH=0;
@@ -741,8 +831,8 @@
       renderer.setSize(w,h,false);
       const aspect=w/h, narrow=Math.max(0,1.25-aspect);
       camera.aspect=aspect;camera.fov=48+narrow*8;
-      camera.position.set(.46*(1-.7*narrow),5.53+narrow*1.55,13.23+narrow*5.90+Math.max(0,.62-aspect)*8.8);
-      camera.lookAt(0,1.18+narrow*.16,-.86);camera.updateProjectionMatrix();
+      camera.position.set(.46*(1-.7*narrow),5.16+narrow*1.55,13.23+narrow*5.90+Math.max(0,.62-aspect)*8.8);
+      camera.lookAt(0,1.12+narrow*.16,-.86);camera.updateProjectionMatrix();
       sizeCourtViews();
     }
     function updateShuttle(state,dt,clock) {
@@ -798,7 +888,7 @@
         shuttle.updateMatrixWorld();
         glow.updateMatrixWorld();
       }
-      renderer.render(scene,eye);
+      lens.render(scene,eye);
     }
     function render(state, delta){
       const dt=Number.isFinite(delta)?Math.max(.001,Math.min(.06,delta)):.0167;
@@ -806,7 +896,7 @@
       resize();waterMat.uniforms.uTime.value=time;
       if(viewsUsed!==state.count){viewsUsed=state.count;sizeCourtViews();for(const v of views)v.initialized=false;}
       for(const [i,a] of athletes.entries()){
-        const p=state.players[i];a.actor.visible=a.shadow.visible=!!p;
+        const p=state.players[i];a.actor.visible=a.cast.visible=a.shadow.visible=!!p;
         if(p){animatePerson(a,p.x,p.z,p.swing,time+i*.56,dt,state.phase==="serve"?i===state.serverId:state.canHit(i));reachShuttle(a,p,state);}
       }
       updateShuttle(state,dt,time);
@@ -815,6 +905,13 @@
       pulseAge+=dt;pulseGroup.visible=pulseAge<.21;
       if(pulseGroup.visible){
         pulseGroup.scale.setScalar(.52+pulseAge*3.75);pulseMaterial.opacity=Math.max(0,1-pulseAge/.21);
+      }
+      burst.visible=pulseAge<.4&&!window.MotionFilm?.reduced;
+      if(burst.visible){
+        const u=pulseAge/.4;
+        burst.position.copy(pulseGroup.position);burst.position.y-=u*u*.41;
+        burst.scale.setScalar(.17+.87*(1-(1-u)**2));burstMat.opacity=(1-u)**1.5;
+        burst.rotation.y=pulseAge*1.05;
       }
       lastHit=hit;lastPhase=state.phase;
       if(state.duel) {
@@ -840,7 +937,7 @@
         drawView(camera,false);
       }
     }
-    function dispose(){for(const item of objectsToDispose)item.dispose();sun.shadow.dispose();renderer.dispose();}
+    function dispose(){for(const item of objectsToDispose)item.dispose();sun.shadow.dispose();lens.dispose();renderer.dispose();}
     resize();
     return {render,resize,dispose};
   };

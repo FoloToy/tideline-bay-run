@@ -79,7 +79,7 @@
     playWandDraw() {
       this.unlock();
       [392, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => {
-        setTimeout(() => this.playChime(f, 0.7, i % 2 ? "triangle" : "sine", 0.11), i * 85);
+        (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(f, 0.7, i % 2 ? "triangle" : "sine", 0.11), i * 85);
       });
     }
 
@@ -89,28 +89,28 @@
       const map = {
         lumos: () => {
           [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-            setTimeout(() => this.playChime(f * boost, 0.65, "sine", 0.12), i * 55)
+            (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(f * boost, 0.65, "sine", 0.12), i * 55)
           );
         },
         leviosa: () => {
           [440, 554.37, 659.25, 880].forEach((f, i) =>
-            setTimeout(() => this.playChime(f, 0.75, "triangle", 0.1), i * 70)
+            (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(f, 0.75, "triangle", 0.1), i * 70)
           );
         },
         alohomora: () => {
           this.playChime(980, 0.12, "square", 0.08);
-          setTimeout(() => this.playChime(1320, 0.18, "triangle", 0.12), 110);
-          setTimeout(() => this.playChime(784, 0.4, "sine", 0.12), 210);
+          (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(1320, 0.18, "triangle", 0.12), 110);
+          (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(784, 0.4, "sine", 0.12), 210);
         },
         verto: () => {
           [587, 740, 622, 880].forEach((f, i) =>
-            setTimeout(() => this.playChime(f, 0.3, "triangle", 0.11), i * 65)
+            (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(f, 0.3, "triangle", 0.11), i * 65)
           );
         },
         protego: () => {
           this.playChime(293.66, 0.7, "sine", 0.15);
           this.playChime(440, 0.7, "triangle", 0.11);
-          setTimeout(() => this.playChime(880, 0.45, "sine", 0.09), 90);
+          (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(880, 0.45, "sine", 0.09), 90);
         },
         stupefy: () => {
           this.playSweep(880, 180, 0.32, "sawtooth", 0.12);
@@ -118,11 +118,11 @@
         },
         expelliarmus: () => {
           this.playSweep(1240, 140, 0.42, "sawtooth", 0.15);
-          setTimeout(() => this.playChime(1480, 0.35, "triangle", 0.13), 70);
+          (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(1480, 0.35, "triangle", 0.13), 70);
         },
         patronum: () => {
           [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-            setTimeout(() => this.playChime(f, 1.2, "sine", 0.11), i * 60)
+            (globalThis.MotionRuntime || globalThis).setTimeout(() => this.playChime(f, 1.2, "sine", 0.11), i * 60)
           );
         }
       };

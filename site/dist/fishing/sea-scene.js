@@ -55,13 +55,15 @@ class SeaScene{
  constructor(canvas){
    this.canvas=canvas;this.time=0;this.tideTime=0;this.lastJump=0;this.fishId=null;
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+  this.lens=new window.MotionFilm.Lens(this.renderer,'OCEAN');
   this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.04;
   this.scene=new T.Scene();this.scene.background=new T.Color('#a0c5d3');this.scene.fog=new T.FogExp2('#abc3d9',.00055);
-  this.camera=new T.PerspectiveCamera(96,1,.03,12000);this.camera.position.set(0,2.5,7.5);this.camera.rotation.x=.36;
+  this.camera=new T.PerspectiveCamera(81,1,.03,12000);this.camera.position.set(0,2.5,7.5);this.camera.rotation.x=.085;
   this.ambient=new T.HemisphereLight('#d4eafa','#62706c',1.65);this.scene.add(this.ambient);
   const sun=this.sun=new T.DirectionalLight('#ffe6c3',3);sun.position.set(-35,45,-50);sun.target.position.set(0,2,5);this.scene.add(sun.target);this.scene.add(sun);
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:1,far:140});sun.shadow.bias=-.00015;sun.shadow.normalBias=.001;
   this.buildWater();this.skyCache=new Map();this.environmentReady=this.setEnvironment('shore');
+  this.headland=window.makeHeadland(this.scene);
   this.coastReady=createRockCoast(this.scene,this.waterUniforms);this.buildRod();this.buildFloat();this.buildParticles();this.hands=new FishingHands(this.scene,this.camera);
   this.scenery=new FishingScenery(this.scene,this.waterUniforms,this.coastReady,location=>{this.environmentReady=this.setEnvironment(location.id);});
   this.lureView=new FishingLureView(this.scene);
@@ -565,12 +567,13 @@ class SeaScene{
   if(!g.paused)this.tideTime+=dt;
   const t=this.time;this.waterUniforms.time.value=t;this.waterUniforms.tideLevel.value=window.oceanTideLevel=fishingTideLevel(this.tideTime);
   this.scenery.update(t);
+  this.headland(t,this.scenery.current==='shore');
   const offshore=this.scenery.current==='offshore';
   this.camera.position.set(0,2.5+(offshore?0:Math.sin(t*.7)*.024),7.5);
   if(offshore)this.scenery.groups.offshore.localToWorld(this.camera.position);
   // The deck moves under a mostly level viewpoint. Raising the rod doesn't
   // change the lens or pitch the horizon.
-  this.camera.rotation.x=.36;this.camera.rotation.z=offshore?this.scenery.groups.offshore.rotation.z*.10:0;
+  this.camera.rotation.x=.085;this.camera.rotation.z=offshore?this.scenery.groups.offshore.rotation.z*.10:0;
   this.camera.updateMatrixWorld(true);
   const lift=this.castLift(g);
   const active=['casting','retrieving','waiting','nibbling','bite','fight'].includes(g.phase),z=3-g.distance*.73;
@@ -622,8 +625,8 @@ class SeaScene{
   this.bodyUniforms.clock.value=t;this.updateRod(g,target,dt,lift);
   if(!g.paused)this.updateWaveSpray(dt);
   for(let i=0;i<320;i++){const p=this.particleData[i];if(p.life>0){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=9.81*dt;if(p.y<window.oceanTideLevel-.1)p.life=0;}this.particlePosition[i*3]=p.x;this.particlePosition[i*3+1]=p.y;this.particlePosition[i*3+2]=p.z;this.particleAlpha[i]=Math.max(0,p.life)*.7;}
-  this.splash.geometry.attributes.position.needsUpdate=true;this.splash.geometry.attributes.alpha.needsUpdate=true;this.renderer.render(this.scene,this.camera);
-  const calls=this.renderer.info.render.calls,triangles=this.renderer.info.render.triangles;this.hands.compose();
+  this.splash.geometry.attributes.position.needsUpdate=true;this.splash.geometry.attributes.alpha.needsUpdate=true;this.lens.render(this.scene,this.camera);
+  const {calls,triangles}=this.lens.lastDraw||this.renderer.info.render;this.hands.compose();
   this.stats.frameMs=performance.now()-start;this.stats.drawCalls=calls;this.stats.triangles=triangles;
   if(dt>0){this.frameTimes.push(frameMs);if(this.frameTimes.length>180)this.frameTimes.shift();if(this.frameTimes.length>30)this.stats.fps=1000/(this.frameTimes.reduce((a,b)=>a+b,0)/this.frameTimes.length);if(frameMs>25)this.slowFrames++;else this.slowFrames=Math.max(0,this.slowFrames-1);if(this.slowFrames>90&&this.quality>.85){this.quality=Math.max(.85,this.quality-.2);this.resize();this.stats.quality=this.quality;this.slowFrames=0;}}
  }

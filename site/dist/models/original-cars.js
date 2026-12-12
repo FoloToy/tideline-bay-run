@@ -592,7 +592,7 @@ window.OriginalCars = (() => {
 
     // 9. One merged mesh per finish; reflections come from the scene environment.
     const finishes = {
-      paint: {physical: true, roughness: .22, metalness: .50, clearcoat: 1, clearcoatRoughness: .11},
+      paint: {physical: true, roughness: .18, metalness: .58, clearcoat: 1, clearcoatRoughness: .075},
       glass: {physical: true, roughness: .09, metalness: .38, clearcoat: 1, clearcoatRoughness: .06},
       carbon: {physical: true, roughness: .34, metalness: .32, clearcoat: .55, clearcoatRoughness: .22},
       alloy: {roughness: .22, metalness: .84},
@@ -611,6 +611,7 @@ window.OriginalCars = (() => {
       let mat;
       if (lit) {
         mat = new T.MeshBasicMaterial({vertexColors: true, side: T.DoubleSide, toneMapped: false});
+        mat.color.setScalar(kind==='taillight'?4.3:2.);
       } else {
         const {physical, ...finish} = finishes[kind];
         mat = new (physical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)({vertexColors: true, side: T.DoubleSide, ...finish});

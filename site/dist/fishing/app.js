@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const gameClock = window.MotionRuntime || window;
   const { FishingGame, MotionInput, clamp } = Tide;
   const { RigPad } = window.FishingPad;
   const $ = id => document.getElementById(id);
@@ -138,12 +139,12 @@
     if(!motion.rod.fresh(performance.now()))throw Error('请先连接鱼竿手柄，平放一秒等它就绪');
     if(raised&&!motion.rod.rodNeutralCaptured)throw Error('先点击①记录平握起点，再点击②');
     const task={raised,deadline:performance.now()+2000};rodCaptureTask=task;
-    task.timer=setTimeout(()=>completeRodCapture(task),2000);
+    task.timer=gameClock.setTimeout(()=>completeRodCapture(task),2000);
     message('两秒后自动记录'+(raised?'扬竿终点':'平握起点')+'。现在离开鼠标，按舒服的握竿姿势拿稳手柄。');
   }
   function completeRodCapture(task){
     if(rodCaptureTask!==task)return;
-    clearTimeout(task.timer);rodCaptureTask=null;
+    gameClock.clearTimeout(task.timer);rodCaptureTask=null;
     if($('setup').open)action(()=>captureRod(task.raised));
     renderUI(performance.now());
   }
@@ -326,6 +327,15 @@
     $('connection-note').textContent = mode === 'dual' ? '双卡模式需两台手柄持续在线；屏幕角度为校准后的归一化扬竿值。' : mode === 'single' ? '单卡：手柄当鱼竿，上键收线、中键抛竿。再加一台手柄可切到双卡体感。' : '键鼠正在模拟双手动作；连接体感手柄可切换体感模式。';
     renderPad();
   }
+  window.MotionRuntime?.manage({
+    pause(){keys.clear();wheel=0;castHold=null;},
+    resume(){lastTime=performance.now();},
+    exit(){
+      game.paused=true;keys.clear();castHold=null;
+      gameClock.closeAudio(mixer.context);
+      scene.lens?.dispose();scene.renderer?.dispose();
+    }
+  });
   function loop(now) {
     const frameMs = Math.max(0, now - lastTime), dt = Math.min(.05, frameMs / 1000); lastTime = now;
     if(rodCaptureTask&&now>=rodCaptureTask.deadline)completeRodCapture(rodCaptureTask);
@@ -358,15 +368,15 @@
     if(castHold&&(!canPlay()||game.paused||$('setup').open||$('fish-catalog').open||$('locations').open))castHold=null;
     if (now - uiTime > 65) { renderUI(now);$('cast').textContent=castHold?'蓄力 '+Math.round(clamp((now-castHold.start)/1800,0,1)*100)+'% · 松开抛竿':game.phase==='ready'?'长按抛竿 ↗':'再赴一程 ↗'; uiTime = now; }
     updatePads(now);
-    requestAnimationFrame(loop);
+    gameClock.requestAnimationFrame(loop);
   }
   // Expose read-only diagnostics and protocol ingestion for repeatable integration tests.
   window.Lakeside = { game, motion, scene, mixer, pads, setMode, padLines, get mode() { return mode; } };
   // Calibration remains responsive when the rendering RAF is throttled/occluded.
-  setInterval(()=>{const now=performance.now();if($('setup').open)renderUI(now);updatePads(now);},500);
+  gameClock.setInterval(()=>{const now=performance.now();if($('setup').open)renderUI(now);updatePads(now);},500);
   addEventListener('sea-render-lost', () => paused('图形设备连接中断，请重新加载游戏。'));
   addEventListener('fish-asset-error', e => paused('海鱼模型加载失败：' + e.detail));
-  setMode(MODE_LABEL[savedBindings.mode]?savedBindings.mode:RigPad.zone||savedBindings.rod?'single':'keyboard'); $('setup').showModal(); requestAnimationFrame(loop);
+  setMode(MODE_LABEL[savedBindings.mode]?savedBindings.mode:RigPad.zone||savedBindings.rod?'single':'keyboard'); $('setup').showModal(); gameClock.requestAnimationFrame(loop);
   // Reconnect pads this browser already trusts, without the chooser. Inside the zone the rod takes the arcade's pad.
   (async()=>{try{const known=await RigPad.known();for(const role of ['rod','reel']){if(role==='reel'&&!needsReel()||role==='rod'&&RigPad.zone)continue;const device=known.find(d=>d.id===savedBindings[role]?.id);if(device&&pads[role].phase==='idle')pads[role].resume(device);}}catch(error){message('请点击连接手柄：'+error.message);}})();
 })();

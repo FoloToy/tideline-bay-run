@@ -160,7 +160,7 @@
       disc(924 + Math.cos(angle) * 70, 517 + Math.sin(angle) * 70, index % 2 ? 1 : 3, "#fdf6d6");
     }
     for (let layer = 0; layer < 3; layer++) {
-      const ink = ["#5666a2", "#373f73", "#1b244c"][layer];
+      const ink = ["#5967a4", "#404e7c", "#2f3c6e"][layer];
       paint.fillStyle = ink;
       paint.beginPath();
       paint.moveTo(0, 1024);
@@ -173,7 +173,7 @@
         const left = index * 35 + rnd(index, layer) * 21;
         const width = 9 + layer * 8 + rnd(index, 22) * 24;
         const height = 26 + rnd(index + layer * 6, 9) ** 3 * 180;
-        const top = 725 + layer * 69 - height;
+        const top = 792 + layer * 69 - height*.72;
         paint.fillStyle = ink;
         paint.fillRect(left - width / 2, top, width, 1024 - top);
         paint.fillRect(left - width * .61, top, width * 1.22, 6);
@@ -234,6 +234,7 @@
       this.canvas = canvas;
       this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 
+      this.lens = new window.MotionFilm.Lens(this.renderer, "HALL");
       this.renderer.outputColorSpace = T.SRGBColorSpace;
       this.renderer.toneMapping = T.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.15;
@@ -242,7 +243,7 @@
 
       this.scene = new T.Scene();
       this.scene.background = new T.Color(0x05070d);
-      this.scene.fog = new T.FogExp2(0x42528c, 0.019);
+      this.scene.fog = new T.FogExp2(0x354b99, 0.016);
       this.scene.environment = buildStudioEnv(this.renderer);
 
       this.camera = new T.PerspectiveCamera(44, 16 / 9, 0.1, 160);
@@ -392,10 +393,11 @@
       }
 
       const horizon = new T.Mesh(new T.PlaneGeometry(48, 24), new T.MeshBasicMaterial({
-        map: observatoryView(), fog: false, toneMapped: false
+        map: observatoryView(), color: 0xb5b5e2, fog: false, toneMapped: false
       }));
       horizon.position.set(0, 6, -17);
       this.scene.add(horizon);
+      window.addMeridianCourt?.(this.scene);
       this.dialMap = starDial();
       const trim = new T.MeshStandardMaterial({ color: 0xedb672, metalness: .55, roughness: .3 });
       for (const depth of [-7, -3.5]) {
@@ -889,7 +891,29 @@
       };
       const robe = piece(g, new T.CylinderGeometry(.28, .49, 1.18, 16), robeMat, 0, .79, 0);
       robe.scale.z = .86;
-      const cape = piece(g, new T.CylinderGeometry(.29, .56, 1.18, 16, 1, true, Math.PI * .32, Math.PI * 1.36), accentMat, 0, .81, -.06);
+      const cloak = new T.CylinderGeometry(.308, .59, 1.18, 56, 9, true, Math.PI * .32, Math.PI * 1.36);
+      const fabric = cloak.attributes.position;
+      for (let i=0;i<fabric.count;i++) {
+        const x=fabric.getX(i), z=fabric.getZ(i), depth=.59-fabric.getY(i);
+        const ripple=Math.cos(12*Math.atan2(x,z));
+        const fold=1+depth*(.054*ripple+.042);
+        fabric.setXYZ(i,x*fold,fabric.getY(i)-depth*.021*ripple,z*fold-depth*depth*.076);
+      }
+      cloak.computeVertexNormals();
+      const cloth = accentMat.clone();
+      cloth.side=T.DoubleSide;
+      cloth.onBeforeCompile = shader => {
+        shader.vertexShader='varying vec2 folds;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfolds=uv;');
+        shader.fragmentShader='varying vec2 folds;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec2 dist=min(folds,1.-folds);
+          float edge=min(dist.x*1.7,dist.y);
+          float seam=1.-smoothstep(.008,.015,abs(edge-.034));
+          diffuseColor.rgb*=.47+.53*folds.y;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.56,.16),max(seam,1.-smoothstep(.005,.013,edge)));
+        `);
+      };
+      const cape = piece(g, cloak, cloth, 0, .81, -.06);
       cape.rotation.x = .18;
       const sash = piece(g, new T.CylinderGeometry(.395, .415, .13, 24), accentMat, 0, .78, 0);
       const hem = piece(g, new T.CylinderGeometry(.489, .495, .036, 24), this.matGold, 0, .24, 0);
@@ -955,7 +979,7 @@
       duck.visible = false;
 
       g.add(armPivot, shield, duck);
-      return { group: g, armPivot, wand, shield, duck, robe, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0 };
+      return { group: g, armPivot, wand, shield, duck, robe, cape, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0 };
     }
 
     buildDuelStage() {
@@ -1261,7 +1285,36 @@
       this.duelGroup.add(group);
       const beams = [0, 1].map(() => {
         const beam = { outer: new T.Mesh(this.unitBeam, additive(0xffffff, 0.6)), inner: new T.Mesh(this.unitBeam, additive(0xffffff, 0.95)) };
-        group.add(beam.outer, beam.inner);
+        // Four threads wrap the actual line between the two moving endpoints.
+        const threads = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 18, 52, true), new T.ShaderMaterial({
+          transparent: true, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false,
+          uniforms: { tick: {value: 0}, tint: {value: new T.Color()} },
+          vertexShader: `
+            uniform float tick; varying vec2 st;
+            void main(){
+              st=uv;
+              vec3 p=position;
+              float u=uv.y;
+              float knot=sin(u*14.-tick*5.)*.09+sin(u*39.+tick*4.)*.11;
+              p.xz*=.22+(.75+knot)*sin(3.14159*u);
+              p.z+=sin(u*12.+tick*8.)*.28*sin(3.14159*u);
+              gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+            }`,
+          fragmentShader: `
+            uniform vec3 tint;uniform float tick;varying vec2 st;
+            void main(){
+              float a=st.x*6.283185, u=st.y;
+              float twist=a+u*12.-tick*5.+.28*sin(u*9.+tick*3.);
+              float braid=pow(.5+.5*cos(3.*twist),19.);
+              float arc=pow(.5+.5*sin(a-u*18.+tick*7.),32.);
+              float flash=.92+.32*sin(u*26.-tick*14.);
+              gl_FragColor=vec4(tint*1.76+vec3(.04,.04,.08),(.055+.61*braid+.84*arc)*flash);
+              #include <colorspace_fragment>
+            }`
+        }));
+        const spill = new T.PointLight(0xffffff, 3.4, 4.6, 1.7);
+        beam.spill=spill;beam.threads=threads;
+        group.add(beam.outer, beam.inner, threads, spill);
         return beam;
       });
       const ring = new T.Group();
@@ -1491,26 +1544,32 @@
       } else return;
       cf.group.visible = true;
       cf.beams.forEach((beam, i) => {
-        beam.outer.visible = beam.inner.visible = beamOn[i];
+        beam.threads.visible = beam.spill.visible = beam.outer.visible = beam.inner.visible = beamOn[i];
         if (!beamOn[i]) return;
-        beam.outer.material.color.setHex(colors[i]);
+        beam.outer.material.color.setHex(colors[i]).multiplyScalar(1.7);
+        beam.threads.material.uniforms.tick.value=this.time+i*.26;
+        beam.threads.material.uniforms.tint.value.setHex(colors[i]);
+        this.placeBeam(beam.threads, tips[i], ends[i], .21);
+        beam.spill.position.copy(tips[i]);beam.spill.position.z+=.49;
+        beam.spill.color.setHex(colors[i]);
+        beam.spill.intensity=4.2+Math.sin(this.time*18+i)*.88;
         const wobble = 1 + Math.sin(this.time * 31 + i * 2) * 0.18;
         this.placeBeam(beam.outer, tips[i], ends[i], 0.09 * wobble);
         this.placeBeam(beam.inner, tips[i], ends[i], 0.032);
       });
       cf.ring.visible = true;
       cf.ring.position.copy(centre);
-      cf.ringMat.color.copy(color);
+      cf.ringMat.color.copy(color).multiplyScalar(2.3);
       cf.glow.material.color.copy(color);
       const pulse = 1 + Math.sin(this.time * 14) * 0.12;
       cf.big.visible = cf.small.visible = ringOn;
       cf.big.rotation.z = this.time * 3;
       cf.small.rotation.set(0.5, 0, -this.time * 5);
       cf.ring.scale.setScalar(ringOn ? pulse : 0.55);
-      cf.glow.scale.set(1.7 * pulse, 1.7 * pulse, 1);
+      cf.glow.scale.set(2.21 * pulse, 2.21 * pulse, 1);
       if (ringOn && this.time - this.clashSparkAt > 0.06) {
         this.clashSparkAt = this.time;
-        this.spawn3DBurst(centre, color, 3, { speed: 0.55, life: 0.45, size: 0.1, gravity: 1 });
+        this.spawn3DBurst(centre, color, 5, { speed: 1.38, life: 0.63, size: 0.092, gravity: 1.65 });
       }
     }
 
@@ -1751,6 +1810,8 @@
           const idle = Math.sin(this.time * 2 + i * 1.6) * 0.06;
           wiz.armPivot.rotation.x = idle - pose.lift * 0.62 + (pose.shake ? Math.sin(this.time * 47 + i) * pose.shake : 0);
           wiz.group.rotation.x = pose.lean;
+          wiz.cape.rotation.x=.18+idle*.5+pose.lift*.093;
+          wiz.cape.rotation.z=idle*.33+pose.lean*.31;
           const target = wiz.chargeOn ? 0.62 + Math.sin(this.time * 7) * 0.28 : 0;
           wiz.charge.material.opacity += (target - wiz.charge.material.opacity) * Math.min(1, dt * 10);
           const s = 0.42 + (wiz.chargeOn ? Math.sin(this.time * 7) * 0.12 : 0);
@@ -1771,7 +1832,7 @@
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      this.lens.render(this.scene, this.camera);
     }
 
     stepTrials(dt) {

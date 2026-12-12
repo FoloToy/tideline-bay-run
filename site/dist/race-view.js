@@ -319,6 +319,68 @@ window.BayView = (() => {
   function place(model,p,y=0){
     model.position.set(p.x,p.y+y,p.z);model.rotation.y=p.heading;
   }
+  // Spray stays at the contact patch as the car rotates away. One ring buffer
+  // serves the whole field, with age based on race time so pause freezes it.
+  function tyreMist(scene){
+    const count=1100, geo=new T.BufferGeometry(), values={};
+    let head=0,last=0;
+    for(const [key,n] of Object.entries({position:3,drift:3,start:1,hot:1})){
+      const attr=new T.BufferAttribute(new Float32Array(count*n),n);
+      attr.setUsage(T.DynamicDrawUsage);
+      geo.setAttribute(key,values[key]=attr);
+    }
+    values.start.array.fill(-10);
+    const mat=new T.ShaderMaterial({
+      depthWrite:false,transparent:true,uniforms:{now:{value:0},height:{value:640}},
+      vertexShader:`
+        attribute vec3 drift;attribute float start,hot;
+        uniform float now,height;varying float alpha,fire;
+        void main(){
+          float t=now-start;
+          float u=t/(hot>.5?.18:.38);
+          vec3 p=position+drift*t;p.y-=3.7*t*t;
+          vec4 q=modelViewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*q;
+          alpha=step(0.,u)*(1.-smoothstep(.03,1.,u));fire=hot;
+          gl_PointSize=alpha>.0?clamp(height*(hot>.5?.091:.039+.164*u)/max(1.,-q.z),1.,46.):1.;
+        }`,
+      fragmentShader:`varying float alpha,fire;
+        void main(){
+          vec2 d=gl_PointCoord*2.-1.;
+          float a=alpha*pow(max(0.,1.-dot(d,d)),2.);
+          if(a<.012)discard;
+          gl_FragColor=vec4(mix(vec3(.65,.82,.97),vec3(.25,1.5,4.),fire),a*mix(.29,.95,fire));
+          #include <colorspace_fragment>
+        }`
+    });
+    const mist=new T.Points(geo,mat);mist.frustumCulled=false;scene.add(mist);
+    const v=new T.Vector3(),rng=()=>Math.random()-.5;
+    return function update(time,vehicles,cars,h,enabled){
+      mist.visible=enabled;
+      if(!enabled)return;
+      mat.uniforms.now.value=time;mat.uniforms.height.value=h;
+      if(time<last)values.start.array.fill(-10);
+      const dt=Math.min(.06,time-last);last=time;
+      if(dt<=0)return;
+      for(const [i,m] of vehicles.entries()){
+        const car=cars[i];
+        if(car.speed<6||car.finishTime!=null)continue;
+        const speed=Math.min(1,car.speed/43);
+        const samples=dt*(i?44:135)*speed;
+        for(const side of [-1,1])for(let j=0;j<Math.floor(samples+Math.random());j++){
+          const boost=car.boost>0 && j%2===0;
+          v.set(side*(boost?.4:.87)+rng()*.15,boost?.31:.11,boost?2.27:1.48+Math.random()*.62).applyQuaternion(m.quaternion).add(m.position);
+          values.position.setXYZ(head,v.x,v.y,v.z);
+          v.set(side*(.67+rng()*2.),.8+Math.random()*1.8,-car.speed*(.32+.25*rng()));
+          if(boost)v.set(rng()*.45,rng()*.88,2.6);
+          v.applyQuaternion(m.quaternion);
+          values.drift.setXYZ(head,v.x,v.y,v.z);values.start.setX(head,time);values.hot.setX(head,+boost);
+          head=(head+1)%count;
+        }
+      }
+      for(const attr of Object.values(values))attr.needsUpdate=true;
+    };
+  }
   class Course {
     constructor(canvas) {
       this.canvas=canvas;this.scene=new T.Scene();
@@ -330,14 +392,16 @@ window.BayView = (() => {
     }
     buildLandscape(){
       const scene=this.scene,r=this.r;
+      this.lens=window.MotionFilm && new window.MotionFilm.Lens(r,"ROAD");
+      this.spray=tyreMist(scene);
       r.toneMappingExposure=.99;
       BayTerrain.add(scene,this.track);
       this.weather=BayAtmosphere.add(scene,this.track);
       BayRoad.add(scene,this.track,r);
       BayLandmarks.add(scene,this.track);
-      scene.add(new T.HemisphereLight(0xd9eaff,0xab8e72,1.03));
-      const sun=new T.DirectionalLight(0xffe7c2,2.75);
-      sun.position.set(105,148,-80);
+      scene.add(new T.HemisphereLight(0xb6d3fe,0xa37971,1.02));
+      const sun=new T.DirectionalLight(0xffbf86,3.25);
+      sun.position.set(72,53,-148);
       sun.castShadow=true;this.staticSun=sun;
       const shadow=sun.shadow,cam=shadow.camera;
       cam.left=cam.bottom=-140;cam.right=cam.top=140;cam.near=.5;cam.far=490;cam.updateProjectionMatrix();
@@ -423,13 +487,13 @@ window.BayView = (() => {
       const fast=Math.min(1,p.speed/52),boost=p.boost>0?1:0;
       const aspect=cam.aspect||1.6;
       const portrait=aspect<1;
-      const back=7.9+fast*.45+boost*.55+(portrait?1.1:0);
+      const back=(portrait?7.9:7.45)+fast*.45+boost*.55+(portrait?1.1:0);
       // Crane up when a rival tucks in between the camera and the player's car.
       const blocked=cars.some(c=>c!==p&&c.d<d-.8&&c.d>d-back+1.2&&Math.abs(c.lane-lane)<2.7);
       const target={
         lane:lane*.82,
         back,
-        rise:3.65+(portrait?.8:0)+(blocked?1.5:0),
+        rise:(portrait?4.45:2.95)+(blocked?1.5:0),
         fov:57.5+fast*4.5+boost*5,
         roll:-p.steer*(.012+.03*fast),
         shake:p.edgeLoad>.15?p.edgeLoad*fast:0
@@ -487,6 +551,7 @@ window.BayView = (() => {
         const yaw=mesh.rotation.y,shadow=mesh.userData.roadShadow;
         shadow.position.set(-.49*Math.cos(yaw)-.36*Math.sin(yaw),.018,-.49*Math.sin(yaw)+.36*Math.cos(yaw));
       });
+      this.spray?.(simTime,this.vehicles,race.cars,this.r.domElement.height,count===1&&!window.MotionFilm?.reduced&&window.MotionFilm?.quality!=="light");
       this.crates.forEach((m,i)=>{m.visible=race.time>=race.boxes[i].next;m.rotation.y=race.time*1.6+i*.5;m.position.y=track.sample(race.boxes[i].d).y+Math.sin(race.time*3+i)*.18;});
       const alive=new Set();
       race.objects.forEach(o=>{
@@ -521,7 +586,7 @@ window.BayView = (() => {
           const tag=car.userData.marker;
           if(!tag)continue;
           const distance=cam.position.distanceTo(car.position);
-          tag.visible=i===j||distance<65;
+          tag.visible=count>1&&(i===j||distance<65);
           const pixelWidth=i===j?Math.max(30,Math.min(48,panel.h*.077)):23;
           const width=Math.min(i===j?2.45:1.3,pixelWidth*distance*2*Math.tan(cam.fov*Math.PI/360)/panel.h);
           tag.scale.set(width,width*.625,1);
@@ -534,7 +599,8 @@ window.BayView = (() => {
           const bottom=h-panel.y-panel.h;
           r.setViewport(panel.x,bottom,panel.w,panel.h);r.setScissor(panel.x,bottom,panel.w,panel.h);
         }
-        r.render(this.scene,cam);
+        if(this.lens) this.lens.render(this.scene,cam,p.boost>0?1:Math.max(0,Math.min(.44,(p.speed-22)/75)));
+        else r.render(this.scene,cam);
       });
       if(count>1){r.setScissorTest(false);r.setViewport(0,0,w,h);}
     }
