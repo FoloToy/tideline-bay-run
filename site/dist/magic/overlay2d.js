@@ -10,6 +10,7 @@
       this.dpr = 1;
       this.pointer = { x: 0.5, y: 0.5, active: false, color: "#e8c47a" };
       this.trail = [];
+      this.dualTrails = [[], []];
       this.sparks = [];
       this.guideSpellId = null;
       this.showGuide = true;
@@ -78,6 +79,31 @@
       }
       ctx.restore();
 
+      // Keep each wand on its own side without clipping the recognition data.
+      for (const [side,path] of this.dualTrails.entries()) {
+        if (!path.length) continue;
+        const color = side ? "#ffab86" : "#75fadd";
+        const size = Math.min(w * .2, h * .31);
+        ctx.save();
+        ctx.lineCap = ctx.lineJoin = "round";
+        ctx.shadowColor = ctx.strokeStyle = color;
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = Math.min(6, w / 96);
+        ctx.beginPath();
+        let x, y;
+        for (const point of path) {
+          x = (.25 + .5 * side) * w + size * Math.tanh((point.x-path[0].x)/34);
+          y = .52 * h + size * Math.tanh((point.y-path[0].y)/34);
+          ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Wand ribbon trail
       if (this.trail.length >= 2) {
         ctx.save();
@@ -116,16 +142,32 @@
       ctx.restore();
     }
 
+    guideBox() {
+      const size = Math.min(this.w * .52, this.h * .58, 260);
+      const cx = this.w * (.43 + this.guideOffset), cy = this.h * .5;
+      return { size, cx, cy, bx: cx - size/2, by: cy - size/2 };
+    }
+
+    // A press picks up the pen at the first guide node. Only the visual
+    // marker eases near the edges. Recognition still uses unclipped angles.
+    penPosition(start, tilt) {
+      const {size,bx,by} = this.guideBox();
+      const anchor = root.MagicGesture.GUIDES[this.guideSpellId]?.[0] || {x:.5,y:.5};
+      const axis = (origin,delta,total) => {
+        const room = Math.max(1, (delta < 0 ? origin : total-origin) - 12);
+        const d = Math.abs(delta)*size/32, linear = room*.65;
+        const travel = d <= linear ? d : linear + (room-linear)*Math.tanh((d-linear)/(room-linear));
+        return (origin + Math.sign(delta)*travel) / total;
+      };
+      return { x:axis(bx+anchor.x*size,tilt.x-start.x,this.w), y:axis(by+anchor.y*size,tilt.y-start.y,this.h) };
+    }
+
     drawGuide(ctx, w, h, spellId) {
       const pts = root.MagicGesture.GUIDES[spellId];
       const spell = root.MagicCatalog.byId(spellId);
       if (!pts || !spell) return;
 
-      const size = Math.min(w * 0.52, h * 0.58, 260);
-      const cx = w * (0.43 + this.guideOffset);
-      const cy = h * 0.50;
-      const bx = cx - size / 2;
-      const by = cy - size / 2;
+      const {size,cx,cy,bx,by} = this.guideBox();
 
       ctx.save();
       // Faint astrolabe guide circle
@@ -159,6 +201,8 @@
       ctx.arc(bx + pts[0].x * size, by + pts[0].y * size, 5.5, 0, Math.PI * 2);
       ctx.fill();
 
+      // Let the player's own tip replace the animated bead during a stroke.
+      if (this.pointer.active) { ctx.restore(); return; }
       // Animated tracer bead
       const resampled = root.MagicGesture.resample(pts, 32);
       const pt = resampled[Math.min(31, Math.floor(this.demoT * 31))];

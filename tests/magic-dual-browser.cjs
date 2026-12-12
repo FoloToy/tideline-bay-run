@@ -28,6 +28,12 @@ function mockWands() {
     exitPadMode(){this.reachable=false;this.gatt.disconnect();}
   }
   window.wands = [new Pad(), Object.assign(new Pad(), { id: "B34C", name: "Passport-B34C" })];
+  // Raw-capable pads continue to send 06 frames while idle.
+  setInterval(()=>{
+    for (const pad of wands) if(pad.mode===3 && pad.gatt.connected && !pad.held) {
+      pad.notify([6,232,3,0,0,0,0,0,0,0,0,0,0,0,1]);
+    }
+  },250);
   const picks = [0, 0, 1, 1];
   Object.defineProperty(navigator, "bluetooth", { value: { requestDevice: async () => wands[picks.shift()] } });
   window.sample = (pad, keys, pitch) => pad.notify([5, 0, 0, pitch * 100 & 255, (pitch * 100 >> 8) & 255, keys, 1]);
@@ -54,12 +60,19 @@ async function run() {
     await page.goto(url + "?lang=zh");
     await page.click("[data-mode=pvp]");
     await page.click("#btn-connect-wand");
+    await page.waitForSelector("#btn-pvp-local:visible");
+    assert.equal(await page.locator("#room-entry,#room-create,#room-code,#friends-heading").count(),0);
+    assert.match(await page.innerText("#local-hint"),/同一台/);
+    await page.click("#combat-classic");
     await page.click("#btn-pvp-local");
     await page.waitForFunction(() => document.querySelector("#room-message").textContent.includes("已经连接"));
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-pvp-local");
     await page.waitForFunction(() => window.__magic.state.duel?.dual);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
+    const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));
+    assert.notEqual(names[0],names[1]);
+    assert.deepEqual(await page.locator(".fighter .wand-name").allTextContents(),names);
     assert(await page.locator("#p2-controls").isHidden());
     await page.keyboard.press("2");
     assert.deepEqual(await page.evaluate(() => window.__magic.state.duel.choices), [null, null]);
@@ -84,13 +97,60 @@ async function run() {
     await page.locator("#step-welcome").waitFor();
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-connect-wand");
+    await page.click("#combat-live");
     await page.click("#btn-pvp-local");
-    await page.waitForFunction(() => window.__magic.state.duel?.dual);
+    await page.waitForFunction(() => window.__magic.state.duel?.dual && window.__magic.state.duel.combat);
+    await page.waitForFunction(() => wands.every(p=>p.mode===3));
+    await page.evaluate(() => {
+      window.duelCalls=[];
+      MagicDuelAudio.voice.addEventListener("playing",()=>duelCalls.push(MagicDuelAudio.voice.currentSrc.split("/").pop()));
+      window.swing = (sides, release=true) => {
+        const send=(p,x,k)=>p.notify([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,k,1]);
+        for(const side of sides) {
+          const pad=wands[side];
+          pad.held=!release;
+          send(pad,0,0);
+          for(let j=0;j<16;j++) send(pad,-105,2);
+          if(release)send(pad,0,0);
+        }
+      };
+      swing([0]);
+    });
+    await page.waitForFunction(()=>window.__magic.state.duel.combat.fighters[0].last==="metal");
+    await page.evaluate(()=>swing([0]));
+    await page.waitForFunction(()=>window.__magic.state.duel.combat.fighters[0].best===2);
+    assert.equal(await page.textContent("#p2-hp-text"),"27 / 30");
+    await page.evaluate(()=>swing([1]));
+    await page.waitForFunction(()=>window.__magic.state.duel.combat.fighters[1].hits===1);
+    assert.equal(await page.textContent("#p1-hp-text"),"28 / 30");
+    await page.evaluate(()=>swing([0,1],false));
+    await page.waitForFunction(()=>window.__magic.state.duel.inputs.every(i=>i.points.length>=15));
+    if (process.env.MAGIC_QA) await page.screenshot({path:path.join(process.env.MAGIC_QA,"combat-dual.png")});
+    await page.evaluate(()=>wands.forEach(p=>{p.held=false;p.notify([6,232,3,0,0,0,0,0,0,0,0,0,0,0,1]);}));
+    await page.waitForFunction(()=>document.querySelector("#round-result").textContent.includes("同招抵消"));
+    assert(await page.isHidden("#clash-meter"));
+    assert.deepEqual(await page.evaluate(()=>window.__magic.state.duel.match.hp),[28,27]);
+    await page.waitForFunction(()=>duelCalls.includes("arena-both-stupefy.mp3"));
+    assert(await page.evaluate(()=>duelCalls.includes("arena-one-stupefy.mp3") && duelCalls.includes("arena-two-stupefy.mp3")));
+    assert(await page.evaluate(()=>!MagicDuelAudio.music.paused));
+    await page.evaluate(()=>swing([1],false));
+    await page.click("#room-back");
+    await page.waitForFunction(()=>window.__magic.state.duel.inputs.every(i=>!i.points.length));
+    assert(await page.evaluate(()=>MagicDuelAudio.voice.paused && MagicDuelAudio.music.paused));
+    assert.deepEqual(await page.locator("#duel-wands h3").allTextContents(),names);
+    const seals = await page.locator("#duel-wands .bond-stars polyline").evaluateAll(lines=>lines.map(l=>l.getAttribute("points")));
+    assert.equal(new Set(seals).size,2);
+    if (process.env.MAGIC_QA) await page.screenshot({path:path.join(process.env.MAGIC_QA,"pair-wands.png")});
+    await page.click("#btn-resume");
+    await page.evaluate(()=>wands.forEach(p=>{p.held=false;sample(p,0,-90);}));
+    await page.waitForTimeout(240);
+    assert.deepEqual(await page.evaluate(()=>window.__magic.state.duel.match.hp),[28,27]);
     await page.evaluate(() => wands[0].gatt.disconnect());
     await page.locator("#step-welcome").waitFor();
-    assert(!await page.evaluate(() => wands[1].gatt.connected));
+    assert(await page.evaluate(() => wands[1].gatt.connected), "P1 loss must leave P2 connected");
+    assert(await page.evaluate(()=>MagicDuelAudio.voice.paused && MagicDuelAudio.music.paused));
     assert.deepEqual(errors, []);
-    console.log("Two Bluetooth streams, duplicate rejection, two casts, independent clash, play count and both disconnects passed.");
+    console.log("Dual BLE streams, independent live combos, combined and individual calls, classic clash, pause, duplicate rejection and disconnects passed.");
   } finally {
     await browser.close();
   }

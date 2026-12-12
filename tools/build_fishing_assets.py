@@ -16,7 +16,7 @@ becomes its own file, so the page only downloads what the current spot needs.
     offset and scale (accessor.extras.q / .s, decoded by fish-assets.js back to
     float32); indices become 16-bit where possible. The whole GLB is then gzip
     compressed (.glb.gz) and unpacked by the browser's DecompressionStream.
-  * Photo hand plates: same PNG -> WebP rule.
+  * Glove plates: lossless WebP from the arcade-specific art in art/fishing.
   * Audio is copied unchanged.
 
 Every image is compared with its source (PSNR and SSIM on luma) and the run
@@ -48,8 +48,12 @@ MIN_DATA_PSNR = 42.0
 
 SKIES = ["offshore_cloud_sky.jpg", "harbor_sunset_sky.jpg", "offshore_overcast_sky.jpg"]
 SURFACES = ["concrete_color.jpg", "concrete_normal.jpg", "concrete_arm.jpg"]
-PLATES = {"photoreal-long-forearms-atlas.png": "hands-atlas",
-          "photoreal-closed-cork-grip-v4.png": "right-grip"}
+PLATES = {"reel-glove.png": "hands-atlas.webp", "rod-glove.png": "right-grip.webp"}
+GLOVE_NOTE = (
+    "2026-12-12 Motion Arcade. The active plates are reel-glove.png and rod-glove.png. "
+    "Generated with OpenAI ImageGen by editing the original grip plates to add navy "
+    "fishing gloves and sleeves. The original hands below are upstream credits.\r\n\r\n"
+)
 AUDIO = ["big_splash.mp3", "drag.mp3", "ocean.mp3", "reel.mp3", "shore_water.mp3", "splash.mp3"]
 
 
@@ -280,9 +284,11 @@ def main() -> int:
         small, _ = smaller_image(data, name, report, "jpeg", name != "concrete_color.jpg")
         write(out / "surfaces" / name, small, len(data))
     for name, target in PLATES.items():
-        data = (src / "images/fishing" / name).read_bytes()
-        small, mime = smaller_image(data, name, report, "webp")
-        write(out / "hands" / (target + "." + mime.split("/")[1]), small, len(data))
+        data = (ROOT / "art/fishing" / name).read_bytes()
+        ref = Image.open(io.BytesIO(data))
+        small = webp(ref, lossless=True)
+        compare(ref, small, name, report)
+        write(out / "hands" / target, small, len(data))
     for kind in ["fish", "coast", "props"]:
         for path in sorted((src / "models" / kind).glob("*.glb")):
             data = path.read_bytes()
@@ -296,7 +302,10 @@ def main() -> int:
         if (src / notice).exists():
             target = out / "licenses" / notice.replace("/", "-")
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / notice, target)
+            if notice == "images/fishing/SOURCES.txt":
+                target.write_bytes(GLOVE_NOTE.encode() + (src / notice).read_bytes())
+            else:
+                shutil.copyfile(src / notice, target)
     (out / "quality.json").write_text(json.dumps({"min_psnr": MIN_PSNR, "min_ssim": MIN_SSIM,
                                                   "min_data_map_channel_psnr": MIN_DATA_PSNR, "checks": report},
                                                  ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

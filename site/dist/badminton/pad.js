@@ -1,7 +1,6 @@
 /* AI Passport gamepad v1. All writes fit an ATT MTU of 23 bytes. */
 (() => {
   "use strict";
-  const uuid = n => "97c1000"+n+"-46f9-4b71-b6df-0c6cde4117a0";
   const encoder = new TextEncoder();
   function fieldBytes(text, limit=18) {
     const bytes=[];
@@ -13,11 +12,10 @@
     return bytes;
   }
   const powerFromSpeed = dps => Math.max(.12, Math.min(1,.20+(dps-95)/690));
-  // Inside the AI Passport motion zone the zone page owns the one Bluetooth link
-  // (window.PassportZone.device). P1 borrows it without a chooser; leaving a game
-  // releases the claim ([1,1,0]) instead of disconnecting, so the pad keeps choosing games.
+  // The arcade keeps each seat alive between games. Only P1 drives the lobby.
   const zone=(()=>{try{return window.parent!==window && window.parent.PassportZone || null;}catch(e){return null;}})();
   const links=[];
+  const access=window.MotionPadAccess;
   const zoneDevice=()=>{const d=zone&&zone.device;return d&&d.gatt.connected?d:null;};
   class PadLink {
     constructor(slot, onState, onStroke, isUsed) {
@@ -25,11 +23,11 @@
       this.generation=0; this.phase="idle"; this.name=""; this.flags=0;
       this.message="待配对"; this.revision=0;
       links.push(this);
-      if(zone && slot===0)setTimeout(()=>this.joinZone(),0);
+      if(zone)setTimeout(()=>this.joinZone(),0);
     }
     // Borrow the zone's link when it is free; true if this link is now connecting to it.
     joinZone() {
-      const device=zoneDevice();
+      const device=access.device(this.slot);
       if(!device || this.phase==="connecting" || this.phase==="paired" || this.isUsed(device.id) ||
          links.some(other=>other!==this && other.device===device))return false;
       this.resume(device);
@@ -38,7 +36,9 @@
     get wireSlot() { return (this.slot % 2) + 1; }
     get ready() { return this.phase==="paired" && !(this.flags&4) && (!(this.flags&1)||!!(this.flags&2)); }
     changed(phase,message) {
-      this.phase=phase; this.message=message; this.onState(this);
+      this.phase=phase; this.message=message;
+      if(phase==="paired")access.remember(this);
+      this.onState(this);
     }
     async pair() {
       if (this.phase==="connecting" || this.phase==="paired") return;
@@ -61,7 +61,7 @@
         }
         return;
       }
-      if (!navigator.bluetooth || !window.isSecureContext) {
+      if (!access.available()) {
         this.changed("error","请在电脑 Chrome / Edge 打开此文件；iPad 请用随包的球场启动器。"); return;
       }
       this.stopRetry();
@@ -69,13 +69,13 @@
       this.step="choose";
       this.changed("connecting","请在蓝牙列表中选择手柄");
       try {
-        const device=await navigator.bluetooth.requestDevice({filters:[{services:[uuid(1)]}]});
+        const device=await access.choose();
         if (gen!==this.generation) return;
         await this.attach(device,gen,30000);
       } catch(e) {
         if(gen!==this.generation)return;
-        let message=e.message;
-        if(e.name==="NotFoundError")message="尚未选择手柄。若列表里找不到它，请先断开与其他网页或电脑的连接。";
+        let message=(this.step==="link" && this.name ? this.name+" · " : "")+access.failure(this.step,e);
+        if(this.step==="choose" && e.name==="NotFoundError")message="尚未选择手柄。若列表里找不到它，请先断开与其他网页或电脑的连接。";
         if(e.name==="SecurityError"&&!navigator.userActivation?.isActive)message="请在电脑上点配对按钮，打开系统蓝牙列表。";
         this.close(message);
       }
@@ -84,7 +84,7 @@
     // permissions backend). Reconnecting to one skips the device chooser entirely.
     static async known() {
       let list=[];
-      try { list=navigator.bluetooth?.getDevices ? await navigator.bluetooth.getDevices() : []; }
+      try { list=await access.known(); }
       catch(e) {}
       const device=zoneDevice();
       return device ? [device,...list.filter(d=>d.id!==device.id)] : list;
@@ -100,54 +100,38 @@
     }
     // Open GATT on a chosen device. Shared by first pairing, quick resume and auto-reconnect.
     async attach(device,gen,timeout,timeoutMessage="连接超时，请确认手柄停在「体感手柄」页并重试") {
-      if (this.isUsed(device.id)) throw Error("这只手柄已分配给另一位玩家，请选择另一只。");
+      if (this.isUsed(device.id) || access.taken(this.slot,device.id) ||
+          links.some(p=>p!==this && p.retryDevice?.id===device.id)) {
+        this.step="duplicate";
+        throw Error("这只手柄已分配给另一位玩家，请选择另一只。");
+      }
       this.device=device; this.name=device.name || "AI Passport";
       this.hosted=!!zone && device===zone.device;
-      this.lost=()=>{if(gen===this.generation)this.dropped("手柄已断开，请重新连接");};
+      this.lost=()=>{if(gen===this.generation){this.onDiagnostic?.("GATT disconnected");this.dropped("手柄已断开，请重新连接");}};
       device.addEventListener("gattserverdisconnected",this.lost);
       this.step="link";
       if(this.phase!=="reconnecting")this.changed("connecting","正在连接手柄…");
-      this.deadline=setTimeout(()=>{if(gen===this.generation)this.attemptFailed(timeoutMessage);},timeout);
-      const shared=this.hosted && zone.channels?.device===device ? zone.channels : null;
-      for (let attempt=0; attempt<2; attempt++) {
-        try {
-          let input,output;
-          if(shared) {
-            ({input,output}=shared);
-          } else {
-            const server=await device.gatt.connect();
-            if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device && window.MotionRuntime?.phase!=="exited")device.gatt.disconnect(); return; }
-            const service=await server.getPrimaryService(uuid(1));
-            input=await service.getCharacteristic(uuid(2));
-            output=await service.getCharacteristic(uuid(3));
-          }
-          if(gen!==this.generation)return;
-          if(this.input && this.received)this.input.removeEventListener("characteristicvaluechanged",this.received);
-          this.out=output; this.input=input;
-          this.received=e=>{if(gen===this.generation && window.MotionRuntime?.running!==false)this.packet(e.target.value);};
-          input.addEventListener("characteristicvaluechanged",this.received);
-          if(!shared)await input.startNotifications();
-          break;
-        } catch(e) {
-          if(gen!==this.generation)return;
-          const pairing=e?.name==="SecurityError" || /pair|auth|encrypt|access denied|insufficient/i.test(String(e?.message||""));
-          if(attempt===0 && !pairing) {
-            console.warn("[PassportPad] BLE setup attempt 1 failed, retrying:", e);
-            await new Promise(r=>setTimeout(r,250));
-            if(gen!==this.generation)return;
-            continue;
-          }
-          console.error("[PassportPad] BLE setup failed:", e);
-          throw e;
-        }
+      this.deadline=setTimeout(()=>{if(gen===this.generation)this.attemptFailed(access.describe(this.step)+"超时。"+timeoutMessage);},timeout);
+      const existing=access.channel(this.slot);
+      const shared=existing?.device===device ? existing : null;
+      const channels=shared || await access.open(device,()=>gen===this.generation,(step,n)=>{
+        this.step=step;
+        if(this.phase==="connecting")this.changed("connecting",access.describe(step)+(n?" · "+(n+1)+"/3":"")+"…");
+      }, this.phase!=="reconnecting");
+      if(gen!==this.generation || !channels) {
+        if(!shared && device.gatt.connected && device!==zone?.device &&
+          !links.some(p=>p.device===device) && window.MotionRuntime?.phase!=="exited")device.gatt.disconnect();
+        return;
       }
-      if(gen!==this.generation)return;
+      this.out=channels.output; this.input=channels.input;
+      this.received=e=>{if(gen===this.generation && window.MotionRuntime?.running!==false)this.packet(e.target.value);};
+      this.input.addEventListener("characteristicvaluechanged",this.received);
       this.step="handshake";
       if(this.phase==="connecting")this.changed("connecting","已连上，正在确认手柄模式…");
       this.queue=Promise.resolve(); this.lastAck=performance.now(); this.lastPing=0;
       this.ping();
       this.timer=(globalThis.MotionRuntime || globalThis).setInterval(()=>{
-        if(performance.now()-this.lastAck>8500) {if(this.hosted)zone.trace?.("no-ack");this.dropped("手柄响应超时，请重新连接");return;}
+        if(performance.now()-this.lastAck>8500) {if(this.hosted)zone.trace?.("no-ack");this.onDiagnostic?.("heartbeat timeout");this.dropped("手柄响应超时，请重新连接");return;}
         this.ping();
       },2500);
     }
@@ -197,6 +181,13 @@
       }).catch(error=>{
         if(gen!==this.generation)return;
         if(this.hosted)zone.trace?.("write",error);
+        // A failed LCD refresh must not tear down a live motion stream.
+        if(data[0]>=16 && data[0]<=18 && this.phase==="paired" && this.device?.gatt?.connected) {
+          this.screenKey="";
+          this.onDiagnostic?.("LCD write failed");
+          return false;
+        }
+        this.onDiagnostic?.("control write failed");
         this.dropped("写入手柄失败，请重新连接");
       });
       return this.queue;
@@ -230,7 +221,9 @@
         while(this.pending && gen===this.generation) {
           const lines=this.pending; this.pending=null;
           const revision=(++this.revision)&255;
-          for(let i=0;i<3 && gen===this.generation;i++)await this.write([16+i,revision,...fieldBytes(lines[i])]);
+          for(let i=0;i<3 && gen===this.generation;i++) {
+            if(await this.write([16+i,revision,...fieldBytes(lines[i])])===false)break;
+          }
         }
         if(gen===this.generation)this.drawing=false;
       };
@@ -244,8 +237,7 @@
         this.device.removeEventListener("gattserverdisconnected",this.lost);
         // The native bridge releases its own slot when detaching the WebView.
         if(window.MotionRuntime?.phase==="exited")this.input?.stopNotifications?.().catch(()=>{});
-        else if(this.hosted) { if(this.out && this.device.gatt.connected)this.out.writeValueWithResponse(Uint8Array.of(1,1,0)).catch(()=>{}); }
-        else if(this.device.gatt.connected)this.device.gatt.disconnect();
+        else access.release(this,this.returning);
       }
       this.hosted=false;
       this.input=this.out=this.device=this.pending=null; this.screenKey=""; this.drawing=false;
@@ -312,7 +304,12 @@
   PadLink.SRC_ROLL=0x10; PadLink.SRC_PITCH=0x11;
   // The zone calls these when it switches games (pagehide also leaves) or reconnects.
   PadLink.zone=!!zone;
-  PadLink.leaveZone=()=>{for(const link of links)if(link.hosted)link.close("已返回专区");};
+  PadLink.leaveZone=()=>{
+    for(const link of links)if(link.device || link.retryDevice || link.phase==="connecting"){
+      link.returning=true;
+      try {link.close("已返回专区");} finally {link.returning=false;}
+    }
+  };
   PadLink.joinZone=()=>links.some(link=>link.slot===0 && link.joinZone());
   if(zone)window.addEventListener("pagehide",PadLink.leaveZone);
   window.PassportPad=PadLink;

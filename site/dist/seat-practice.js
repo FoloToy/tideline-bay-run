@@ -16,8 +16,8 @@
   const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 
   class SeatPractice {
-    constructor(container,{dual=true,keyboard=false,onComplete,onChange}={}){
-      this.dual=dual;this.keyboard=keyboard;this.onComplete=onComplete;this.onChange=onChange;
+    constructor(container,{dual=true,keyboard=false,onComplete,onChange,onGrip}={}){
+      this.dual=dual;this.keyboard=keyboard;this.onComplete=onComplete;this.onGrip=onGrip;this.onChange=onChange;
       this.steps=dual||keyboard?STEPS:STEPS.filter(s=>s.id!=='up'&&s.id!=='down');
       this.index=0;this.progress=0;this.bucket=0;this.last=null;this.matched=false;this.itemArmed=false;
       this.keys=new Set();this.listeners=new AbortController();this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,6 +136,7 @@
       }
     }
     advance(){
+      if(!this.keyboard && this.step.id==='grip')this.onGrip?.();
       this.index++;
       if(this.index>=this.steps.length){
         this.done=true;this.meter.value=1;this.readout.textContent='本席练习完成';

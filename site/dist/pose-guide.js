@@ -184,6 +184,10 @@
   // Blend just the moving SVG coordinates. Text, outlines, gradients and the LCD
   // remain part of the same accessible diagram across a complete playback cycle.
   function illustration(host,phase,dual){
+    if(dual && window.MotionLessons){
+      const draw=MotionLessons.mount(host,phase,phases[phase][1]);
+      return t=>draw(phase==="center"?1:t);
+    }
     const rest=document.createElement('template');
     rest.innerHTML=render(phase,dual,0,true);
     host.innerHTML=render(phase,dual,1,true);

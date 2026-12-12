@@ -1,0 +1,246 @@
+/* Shared entry layout. Keep game HUDs, active matches and the zone toolbar independent. */
+:root {
+  --entrance-gap: clamp(12px, min(1.22vw, 2dvh), 36px);
+  --entrance-pad: clamp(16px, min(2vw, 3.1dvh), 64px);
+  --entrance-type: clamp(15px, min(1.14vw, 2dvh), 48px);
+  --entrance-radius: clamp(14px, 1.07vw, 32px);
+  --entrance-bg: radial-gradient(85% 90% at 5% -30%, #1c353b88, transparent 77%), #0c1118;
+  --entry-panel: #151e29;
+  --entry-line: #2c3946;
+  --entry-text: #f4f7fb;
+  --entry-copy: #adc0cc;
+  --entry-button: #74edb0;
+  --entry-ink: #092219;
+}
+html[data-theme="light"] {
+  --entrance-bg: radial-gradient(85% 90% at 5% -30%, #c3e9e3, transparent 77%), #f1f5f6;
+  --entry-panel: #fff;
+  --entry-line: #d4dfe3;
+  --entry-text: #112333;
+  --entry-copy: #506473;
+  --entry-button: #087d56;
+  --entry-ink: white;
+}
+html body:has(#garage:not([hidden])), html body:has(#lobby:not([hidden])), html body:has(#step-welcome:not([hidden])) {
+  background: var(--entrance-bg);
+  min-height: 100dvh;
+}
+html body :is(#garage, #lobby .spread, #step-welcome.academy-lobby, dialog#setup) {
+  box-sizing: border-box;
+  width: 93.2vw;
+  max-width: none;
+  margin: 0 auto;
+  padding: var(--entrance-gap) 0 0;
+  font: 500 var(--entrance-type)/1.5 var(--mp-font);
+  color: var(--entry-text);
+  --mp-accent: var(--entry-button);
+  --mp-on-accent: var(--entry-ink);
+  --mp-muted: var(--entry-copy);
+  --mp-line: var(--entry-line);
+  --mp-text: var(--entry-text);
+  --mp-surface: var(--entry-panel);
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-title {
+  display: flex; align-items: center; gap: .6em 1em; margin: 0 0 var(--entrance-gap);
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-title > div:first-child { row-gap: .32em }
+body :is(#garage, #lobby, #step-welcome, #setup) .play-title h1 {
+  margin: 0; font: 780 2.05em/1.16 var(--mp-font); letter-spacing: -.025em;
+  color: var(--entry-text); text-shadow: none;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-title .play-kicker {
+  display: flex; gap: .85em; font: 650 .75em/1.25 var(--mp-mono);
+  color: var(--entry-button); letter-spacing: .16em;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-kicker .motion-only-pill {
+  margin: 0; padding: .22em .7em; font: 650 .93em/1.15 var(--mp-font); letter-spacing: 0;
+  border: 1px solid var(--entry-line); color: var(--entry-copy); background: transparent;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-tools {
+  margin: 0; display: flex; gap: .46em; flex-wrap: wrap; align-items: center;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-tools :is(button,a) {
+  display: inline-flex; align-items: center; justify-content: center; margin: 0;
+  border: 1px solid var(--entry-line); border-radius: .7em; min-height: 2.65em;
+  padding: .4em .9em; background: var(--entry-panel); color: var(--entry-copy);
+  font: 600 .86em/1.3 var(--mp-font); text-decoration: none; cursor: pointer;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) .play-tools :is(button,a):hover {
+  border-color: var(--entry-button); color: var(--entry-text);
+}
+body :is(#garage, #lobby, #step-welcome, #setup) :is(.play-panel, .tide-poster, .tackle-panel, #crew, .pairing, .tide-steps) {
+  background: var(--entry-panel); border: 1px solid var(--entry-line);
+  border-radius: var(--entrance-radius); box-shadow: 0 .28em 1.4em #0815230a;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) :is(.garage-grid,.court-setup,.lobby-grid,.tackle-layout) {
+  gap: var(--entrance-gap); margin-top: 0;
+}
+body #lobby .court-setup { margin-bottom: var(--entrance-gap) }
+body :is(#garage, #lobby, #step-welcome, #setup) :is(.launch-actions,.garage-launch) { display: flex; gap: .62em }
+body :is(#garage, #lobby, #step-welcome, #setup) :is(.launch-actions,.garage-launch,.tackle-panel) button:is(.play-primary,.play-secondary) {
+  min-height: 2.95em; padding: .55em 1.45em; font: 700 var(--entrance-type)/1.28 var(--mp-font);
+  border-radius: .72em; letter-spacing: 0; box-shadow: none;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) button.play-primary:enabled {
+  background: var(--entry-button); color: var(--entry-ink); border-color: transparent;
+}
+body :is(#garage, #lobby, #step-welcome, #setup) button.play-secondary:enabled {
+  background: transparent; color: var(--entry-text); border-color: var(--entry-line);
+}
+body :is(#garage, #lobby, #step-welcome, #setup) button.play-primary:enabled:hover { filter: brightness(1.09) }
+body :is(#garage, #lobby, #step-welcome, #setup) button.play-secondary:enabled:hover { border-color: var(--entry-button) }
+body :is(#garage, #lobby, #step-welcome, #setup) [hidden] { display: none !important }
+/* Let the car stay interactive, and bring the track art into the garage. */
+body #garage .studio-base { padding: .85em 1.3em; background: var(--entry-panel); border-color: var(--entry-line); flex-wrap: wrap }
+body #garage .studio-base strong { font-size: 1.17em }
+body #garage .studio-base #class-tag { font-size: .85em; color: var(--entry-copy) }
+body #garage .studio-stage { min-height: clamp(265px, 37dvh, 48vw) }
+body #garage .studio-name h2 { font-size: clamp(32px, min(4.75vw, 8dvh), 152px) }
+body #garage .course-card {
+  flex: 1 0 auto; min-height: clamp(102px, 18dvh, 440px); padding: 1em 1.5em; border: none; text-align: left;
+}
+body #garage .course-card > span { font-size: var(--entrance-type); color: #fff }
+body #garage .course-card :is(.course-name,span span) { color: white }
+body #garage .course-card .course-name { font-size: 1.65em; margin-block: .18em }
+body #garage .course-card small { color: #94ffcf; font-size: .74em }
+body #garage .course-card canvas { width: 6em; height: auto; filter: drop-shadow(0 1px 4px #051020) }
+body #garage .custom { padding: 1em 1.4em; flex: 0 0 auto; color: var(--entry-text) }
+body #garage .collection, body #garage #crew { margin-top: var(--entrance-gap) }
+body #lobby-footer { max-width: none; width: 93.2vw; margin: var(--entrance-gap) auto; padding: 1em 0 }
+body #step-welcome .academy-seal { width: 3.75em; height: 3.75em }
+body #step-welcome #house-tally { background: radial-gradient(ellipse at 50% 30%,#283452,#101a30); color: #fdf7e5 }
+body #step-welcome .academy-desk { background: linear-gradient(140deg,#182944,#111a31) }
+body #step-welcome .lobby-grid {
+  --entry-text: #f4f7fb; --entry-copy: #c3d2e2; --entry-line: #536382;
+  --entry-button: #74edb0; --entry-ink: #092219; --mp-accent: #74edb0;
+}
+body #step-welcome .lobby-controls .mode-options button { color: #f4f7fb; border-color: #425478 }
+body #step-welcome .lobby-controls .mode-options button[aria-pressed=true] { color: #8df6c8; border-color: #84f0c2 }
+body #step-welcome .lobby-grid :is(#mode-detail,#bt-status,#wand-help,#tally-note) { color: #c3d2e2 }
+body #step-welcome .lobby-grid button.play-secondary:enabled { color: #f4f7fb; border-color: #536382 }
+html.ap-mobile-app body :is(#garage,#lobby,#step-welcome,#setup) .pad-setup-link { display: none }
+@media (min-width: 960px) {
+  body :is(#garage, #lobby, #step-welcome, #setup) :is(.garage-grid,.court-setup,.lobby-grid,.tackle-layout) {
+    display: grid; grid-template-columns: minmax(0,1.55fr) minmax(max(365px, 25em),1fr); align-items: stretch;
+  }
+  html:has(#garage:not([hidden])) { font-size: var(--entrance-type) }
+  body #garage .garage-grid { min-height: 61dvh }
+  body #garage .custom-head { padding-bottom: .55em }
+  body #garage .driver-row { margin-block: .55em .18em }
+  body #garage .custom .paint-row { margin-block: .55em .35em }
+  body #garage .driver-row :is(select,button) { padding: .48em .62em; font-size: 1em }
+  body #garage .custom :is(.swatches,.kits) { gap: .42em }
+  body #garage .custom .swatches button {
+    width: 1.92rem; height: 1.92rem; border-radius: .48rem;
+    box-shadow: 0 0 0 1px var(--entry-line);
+  }
+  body #garage .custom .swatches button[aria-pressed=true] { outline: .12rem solid var(--entry-button); outline-offset: .07rem }
+  body #garage .custom .kits button, body #garage .view-tabs button { padding: .5em .8em; border-radius: .4em }
+  body #garage .custom .driver-row select { border-radius: .48em }
+  body #garage .custom .kits { margin-bottom: .6em }
+  body #garage #model-cards { gap: .7em }
+  body #garage .car-card { border-radius: .7em; background: var(--entry-panel); color: var(--entry-text); border-color: var(--entry-line) }
+  body #garage .car-card:is(:hover,[aria-pressed=true]) { border-color: var(--entry-button) }
+  body #garage .car-card[aria-pressed=true]::before { width: .52rem; height: .52rem; top: .65rem; right: .65rem }
+  body #garage .car-card img { height: clamp(66px, min(6.5vw, 11dvh), 315px) }
+  body #garage .car-card span { padding: .22em .76em .62em }
+  body #garage .collection-head { margin-bottom: .65em }
+  body #garage #crew { padding: .7em .85em }
+  body #garage #crew .crew-seat { padding: .6em; gap: .55em; border-radius: .6em }
+  body #garage #crew-join { padding: .62em .88em; font-size: .85em }
+  body #garage .view-tabs { padding: .25em; border-radius: .6em }
+  body #garage .studio-name h2 { font-size: min(4.7vw, 8dvh) }
+  body #garage .course-card canvas { width: 6rem }
+  body #garage .custom .kits button { min-height: 2.55em }
+}
+/* Fishing keeps its modal semantics so the live scene never receives setup clicks. */
+html body dialog#setup {
+  inset: 0; height: 100dvh; max-height: 100dvh; padding-bottom: var(--entrance-gap);
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; box-shadow: none;
+  background: transparent; border: 0; border-radius: 0; text-align: left;
+}
+dialog#setup::backdrop { background: var(--entrance-bg); backdrop-filter: none }
+#setup[open] { display: flex; flex-direction: column }
+#setup .tackle-layout { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0,1.28fr) minmax(320px,1fr) }
+#setup .tide-poster { position: relative; isolation: isolate; overflow: hidden; min-height: 38dvh }
+#setup .tide-poster img, #setup .tide-poster::after { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2 }
+#setup .tide-poster::after { content: ""; z-index: -1; background: linear-gradient(transparent 50%,#09223cd6) }
+#setup .tide-poster > div { position: absolute; left: var(--entrance-pad); bottom: var(--entrance-pad); color: white }
+#setup .tide-poster small { font: 600 .75em var(--mp-mono); letter-spacing: .17em; color: #a9f4de }
+#setup .tide-poster h2 { font: 750 2.1em/1.2 var(--mp-font); margin: .26em 0 0; color: white }
+#setup .tackle-panel { padding: var(--entrance-pad); display: flex; flex-direction: column; justify-content: center; gap: 1em }
+#setup .mode-tabs { display: flex; margin: 0 0 1.8em; padding: .24em; gap: .3em; border-radius: .9em; background: color-mix(in srgb, var(--entry-copy) 10%, transparent) }
+#setup .tackle-panel button:not(.play-primary) {
+  background: transparent; border-radius: .72em; border: 1px solid var(--entry-line);
+  font: 620 .94em/1.32 var(--mp-font); padding: .75em 1em; color: var(--entry-text); min-height: 2.9em;
+}
+#setup .tackle-panel button:not(.play-primary):hover { border-color: var(--entry-button) }
+#setup .mode-tabs button:not(.play-primary) { flex: 1; border-color: transparent; color: var(--entry-copy) }
+#setup .mode-tabs button.selected:not(.play-primary) { background: var(--entry-panel); color: var(--entry-button); box-shadow: 0 .15em .5em #0b142732 }
+#setup .tackle-panel h3 { margin: 0; font: 750 1.6em/1.35 var(--mp-font); color: var(--entry-text) }
+#setup .tackle-panel p { margin: .6em 0 1.25em; font: 500 .98em/1.7 var(--mp-font); color: var(--entry-copy) }
+#setup .tackle-panel :is(#rod-device,#reel-device) { margin: .6em 0; font: 600 .84em var(--mp-mono); color: var(--entry-button) }
+#setup .tackle-panel p:empty, #setup .dialog-bottom:has(#setup-message:empty):has(#start[hidden]) { display: none }
+#setup .tackle-panel :is(.fine,#lure-guide,.audio-check span) { font-size: .81em; color: var(--entry-copy) }
+#setup .tackle-panel kbd { background: var(--entry-line); color: var(--entry-text); padding: .14em .4em; border: none; border-radius: .35em }
+#setup .tackle-panel :is(#connect-rod,#rod-neutral.play-primary,#start) { width: 100% }
+#setup .tackle-panel #add-reel { margin-top: .5em }
+#setup .tackle-panel .dialog-bottom {
+  position: static; background: none; display: grid; gap: .6em; margin: 0;
+  border: 0; padding: 0; color: var(--entry-copy);
+}
+#setup .tackle-panel #setup-message { font-size: .88em; line-height: 1.6; color: var(--entry-copy) }
+#setup #setup-message:empty { display: none }
+#setup .tide-steps { display: grid; grid-template-columns: repeat(3, 1fr); padding: 1.2em 0; margin-top: var(--entrance-gap) }
+#setup .tide-steps > span { display: grid; grid-template-columns: auto 1fr; gap: .18em 1em; padding-inline: 1.8em; align-items: center }
+#setup .tide-steps > span + span { border-left: 1px solid var(--entry-line) }
+#setup .tide-steps b { grid-row: span 2; font: 630 1.25em var(--mp-mono); color: var(--entry-button) }
+#setup .tide-steps span span { font-size: .88em; color: var(--entry-copy) }
+#setup #tuning { font-size: .96em }
+#setup #tuning :is(.method-settings,.tackle-settings,.audio-check) { padding: 0; border: none; gap: .85em; margin: 0 0 .8em; display: flex; flex-wrap: wrap; align-items: center }
+#setup #tuning label { flex: 1; font-size: .93em; color: var(--entry-copy); display: grid; gap: .35em; min-width: 8em }
+#setup #tuning input { width: 100%; margin: .55em 0; accent-color: var(--entry-button) }
+#setup #tuning select { background: var(--entry-panel); color: var(--entry-text); width: 100%; min-width: 0; margin: 0; border: 1px solid var(--entry-line); border-radius: .6em; padding: .75em; font-size: 1em }
+#setup #tuning .audio-check span { flex: 1 0 10em }
+#setup #signal-details { font-size: .86em; border-top: 1px solid var(--entry-line); padding-top: .6em }
+#setup #signal-details summary { cursor: pointer; color: var(--entry-copy) }
+#setup #signal-log { font: .85em/1.6 var(--mp-mono); white-space: pre-wrap; max-height: 10em; overflow: auto }
+body[data-phase=bite] #status-badge { display: none }
+body[data-phase=bite] .center { top: 14%; left: 50%; right: auto; transform: translateX(-50%); width: min(430px, 80vw); pointer-events: none }
+#bite.bite { background: #092538ef; border: 2px solid #ffcc68; border-radius: .7em; text-align: center; margin: 0; padding: .5em .8em; color: #ffdc83; box-shadow: 0 .3em 1.5em #081f3580; font: 800 clamp(24px,3.5vw,38px)/1.32 var(--mp-font) }
+#bite small { color: white; display: block; font: 630 .58em/1.65 var(--mp-font); font-variant-numeric: tabular-nums }
+#bite .bite-track { margin-top: .3em; height: .2em; overflow: hidden; border-radius: 1em; background: #ffffff32 }
+#bite-time { display: block; width: 100%; background: #ffcc68; height: 100%; transform-origin: left center }
+@media (max-width: 959px) {
+  body :is(#garage, #lobby, #step-welcome, #setup) .play-title h1 { font-size: 1.7em }
+  body :is(#garage, #lobby, #step-welcome, #setup) .play-tools :is(button,a) { padding: .34em .68em; font-size: .82em }
+  body #garage .course-card { padding: 1em; min-height: 90px }
+  #setup .tide-steps > span { padding-inline: 1em; gap: .2em .6em }
+  #setup .mode-tabs { margin-bottom: 1em }
+}
+@media (max-width: 730px) {
+  body :is(#garage, #lobby, #step-welcome, #setup) :is(.garage-grid,.court-setup,.lobby-grid,.tackle-layout) { display: flex; flex-direction: column }
+  body :is(#garage, #lobby, #step-welcome, #setup) :is(.launch-actions,.garage-launch,.tackle-panel) button:is(.play-primary,.play-secondary) { padding: .55em .9em; font-size: .95em }
+  body #garage .studio-stage { min-height: clamp(220px, 61vw, 335px) }
+  body #garage .build-pane { display: flex }
+  body #garage .course-card { flex-direction: row; align-items: center; justify-content: space-between }
+  body #garage .studio-base { padding: .8em; gap: .72em }
+  body #garage .garage-launch { width: 100% }
+  body #garage .garage-launch button { flex: 1 }
+  #setup .tide-poster { min-height: clamp(120px,24dvh,290px) }
+  #setup .tide-poster h2 { font-size: 1.5em }
+  #setup .tackle-panel { flex: 1 0 auto; padding: 1.12em }
+  #setup .tackle-panel h3 { font-size: 1.28em }
+  #setup .tackle-panel p { font-size: .94em; margin-bottom: .8em }
+  #setup .tide-steps { grid-template-columns: 1fr; gap: .45em; padding: .85em 0 }
+  #setup .tide-steps > span { grid-template-columns: auto 4em 1fr; font-size: .93em; border: none }
+  #setup .tide-steps b { grid-row: auto; font-size: .96em }
+  #setup:has(#tuning:not([hidden])) .tide-poster { display: none }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #setup .tide-poster { display: none }
+  #setup .tackle-layout { grid-template-columns: 1fr }
+  #setup .tackle-panel { padding: .85em }
+  #setup .mode-tabs { margin-bottom: .6em }
+  body[data-phase=bite] .center { width: 44vw; left: auto; right: 3%; top: 24%; transform: none }
+}

@@ -4,6 +4,14 @@
   "use strict";
   if (!window.MotionI18n?.isEn) return;
   const DICT = {
+    "更多设置": "Settings", "连接诊断": "Connection log", "检查手柄": "Check pad",
+    "P1 · 鱼竿": "P1 · Rod", "P2 · 转轮": "P2 · Reel", "＋ 连接 P2 转轮": "+ Connect P2 reel",
+    "只用 P1": "Use P1 only", "取消校准": "Cancel", "体感手柄": "Gamepad",
+    "扬竿配合收线": "Lift and reel together", "扬竿": "Strike", "收线": "Reel",
+    "收线，也可以滚动鼠标滚轮。": "Hold to reel or scroll the mouse wheel.",
+    "长按蓄力，松开抛竿。": "Hold to charge and release to cast.",
+    "泄力越松，越容易出线。调得太紧，鱼线容易断。": "Loose drag lets the fish run. Too much drag may break the line.",
+    "03 / 扬竿": "03 / Strike", "立即扬竿": "Strike now",
     "听潮 · 深蓝之约 / 装备台": "Tide Call / Tackle",
     "右手控竿，左手摇轮。把操作留给双手，把目光留给海。连接与校准在下方完成，游玩时可点「参数」查看详细状态。": "Rod in your right hand, reel in your left. Pair and calibrate below. Tap Stats while fishing for live readings.",
     "手柄首页进入「体感手柄」（屏幕显示 Passport-XXXX），点下方连接并在蓝牙列表选择它；在专区里，鱼竿直接用专区已连接的手柄。连上后平放约一秒，等显示「体感就绪」，再记录握竿姿势。": "Open Gamepad on your pad and select its Passport-XXXX name when pairing. The arcade uses your connected pad as the rod. Lay it flat for a second and wait for motion to be ready.",

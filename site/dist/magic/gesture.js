@@ -143,7 +143,84 @@
     return out.filter(s => s.len >= total * 0.12);
   }
 
+  // Fingers round corners, particularly at the end of the diagonal. Look
+  // for the two ordered turns before averaging can erase a short return.
+  function wandBolt(points) {
+    const { w, h } = bbox(points);
+    if (w < 7 || h < 5 || h < w*.28 || h > w*1.9) return 0;
+    const start = points[0], end = points.at(-1);
+    if (end.x - start.x < .32*w) return 0;
+    let peak = 0, a = 0, b = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].x > points[peak].x) peak = i;
+      if (points[peak].x - points[i].x > points[a].x - points[b].x) { a = peak; b = i; }
+    }
+    const top = points[a], bottom = points[b];
+    if (top.x-bottom.x < Math.max(2, .17*w)) return 0;
+    let c = b;
+    for (let i = b+1; i < points.length; i++) if (points[i].x > points[c].x) c = i;
+    // A wide wrist arc can turn the final tip upward. Compare the three
+    // passes at shared X locations, independently of endpoint curvature.
+    const lo=Math.max(start.x,bottom.x), hi=Math.min(top.x,points[c].x);
+    if (hi-lo>.24*w && top.x-bottom.x>.34*w && points[c].x-bottom.x>.33*w && pathLength(points.slice(c)) < .22*pathLength(points)) {
+      const atX = (i,j,x) => {
+        for (let k=i+1;k<=j;k++) {
+          const p=points[k-1], q=points[k];
+          if ((p.x-x)*(q.x-x)<=0 && p.x!==q.x) return p.y+(x-p.x)*(q.y-p.y)/(q.x-p.x);
+        }
+        return NaN;
+      };
+      let ordered=0;
+      for (const f of [.2,.4,.6,.8]) {
+        const x=lo+f*(hi-lo), y1=atX(0,a,x), y2=atX(a,b,x), y3=atX(b,c,x);
+        if (y3-y1>.30*h && y2>y1+.035*h && y2<y3-.035*h) ordered++;
+      }
+      if (ordered>=3) return .60 + .05*ordered;
+    }
+    if (bottom.y-top.y < .36*h) return 0;
+    // A player's wrist may put both bars on a slope. Compare their
+    // separation perpendicular to the bars, not just the endpoints.
+    const slope = ((top.y-start.y)+(points[c].y-bottom.y)) / Math.max(1,(top.x-start.x)+(points[c].x-bottom.x));
+    const separation = bottom.y - top.y - slope * (bottom.x - top.x);
+    if (separation < .14*w || end.y-start.y-slope*(end.x-start.x)<.10*w) return 0;
+    if (top.x-start.x < .34*w || points[c].x-bottom.x < .32*w || points[c].x-end.x > .23*w) return 0;
+    const length = pathLength(points);
+    if (pathLength(points.slice(c)) > length*.22) return 0;
+    const leg = (i,j,angle) => {
+      const u = points[i], v = points[j];
+      const direct = dist(u,v) / Math.max(1e-6,pathLength(points.slice(i,j+1)));
+      const alignment = angleScore(Math.atan2(v.y-u.y,v.x-u.x),angle,1.05);
+      return direct < .64 || alignment < .32 ? 0 : direct * alignment;
+    };
+    const legs = [leg(0,a,0),leg(a,b,Math.PI*.75),leg(b,c,0)];
+    if (legs.includes(0)) return 0;
+    return .9 * (legs[0]+legs[1]+legs[2]) / 3;
+  }
+
+  // Look for one coherent loop after a short approach or before a release
+  // tail. Compactness rejects a retraced straight stroke and a crossed path.
+  function wandLoop(pts) {
+    let best=0;
+    for (let i=0;i<=9;i++) for (let j=i+21;j<pts.length;j++) {
+      const part=pts.slice(i,j+1), {w,h,diag}=bbox(part);
+      if (Math.min(w,h)<4 || Math.min(w,h)<.43*Math.max(w,h)) continue;
+      const gap=dist(pts[i],pts[j]);
+      if (gap>.26*diag) continue;
+      let area=0, length=0;
+      for (let k=0;k<part.length;k++) {
+        const p=part[k], q=part[(k+1)%part.length];
+        area+=p.x*q.y-p.y*q.x;
+        length+=dist(p,q);
+      }
+      const compact=2*Math.PI*Math.abs(area)/(length*length);
+      if (compact>.61) best=Math.max(best,compact*(1-.65*gap/diag));
+    }
+    return best;
+  }
+
   function analyzeFeatures(rawPts, opts = {}) {
+    const original = rawPts;
+    if (opts.wand) rawPts = wandPath(rawPts);
     const minSize = opts.minSize ?? 10;
     if (!rawPts || rawPts.length < 4) return null;
     const totalLen = pathLength(rawPts);
@@ -200,6 +277,8 @@
       scores.expelliarmus = notLine * (0.6 * zFeat * goesDown + 0.4 * templateScore("expelliarmus", norm));
     }
 
+    if (opts.wand) scores.expelliarmus = Math.max(scores.expelliarmus, wandBolt(original));
+
     // ○ closed loop, either direction
     {
       const turn = clamp01((Math.abs(winding) - 3.9) / 1.6);
@@ -210,11 +289,71 @@
       scores.patronum = 0.75 * turn * (0.4 * closed + 0.3 * round + 0.3 * balanced) + 0.25 * templateScore("patronum", norm);
     }
 
+    if (opts.wand) {
+      const major=Math.max(Math.abs(dx),Math.abs(dy)), minor=Math.min(Math.abs(dx),Math.abs(dy));
+      if (straightness>.75 && minor < .78*major && major>=minSize) {
+        // A natural wrist sweep is often an arc. Its dominant displacement
+        // remains reliable even if the very end hooks back a little.
+        const id = Math.abs(dx)>Math.abs(dy) ? (dx>0 ? "stupefy" : null) : dy>0 ? "terra" : "protego";
+        if (id) scores[id]=Math.max(scores[id],straightness*(.95-.42*minor/major));
+      }
+      if (straightness<.55) scores.patronum=Math.max(scores.patronum,wandLoop(pts));
+    }
     const ranked = Object.entries(scores)
       .map(([id, score]) => ({ id, score }))
       .sort((a, c) => c.score - a.score);
 
     return { ranked, best: ranked[0], second: ranked[1], totalLen, diag: b.diag, straightness, winding, segments: segs.length };
+  }
+
+  // Visual assistance only. Level a nearly straight rightward run, then
+  // translate (never rotate) the next leg so its slope is preserved.
+  // Leave the samples used to recognise the spell untouched.
+  function wandInk(points) {
+    if (points.length<3) return points;
+    let start=0, shift=0;
+    const ink=[];
+    while (start < points.length) {
+      let end=start;
+      let peak=start;
+      while (end+1<points.length && points[end+1].x>=points[peak].x-2.25) {
+        end++;
+        if (points[end].x>points[peak].x) peak=end;
+      }
+      if (end+1<points.length && peak>start) end=peak;
+      const a=points[start], b=points[end], dx=b.x-a.x, dy=b.y-a.y;
+      let strength=0;
+      if (end-start>=2 && dx>5 && Math.abs(dy)<dx*.42) {
+        let bend=0;
+        for(let i=start+1;i<end;i++){
+          const p=points[i];
+          bend=Math.max(bend,Math.abs(p.y-a.y-(p.x-a.x)*dy/dx));
+        }
+        strength=.93 * clamp01((dx-5)/9) * clamp01((.42-Math.abs(dy)/dx)/.15)
+          * clamp01((.155-bend/dx)/.065);
+      }
+      for(let i=start;i<=end;i++){
+        const p=points[i];
+        ink.push({x:p.x,y:p.y+shift-strength*(p.y-a.y)});
+      }
+      shift-=strength*dy;
+      start=end+1;
+    }
+    return ink;
+  }
+
+  // Keep recognition in degrees. Smoothing screen pixels would flatten large spells
+  // against the viewport edge. Trim the stationary tail left by a delayed key-up.
+  function wandPath(points) {
+    if (!points || points.length < 5) return points;
+    const path = [];
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], a = points[i - 1], b = points[i + 1];
+      const q = a && b ? { x: (a.x + 2*p.x + b.x)/4, y: (a.y + 2*p.y + b.y)/4 } : p;
+      if (!path.length || dist(path.at(-1), q) >= .65) path.push(q);
+    }
+    // A fast straight flick may span just a few distinct samples.
+    return path.length >= 2 && path.length < 4 ? resample(path, 4) : path;
   }
 
   function recognize(rawPts, allowedIds = null, opts = {}) {
@@ -237,8 +376,8 @@
    * The wand is held upright like a real wand (top edge up, keys facing the player,
    * so the screen faces left). That grip fixes every axis, so it is the built-in
    * default: tipping right moves "up" toward +z, tipping forward toward +x.
-   * Calibration only records the player's own resting lean (hold still + hold the
-   * middle key). An optional flick re-learns "right" for an unusual grip. */
+   * Calibration learns both the resting lean and the actual right direction.
+   * Recentering preserves the right axis projected onto the new neutral plane. */
   function upVector(roll, pitch) {
     const r = roll * RAD;
     const p = pitch * RAD;
@@ -256,6 +395,118 @@
   const perpendicular = (v, n) => sub(v, scale(n, dot(v, n)));
   // Upright with the tip leaning 10° toward the screen, the natural wand pose.
   const DEFAULT_LEAN = -10;
+
+  // Frame 06 already uses screen axes. Rotate a fixed world vector into
+  // the new device frame using Rodrigues' formula with the negative angle.
+  function rotateBack(v, gyro, dt) {
+    const rate = Math.hypot(...gyro);
+    if (!rate || !dt) return v;
+    const axis = scale(gyro,1/rate), a = dt*rate*RAD;
+    const c=Math.cos(a), s=Math.sin(a), along=dot(v,axis)*(1-c);
+    const tangent=cross(v,axis);
+    return v.map((x,i)=>x*c+tangent[i]*s+axis[i]*along);
+  }
+
+  // Equivalent to drive_pose.h for the pointer, including the singularity
+  // when gravity is parallel to the button edge. Reset after packet gaps.
+  class MotionPose {
+    update(accel, gyro, at) {
+      const gap=at-this.at, g=Math.hypot(...accel);
+      this.at=at;
+      const steady=g>=.81 && g<=1.2;
+      if (!this.up || gap>120 || gap<0) {
+        this.up=steady ? scale(accel,1/g) : null;
+        this.pitch=0;
+        if (!this.up) return null;
+      } else {
+        const dt=gap/1000;
+        this.up=rotateBack(this.up,gyro,dt);
+        if (steady) {
+          const blend=1-Math.exp(-4*dt);
+          this.up=norm3(this.up.map((v,i)=>v+(accel[i]/g-v)*blend));
+        }
+      }
+      const [x,y,z]=this.up, yz=Math.hypot(y,z);
+      if (yz>.045) this.pitch=Math.atan2(-y,z)/RAD;
+      return {roll:Math.atan2(-x,yz)/RAD,pitch:this.pitch};
+    }
+  }
+
+  // A stroke has its own coordinate frame, reset on every press. The tip
+  // points along device +Y. Track its rotation even for a level yaw sweep
+  // where the gravity vector alone contains no horizontal information.
+  class WandPen {
+    constructor(calibration) {
+      const [x,,z]=calibration.right;
+      this.right=norm3([-x,0,-z]) || [0,0,-1];
+      this.x=this.y=0;
+    }
+    // Resolve each tip movement against the local horizon. A fixed tangent
+    // plane would bend wide level sweeps up when the tip starts above level.
+    // Close to vertical, gravity cannot define left/right, so fade smoothly
+    // back to the calibrated key-edge orientation.
+    horizon(up) {
+      const r = Math.hypot(up[0],up[2]);
+      if (r < .18) return this.right;
+      let side = [up[2]/r,0,-up[0]/r];
+      const align = dot(side,this.right);
+      if (align<0) side=scale(side,-1);
+      const t = clamp01((r-.18)/.42)*clamp01((Math.abs(align)-.25)/.4);
+      return norm3(side.map((v,i)=>this.right[i]*(1-t)+v*t));
+    }
+    // Preserve motion while the middle contact briefly opens. Only commit
+    // the intervening frames if the key returns within the grace period.
+    pause(sample, tilt) {
+      if (!sample.gyro) return;
+      this.buffer ||= [];
+      this.buffer.push(this.point(sample,tilt));
+    }
+    resume() {
+      const b = this.buffer || [];
+      this.buffer = null;
+      return b;
+    }
+    // Use the buffered tail only for a complete shape.
+    delay(points, combat = false) {
+      if (!this.prev) return 90;
+      if (points.length < 4) return 125;
+      // A stationary corner between two bars can look exactly like a
+      // release. Shape completion, not instantaneous speed, decides.
+      const first=recognize(points,null,{minSize:5,wand:true});
+      // A key-up while the tip is still moving can be a dropped contact,
+      // even if the first bar of a Z looks like a full right sweep. When
+      // the tip has settled, release after just over two 25 Hz frames.
+      const speed = Math.hypot(this.prev[0],this.prev[2]);
+      if (combat && first?.matched && speed < 32) return 96;
+      return first?.matched ? 235 : 390;
+    }
+    complete(points) {
+      const tail=this.resume();
+      if (tail.length<2 || points.length<5) return;
+      const opts={minSize:5,wand:true};
+      if (recognize(points,null,opts)?.matched) return;
+      const full=recognize(points.concat(tail),null,opts);
+      if (full?.matched && (full.id==="patronum" || full.id==="expelliarmus")) points.push(...tail);
+    }
+    point(sample, tilt) {
+      if (!sample.gyro) return tilt;
+      const dt=this.at===undefined ? 0 : Math.max(.008,Math.min(.080,(sample.at-this.at)/1000));
+      this.at=sample.at;
+      const omega=sample.gyro.map((v,i)=> {
+        const mid=(v+(this.prev?.[i] ?? v))*.5;
+        return Math.abs(mid)<1.5 ? 0 : mid;
+      });
+      this.prev=sample.gyro;
+      if (!this.up) this.up=upVector(sample.roll,sample.pitch);
+      const mid=rotateBack(this.up,omega,dt/2);
+      this.up=rotateBack(mid,omega,dt/2);
+      const [rx,,rz]=this.horizon(mid);
+      // omega cross the local tip [0,1,0] gives [-wz,0,wx].
+      this.x+=(omega[0]*rz - omega[2]*rx)*dt;
+      this.y-= (omega[0]*rx + omega[2]*rz)*dt;
+      return {x:this.x,y:this.y};
+    }
+  }
 
   class WandCalibration {
     constructor(saved = null) {
@@ -279,6 +530,8 @@
         const u = upVector(s.roll, s.pitch);
         return [acc[0] + u[0], acc[1] + u[1], acc[2] + u[2]];
       }, [0, 0, 0]);
+      // Reject a drifting hold even when each individual sample moved slowly.
+      if (!list.length || Math.hypot(...sum) / list.length < Math.cos(3 * RAD)) return false;
       const neutral = norm3(sum);
       if (!neutral) return false;
       const prevRight = this.right;
@@ -301,13 +554,63 @@
     }
 
     recordRight(sample) {
-      const u = upVector(sample.roll, sample.pitch);
+      const list = Array.isArray(sample) ? sample : [sample];
+      const axes = list.map(s => upVector(s.roll, s.pitch));
+      const u = norm3([0,1,2].map(i => axes.reduce((sum, v) => sum + v[i], 0)));
+      if (!u) return { ok:false };
       const d = perpendicular(u, this.neutral);
       const len = Math.hypot(d[0], d[1], d[2]);
       if (len < Math.sin(9 * RAD)) return { ok: false };
       this.right = scale(d, 1 / len);
       this.calibrated = true;
       return { ok: true, degrees: Math.asin(Math.min(1, len)) / RAD };
+    }
+
+    // A slow return can veer away from the initial sweep. Use the sustained
+    // outer part, and only ask for the other side when the reading is oblique.
+    learnHorizontal(right, left = null) {
+      const direction = path => {
+        if (path.length < 3) return null;
+        const outer = path.map(p => ({ p, d:this.offsetDegrees(p) })).sort((a,b)=>b.d-a.d);
+        const threshold = .78 * outer[2].d;
+        const strong = outer.filter(a=>a.d >= threshold && a.d <= outer[2].d + 16).map(a=>a.p);
+        if (strong.length < 3) return null;
+        const probe = new WandCalibration(this.toJSON());
+        if (!probe.recordRight(strong).ok) return null;
+        return probe.right;
+      };
+      let axis = direction(right);
+      if (!axis) return {ok:false};
+      if (left) {
+        const other = direction(left);
+        if (!other || dot(axis,other) > -.78) return {ok:false};
+        axis = norm3(sub(axis, other));
+      } else if (Math.abs(dot(axis,this.guessRight())) < Math.cos(24 * RAD)) {
+        return {ok:false, needsLeft:true};
+      }
+      this.right = axis;
+      this.calibrated = true;
+      return {ok:true};
+    }
+
+    // Components are sines of angles in the local tangent plane. Opposite
+    // holds cancel an off-centre rest and distinguish a reversed grip.
+    static horizontalOffset(right, left) {
+      if (!right || !left) return null;
+      const unit = p => [Math.sin(p.x * RAD), Math.sin(p.y * RAD)];
+      const [rx, ry] = unit(right), [lx, ly] = unit(left);
+      const r = Math.hypot(rx, ry), l = Math.hypot(lx, ly);
+      if (!(Math.min(r, l) > Math.sin(8 * RAD)) || rx*lx + ry*ly > -.65*r*l) return null;
+      return Math.atan2(ry - ly, rx - lx) / RAD;
+    }
+
+    rotateAxes(degrees) {
+      if (!Number.isFinite(degrees) || Math.abs(degrees) > 180) return false;
+      const down = cross(this.neutral, this.right);
+      const a = degrees * RAD;
+      this.right = norm3(this.right.map((v, i) => v * Math.cos(a) + down[i] * Math.sin(a)));
+      this.calibrated = true;
+      return true;
     }
 
     // Tilt of the tip in degrees: x to the right, y downward (screen space).
@@ -333,7 +636,39 @@
     return Math.max(-1, Math.min(1, v));
   }
 
+  // Denoise the ~25 Hz tilt stream, independently of drawing/RAF frequency.
+  // A three-point median removes isolated spikes. A small rest zone, distance-
+  // dependent damping and a progressive response give fine aim near the centre.
+  class WandAim {
+    constructor() { this.reset(); }
+    reset() {
+      this.buffer = [];
+      this.last = null;
+      this.tilt = { x: 0, y: 0 };
+    }
+    update(tilt, now = performance.now()) {
+      if (this.last !== null && now - this.last > 350) this.buffer.length = 0;
+      const dt = this.last === null ? 40 : Math.min(80, Math.max(8, now - this.last));
+      this.last = now;
+      this.buffer.push(tilt);
+      if (this.buffer.length > 3) this.buffer.shift();
+      const result = {};
+      for (const axis of ["x", "y"]) {
+        const samples = this.buffer.map(t => t[axis]).sort((a,b) => a - b);
+        const next = samples.length === 3 ? samples[1] : tilt[axis];
+        const delta = next - this.tilt[axis];
+        const tau = 24 + 120 / (1 + (delta / 2.4) ** 2);
+        if (Math.abs(delta) > .32) this.tilt[axis] += delta * (1 - Math.exp(-dt / tau));
+        const angle = this.tilt[axis];
+        const magnitude = clamp01((Math.abs(angle) - .55) / (axis === "x" ? 31 : 24));
+        result[axis] = .5 + .5 * Math.sign(angle) * magnitude * (.76 + .24 * magnitude);
+      }
+      return result;
+    }
+  }
+
   root.MagicGesture = Object.freeze({
+    WandAim, MotionPose, WandPen, wandInk,
     GUIDES,
     resample,
     recognize,

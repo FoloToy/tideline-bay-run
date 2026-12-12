@@ -20,7 +20,15 @@ const mock=require('./race-pad-mock.cjs');
   }
   for(const [name,pose] of [['握法','center'],['左转','left'],['右转','right'],['加速','up'],['刹车','down']]){
     await button(name).click();assert.equal(await p.locator('.pose-art').getAttribute('data-pose'),pose);
-    assert.match(await p.locator('.pose-art svg').textContent(),/三键.*地面/);
+    const motion=pose==="center"?"grip":pose;
+    const model=p.locator(".pose-art .lesson-pose");
+    assert.equal(await model.getAttribute("data-motion"),motion);
+    assert(await model.locator("span").evaluate(async el=>{
+      const img=new Image();
+      img.src=getComputedStyle(el).backgroundImage.slice(5,-2);
+      await img.decode();
+      return img.naturalWidth===1600 && img.naturalHeight>=576;
+    }));
   }
   await button('握法').click();
   await p.evaluate(()=>{

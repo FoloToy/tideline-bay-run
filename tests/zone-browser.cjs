@@ -40,7 +40,7 @@ function mockPad(){
         setTimeout(()=>this.notify([1,1,this.slot,3|8|32|64|128|(this.mode===1||this.mode===2?16:0)]),5);
       }};
       this.gatt={connected:false,
-        connect:async()=>{if(!this.reachable)throw Error("unreachable");this.gatt.connected=true;
+        connect:async()=>{if(this.busy){this.busy=false;throw Error("Connection attempt failed");}if(!this.reachable)throw Error("unreachable");this.gatt.connected=true;
           return {getPrimaryService:async()=>({getCharacteristic:async id=>id===uuid(2)?this.input:this.out})};},
         disconnect:()=>{if(!this.gatt.connected)return;this.gatt.connected=false;this.subscribed=false;this.slot=0;
           setTimeout(()=>this.dispatchEvent(new Event("gattserverdisconnected")),0);}};
@@ -50,7 +50,8 @@ function mockPad(){
     exitPadMode(){this.reachable=false;this.gatt.disconnect();}
   }
   window.pad=new Pad();
-  Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>{window.pad.chooser++;return window.pad;},getDevices:async()=>[]}});
+  window.others=["B123","C456","D789"].map(id=>Object.assign(new Pad(),{id,name:"Passport-"+id}));
+  Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>{window.pad.chooser++;return window.nextPad || window.pad;},getDevices:async()=>[]}});
 }
 async function run(){
   const server=await serve(),base='http://127.0.0.1:'+server.address().port;
@@ -63,6 +64,8 @@ async function run(){
     await p.goto(base+'/motion/');
     const chip=p.locator('#chip-text'),cards=p.locator('.card');
     assert.equal(await cards.count(),4);
+    assert.equal(await p.locator("#newest").textContent(),"最近更新");
+    assert(await p.evaluate(()=>MotionGames.list.every((g,i,a)=>g.updatedAt>=g.released && (!i||g.updatedAt<=a[i-1].updatedAt))));
     const order=()=>cards.evaluateAll(nodes=>nodes.map(card=>card.dataset.game));
     assert.deepEqual(await order(),["magic","fishing","badminton","race"]);
     assert.equal(await chip.textContent(),'手柄未连接');
@@ -101,6 +104,15 @@ async function run(){
     assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
     await p.evaluate(()=>pad.key(0));assert.equal(await current(),1,'keys belong to the game while it claims the pad');
     if(shots)await p.screenshot({path:path.join(shots,'zone-game.png')});
+    for (const width of [720,780,975,1060,1180]) {
+      await p.setViewportSize({width,height:760});
+      const bar = await p.evaluate(()=>["#back","#tabs","#chip","#connect"].map(s=>{
+        const {left,top,right,bottom}=document.querySelector(s).getBoundingClientRect();
+        return {left,top,right,bottom};
+      }));
+      assert(bar.every((rect,i)=> rect.top>=0 && rect.bottom<=60 && rect.right<=width &&
+        (!i || rect.left>=bar[i-1].right)),JSON.stringify({width,bar}));
+    }
     /* Back releases the claim but keeps the link; the keys pick games again. */
     await p.locator('#back').click();
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
@@ -148,6 +160,56 @@ async function run(){
     await game.locator('#slot0.ready').waitFor();
     assert.deepEqual(await p.evaluate(()=>[pad.chooser,pad.subscriptions,window.gameChooser||0]),[1,1,0]);
     await p.setViewportSize({width:1180,height:760});
+    // Deliberately deny Bluetooth inside the iframe. All four slots must use the arcade picker.
+    await game.locator("#close").click();
+    await game.locator('[data-mode="four"]').click();
+    await game.locator("#link1").click(); // accidental P1 selection
+    await game.locator("#sheet").filter({hasText:"已分配"}).waitFor({timeout:3500});
+    assert(await p.evaluate(()=>pad.slot===1&&pad.gatt.connected));
+    await game.locator("#close").click();
+    await p.evaluate(()=>others[0].busy=true);
+    for(let i=1;i<=3;i++){
+      await p.evaluate(i=>window.nextPad=others[i-1],i);
+      await game.locator("#link"+i).click();
+      await p.waitForFunction(()=>window.gameChooser || nextPad.slot,null,{timeout:3500});
+      assert.equal(await p.evaluate(()=>window.gameChooser||0),0,"secondary pads must never open an iframe picker");
+      await p.waitForFunction(i=>others[i-1].slot===i%2+1,i);
+      await game.locator("#close").click();
+    }
+    assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
+    // Keep the exact four subscriptions when switching between games of different sizes.
+    const picks=await p.evaluate(()=>pad.chooser);
+    await p.route("**/api/session",route=>route.fulfill({json:{csrfToken:"local"}}));
+    const actions=[];
+    await p.route("**/api/motion/enrolments",route=>{
+      const {sn,action}=route.request().postDataJSON();actions.push(action);
+      return route.fulfill({json:{sn,stage:0,lessons:{}}});
+    });
+    const switchGame=async id=>{
+      await p.locator("#tabs [data-game="+id+"]").click();
+      await p.waitForFunction(id=>document.querySelector("iframe")?.contentDocument?.body?.dataset.game===id,id);
+    };
+    await switchGame("race");
+    await game.locator("#crew-count").filter({hasText:"4 / 4"}).waitFor({timeout:10000});
+    await switchGame("fishing");
+    await game.locator("#rod-device").filter({hasText:"A12B"}).waitFor({timeout:10000});
+    await p.waitForFunction(()=>others[0].slot===2&&!others[1].slot&&!others[2].slot,null,{timeout:5000});
+    await switchGame("magic");
+    await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor({timeout:9000});
+    await game.locator("#btn-connect-wand").click();
+    await game.locator("#duel-scores").waitFor({timeout:10000});
+    assert.equal(await game.locator("#p2-controls").isVisible(),false);
+    assert.equal(await game.locator("#room-create").count(),0);
+    assert(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.dual));
+    assert(actions.every(a=>a==="open"),"guest PK must not advance enrolment");
+    await switchGame("badminton");
+    await game.locator("[data-mode=four][aria-pressed=true]").waitFor({timeout:7500});
+    assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
+    assert.equal(await p.evaluate(()=>pad.chooser),picks);
+    await p.locator("#back").click();
+    await p.waitForFunction(()=>[pad,...others].every(d=>d.gatt.connected&&!d.slot),null,{timeout:4000});
+    await p.locator("#connect").click();
+    await p.waitForFunction(()=>[pad,...others].every(d=>!d.gatt.connected),null,{timeout:4000});
     /* #setup opens the guide (games and uploads link here); connecting from it pairs and clears the hash. */
     await p.goto(base+'/motion/index.html#setup');
     await guide.waitFor();

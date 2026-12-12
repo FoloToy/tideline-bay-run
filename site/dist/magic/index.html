@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../motion/play-ui.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css">
   <script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script>
 </head>
 <body data-game="magic">
@@ -19,6 +20,7 @@
     </div>
   </header>
 
+  <div id="wand-dot" hidden aria-hidden="true"></div>
   <main id="step-welcome" class="academy-lobby">
     <div class="play-title">
       <div>
@@ -33,6 +35,10 @@
       </div>
       <div class="play-tools">
         <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
+        <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
+        <button class="play-link" id="wand-lab" hidden data-en="Spell check">测手势</button>
+        <button class="play-link" id="wand-test" hidden data-en="Direction check">测方向</button>
+        <button class="play-link" id="wand-calibrate" hidden data-en="Calibrate wand">校准魔杖</button>
         <button class="play-link" id="btn-view-cert" hidden data-en="My wand">我的魔杖</button>
         <button class="play-link" data-audio-settings data-en="Audio">声音设置</button>
       </div>
@@ -52,9 +58,10 @@
           </div>
           <p id="mode-detail"></p>
           <div class="launch-actions">
-            <button id="btn-connect-wand" class="play-primary"></button>
+            <button id="watch-lesson" type="button">观看教学视频</button><button id="btn-connect-wand" class="play-primary"></button>
             <button id="btn-mouse-start" class="play-secondary"></button>
           </div>
+          <p id="wand-help" hidden data-en="Aim at a button and press the middle key. Top key to center.">光点对准按钮，按中键选择。上键回到屏幕中心。</p>
           <p id="bt-status" class="feedback" role="status"></p>
         </div>
       </section>
@@ -78,13 +85,19 @@
     <div class="room-layout">
       <div class="arena play-panel">
         <div id="duel-scores" class="duel-scores" hidden>
-          <div class="fighter"><div><b id="p1-name"></b><span id="p1-hp-text"></span></div><div class="bar-wrap"><i id="p1-hp-bar"></i></div><small id="p1-status"></small></div>
-          <div class="fighter"><div><b id="p2-name"></b><span id="p2-hp-text"></span></div><div class="bar-wrap"><i id="p2-hp-bar"></i></div><small id="p2-status"></small></div>
+          <div class="fighter"><div><b id="p1-name"></b><em class="wand-name" id="p1-wand"></em><span id="p1-hp-text"></span></div><div class="bar-wrap"><i id="p1-hp-bar"></i></div><small id="p1-status"></small></div>
+          <div class="fighter"><div><b id="p2-name"></b><em class="wand-name" id="p2-wand"></em><span id="p2-hp-text"></span></div><div class="bar-wrap"><i id="p2-hp-bar"></i></div><small id="p2-status"></small></div>
         </div>
         <div class="stage-wrap">
           <canvas id="world-canvas"></canvas>
           <canvas id="trail-canvas" aria-label="画咒区域" data-en-label="Gesture drawing area"></canvas>
+          <div id="wand-plaque" hidden aria-hidden="true"></div>
           <div id="dmg-layer" class="dmg-layer" aria-hidden="true"></div>
+          <div id="combat-overlay" hidden aria-hidden="true">
+            <div class="chain" id="chain-1" hidden><strong></strong><span data-en="HITS">连击</span><i></i></div>
+            <div class="chain" id="chain-2" hidden><strong></strong><span data-en="HITS">连击</span><i></i></div>
+            <div id="combat-call" hidden></div>
+          </div>
           <div id="duel-banner" class="duel-banner" hidden aria-live="polite">
             <div class="banner-vs"><b id="banner-me"></b><span>VS</span><b id="banner-them"></b></div>
             <strong id="banner-main"></strong>
@@ -152,16 +165,23 @@
           <button id="btn-lesson-skip" class="play-secondary" data-en="Skip this gesture">跳过这个手势</button>
         </section>
         <section id="step-choosing" class="play-panel panel hidden">
-          <div id="choose-trials" class="cal-steps"></div>
-          <h2 id="choose-line"></h2><p id="choose-sub"></p>
+          <div id="choose-trials" class="wand-grid"></div>
+          <h2 id="choose-line" aria-live="polite"></h2><p id="choose-sub"></p>
           <button id="btn-try-wand" class="play-primary" data-en="Give it a wave">挥杖试试</button>
+          <button id="btn-stop-replay" class="play-secondary" hidden data-en="Back to my wand">返回我的魔杖</button>
         </section>
         <section id="step-house" class="play-panel panel hidden">
           <h2 data-en="Choose your house">选择你的学院</h2><p id="house-sub"></p>
           <div id="house-banners" class="house-banners"></div>
         </section>
         <section id="step-wand-cert" class="play-panel panel hidden">
-          <h2 id="wand-title"></h2><p id="wand-spec"></p><div id="cert-house" class="cert-house"></div><p id="wand-persona"></p>
+          <div class="wand-heading"><span id="wand-family"></span><span id="wand-seal"></span></div>
+          <h2 id="wand-title"></h2><p id="wand-spec"></p><div id="cert-house" class="cert-house"></div>
+          <p id="wand-persona"></p>
+          <div class="bond-actions">
+            <button id="btn-replay-wand" class="play-secondary" data-en="Relive the bond">重温认主</button>
+            <button id="btn-cert-atlas" class="play-secondary" data-en="Wand book">魔杖图鉴</button>
+          </div>
           <div class="stat-row"><span data-en="Power">威力</span><span class="stat-bar"><i id="stat-power"></i></span><span id="stat-power-v"></span></div>
           <div class="stat-row"><span data-en="Precision">精准</span><span class="stat-bar"><i id="stat-prec"></i></span><span id="stat-prec-v"></span></div>
           <div class="stat-row"><span data-en="Bond">默契</span><span class="stat-bar"><i id="stat-aff"></i></span><span id="stat-aff-v"></span></div>
@@ -171,6 +191,13 @@
             <button id="btn-cert-pvp" class="play-secondary" data-en="Two-player duel">双人 PK</button>
           </div>
         </section>
+        <section id="step-wand-atlas" class="play-panel panel hidden">
+          <div class="wand-heading"><span id="atlas-family"></span><span id="atlas-number"></span></div>
+          <h2 id="atlas-title" aria-live="polite"></h2>
+          <p id="atlas-story"></p>
+          <div id="wand-atlas-list" class="wand-grid"></div>
+          <button id="btn-atlas-done" class="play-secondary"></button>
+        </section>
         <section id="practice-drawer" class="play-panel panel hidden">
           <div class="panel-heading"><h2 data-en="Spell practice">魔咒练习</h2><button id="toggle-guide" class="play-secondary play-small"></button></div>
           <div id="spell-list" class="spell-list"></div>
@@ -178,25 +205,20 @@
           <button id="btn-go-duel" class="play-primary" data-en="Enter the Dueling Club">进入决斗俱乐部</button>
         </section>
         <section id="duel-select-overlay" class="play-panel panel hidden">
-          <h2 id="friends-heading" data-en="Duel a friend">好友联机</h2>
-          <div id="room-entry">
-            <p data-en="Open the same regional site on both devices. Create a room and give your friend its six-digit code.">两台设备打开同一区服。一人开房，把六位房间码告诉朋友。</p>
-            <button id="room-create" class="play-primary" data-en="Create room">创建房间</button>
-            <form id="room-join-form">
-              <label for="room-code" data-en="Room code">房间码</label>
-              <div class="room-code-row"><input id="room-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="off" required>
-              <button id="room-join" class="play-secondary" data-en="Join room">加入房间</button></div>
-            </form>
-            <button id="room-resume" class="play-secondary" hidden></button>
+          <div id="combat-choice">
+            <h3 id="combat-title"></h3>
+            <div class="duel-modes" role="group" aria-labelledby="combat-title">
+              <button id="combat-live" aria-pressed="true" data-en="Live combos">连击对决</button>
+              <button id="combat-classic" aria-pressed="false" data-en="Classic turns">经典回合</button>
+            </div>
+            <p id="combat-explain"></p>
           </div>
-          <div id="room-wait" hidden><p data-en="Your room code">你的房间码</p><strong id="room-number"></strong>
-            <button id="room-cancel" class="play-secondary" data-en="Leave room">离开房间</button></div>
-          <p id="room-message" role="status"></p>
           <div id="duel-alternatives">
             <h3 data-en="Academy opponents">学院对手</h3><div id="rival-list" class="rival-list"></div>
           </div>
           <p id="local-hint"></p>
-          <button id="btn-pvp-local" class="play-secondary" data-en="2 players on this screen">双人同屏决斗</button>
+          <button id="btn-pvp-local" class="play-primary" data-en="2 players on this screen">双人同屏决斗</button>
+          <p id="room-message" role="status"></p>
         </section>
         <section id="duel-hud" class="play-panel panel hidden">
           <h2 id="duel-round"></h2>
@@ -204,7 +226,13 @@
           <p id="duel-hint"></p>
           <div id="gesture-rail-list" class="gesture-list"></div>
           <div id="p2-controls" hidden><h3 id="p2-hint"></h3><div id="duel-bottom" class="p2-spells"></div></div>
-          <details class="element-rules"><summary data-en="How the five elements work">五行对招规则</summary>
+          <details id="combat-rules" class="element-rules" hidden>
+            <summary data-en="Combos and counters">连招与反击</summary>
+            <p data-en="30 HP each. Hit again within 2.2 s to chain. A hit deals 2, repeating a spell deals 1. Change spells on every third hit for an extra point.">每人 30 点生命，2.2 秒内再次命中就能连击。普通命中伤 2 点，重复同招伤 1 点。每逢第 3、6、9… 击，换招再加 1 点。</p>
+            <p data-en="Chain for +1 damage in this order: shield → Z → down → right → circle → shield. A shield lasts 1.35 s or until you cast again. It reflects down, blocks Z and circle, and breaks against a right sweep.">上挑 → Z → 下压 → 右扫 → 圆 → 上挑，顺着相生顺序接招，命中加 1 点。上挑护盾持续 1.35 秒，挡一次攻击或再次出招后消失。它能反弹下压、挡住 Z 和圆，右扫可以破盾。</p>
+            <p data-en="Matching attacks cancel. Counter an incoming element or land a clean reply within 1.25 s of taking a 3+ hit chain to break it for 3 base damage.">同招相撞互相抵消。用克制招式命中，或挨到三连击后 1.25 秒内单独回击命中，可以打断对方连击，基础伤害为 3 点。</p>
+          </details>
+          <details id="classic-rules" class="element-rules"><summary data-en="How the five elements work">五行对招规则</summary>
             <p data-en="Both spells are revealed together. A spell that beats the other deals 3 damage and destroys it. Other pairs hit each other for 1.">双方同时亮招。克制对方的一招造成 3 点伤害，并打掉对方这招；其余组合互相命中，各伤 1 点。</p>
             <p data-en="Starshield never deals damage by itself. It blocks Thunder Snatch and Star Halo, throws Earth Seal back for 3, and only Starbolt breaks it.">星盾术本身不伤人：它挡住雷霆夺杖和星辉光环，把镇岳印反弹回去造成 3 点伤害，只怕流星击。</p>
             <p data-en="The same spell on both sides starts a halo clash. Wave the wand (or tap fast) for 4 seconds to push the halo across. The winner deals 2.">同招相撞进入光环对拼：4 秒内快速挥动魔杖（或连点画面）把光环推向对手，推过去的一方让对手 −2。</p>
@@ -218,18 +246,63 @@
     </div>
   </main>
 
+  <dialog id="lab-sheet" class="play-sheet" aria-labelledby="lab-heading">
+    <div class="play-sheet-head"><span data-en="Wand lab · This tab only">魔杖调试 · 仅本页</span><button id="lab-close" aria-label="关闭" data-en-label="Close">×</button></div>
+    <div class="lab-controls">
+      <button class="play-secondary play-small" id="lab-train" data-en="Sample ×3">采样 ×3</button>
+      <button class="play-secondary play-small" id="lab-verify" data-en="Retest ×5">验收 ×5</button>
+      <button class="play-secondary play-small" id="lab-focus" data-en="Z + circle ×5">Z 和圆 ×5</button>
+      <button class="play-secondary play-small" id="lab-level" data-en="Line check">横线对照</button>
+      <button class="play-secondary play-small" id="lab-reset" data-en="New round">新一轮</button>
+    </div>
+    <h2 id="lab-heading"></h2>
+    <p id="lab-guide"></p>
+    <div class="lab-charts">
+      <figure><figcaption data-en="Target">示范</figcaption><svg id="lab-model" viewBox="0 0 240 156" aria-hidden="true"></svg></figure>
+      <figure><figcaption data-en="Your stroke">你的轨迹</figcaption><svg id="lab-path" viewBox="0 0 240 156" aria-hidden="true"></svg></figure>
+    </div>
+    <p id="lab-feedback" role="status"></p>
+    <div id="lab-stats" class="lab-controls"></div>
+    <p id="lab-link"></p>
+    <p id="lab-replay"></p>
+    <details id="lab-details"><summary data-en="Recorded gestures">本轮记录</summary><pre id="lab-log"></pre></details>
+  </dialog>
+  <dialog id="wand-test-sheet" class="play-sheet" aria-labelledby="test-action">
+    <div class="play-sheet-head"><span id="test-progress"></span><button id="test-close" aria-label="关闭" data-en-label="Close">×</button></div>
+    <h2 id="test-action"></h2>
+    <p id="test-guide"></p>
+    <progress id="test-time" value="0" max="1"></progress>
+    <pre id="test-report"></pre>
+    <div id="test-controls">
+      <label><span data-en="Axis correction">方向修正</span> <input id="test-angle" type="number" step="0.1" min="-180" max="180" value="0"> °</label>
+      <button class="play-secondary play-small" id="test-apply" data-en="Preview">试用</button>
+      <button class="play-secondary play-small" id="test-save" data-en="Save for this wand" hidden>保存到本机</button>
+    </div>
+    <p id="test-status" role="status"></p>
+  </dialog>
   <dialog id="sheet" class="play-sheet" aria-labelledby="sheet-title">
     <div class="play-sheet-head"><h2 id="sheet-title"></h2><button id="close" aria-label="关闭" data-en-label="Close">×</button></div>
     <div id="grimoire-grid" class="grimoire-grid" hidden></div>
     <div id="bt-guide-modal" hidden><p id="bt-guide-reason"></p><button id="bt-use-mouse" class="play-primary"></button></div>
     <div id="device-actions" hidden><p id="device-name"></p><button id="btn-disconnect" class="play-secondary" data-en="Disconnect pad">断开手柄</button></div>
     <div id="voice-settings" hidden>
+      <div class="sound-section">
+        <h3 data-en="Duelling club">决斗俱乐部</h3>
+        <button id="music-toggle" class="play-secondary" role="switch"></button>
+        <label class="music-volume"><span data-en="Music volume">音乐音量</span>
+          <input id="music-level" type="range" min="0" max="100" step="1"><output id="level-label" for="music-level"></output>
+        </label>
+        <button id="commentary-toggle" class="play-secondary" role="switch"></button>
+        <button id="commentary-demo" class="play-secondary play-small" data-en="▶ Hear the commentator">▶ 试听解说 · 小何</button>
+      </div>
+      <h3 data-en="Academy voices">学院角色</h3>
       <button id="voice-toggle" class="play-secondary" role="switch"></button>
       <div class="voice-samples">
         <button class="play-secondary" data-audition="mentor" data-en="▶ Tutor · Charlotte">▶ 手势导师 · 小何</button>
         <button class="play-secondary" data-audition="keeper" data-en="▶ Wandkeeper · Alfred">▶ 选杖师 · 云舟</button>
       </div>
     </div>
+    <div id="duel-wands" hidden></div>
     <div id="pause-actions" class="panel-actions" hidden>
       <p id="result-detail" hidden></p>
       <button id="btn-resume" class="play-primary" data-en="Resume duel">继续决斗</button>
@@ -240,19 +313,23 @@
   </dialog>
   <script src="../badminton/assets/three.min.js"></script><script src="../motion/runtime.js"></script><script src="../motion/film.js"></script>
   <script src="../motion/i18n.js"></script>
-  <script src="../motion/games.js"></script>
+  <script src="../motion/pad-access.js"></script><script src="../motion/games.js"></script><script src="../motion/lessons.js"></script>
   <script src="../motion/pad-setup.js"></script>
   <script src="elements.js"></script>
+  <script src="combat.js"></script>
   <script src="spells.js"></script>
-  <script src="duel-room.js"></script>
   <script src="house-tally.js"></script>
   <script src="enrolment.js"></script>
   <script src="gesture.js"></script>
   <script src="pad-wand.js"></script>
   <script src="audio-tts.js"></script>
+  <script src="duel-audio.js"></script>
   <script src="meridian.js"></script>
+  <script src="wand-model.js"></script>
   <script src="world3d.js"></script>
   <script src="overlay2d.js"></script>
+  <script src="wand-lab.js"></script>
+  <script src="combat-view.js"></script>
   <script src="app.js"></script>
   <script src="../motion/play-shell.js"></script>
 </body>

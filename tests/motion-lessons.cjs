@@ -1,0 +1,41 @@
+/* Run on localhost only, without real controllers. Check the video, its layout
+   with the launch controls, localization and the return to the same lobby. */
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const base=process.env.ARCADE_URL||"http://127.0.0.1:8916/";
+assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:["--enable-unsafe-swiftshader"]});
+  try{
+    for(const [id,start] of [["race","go"],["badminton","play"],["fishing","start"],["magic","btn-connect-wand"]]){
+      for(const lang of ["zh","en"]){
+        const p=await browser.newPage({viewport:{width:1280,height:760}});
+        p.setDefaultTimeout(15000);
+        const errors=[];
+        p.on("pageerror",err=>errors.push(err.message));
+        await p.goto(base+(id==="race"?"":id+"/")+"?lang="+lang);
+        const t=p.locator("#watch-lesson");
+        assert(await t.count(),id+" needs a lesson");
+        assert.match(await t.innerText(),lang==="zh"?/观看教学视频/:/Watch tutorial/);
+        assert(!await p.evaluate(()=>!!document.querySelector("#lesson-movie")?.currentSrc));
+        if(id==="fishing")await p.click('button[data-mode="keyboard"]');
+        for(const width of [1280,390]){
+          await p.setViewportSize({width,height:width===390?844:760});
+          const [a,b]=await Promise.all([t.boundingBox(),p.locator("#"+start).boundingBox()]);
+          assert(a && b && a.x>=0 && a.x+a.width<=b.x+1 && Math.abs(a.y-b.y)<10 && b.x+b.width<width+2,JSON.stringify({id,lang,width,a,b}));
+          if(process.env.LESSON_QA && lang==="zh")await p.screenshot({path:process.env.LESSON_QA+"/"+id+"-"+width+".jpg",fullPage:true});
+        }
+        await t.click();
+        await p.waitForFunction(()=>document.querySelector("#lesson-movie").currentTime>.18);
+        const [seconds,file]=await p.evaluate(()=>{const v=document.querySelector("#lesson-movie");return [v.duration,v.currentSrc]});
+        assert(seconds>20&&file.endsWith("/"+id+(lang==="en"?"-en":"")+".mp4"));
+        await p.click("#close-lesson");
+        await p.waitForFunction(()=>document.querySelector("#lesson-movie").paused);
+        assert(await t.isVisible());
+        assert.deepEqual(errors,[]);
+        console.log(id,lang,Math.round(seconds)+"s", "video playback and desktop/mobile launch layout passed");
+        await p.close();
+      }
+    }
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

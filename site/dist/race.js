@@ -213,7 +213,7 @@
         return;
       }
       if(!race){
-        if(!edge)return;
+        if(!edge || MotionLessons.open)return;
         if(this!==pad){openGrid();return;}
         if(edge===2)garagePad.confirm();
         if(edge===4||edge===1)garagePad.turn(edge===4?-1:1);
@@ -517,7 +517,7 @@
     firmwareLinks();
   }
   function pairNow(link=panelPad){
-    if(!navigator.bluetooth||!window.isSecureContext){link.changed('error','请用桌面 Chrome 或 Edge 打开本地游戏或 HTTPS 网页。');return;}
+    if(!MotionPadAccess.available()){link.changed('error','请用桌面 Chrome 或 Edge 打开本地游戏或 HTTPS 网页。');return;}
     audio.unlock();link.pair();
   }
   function openTest(link=pad){panelPad=link;tester.reset();testSheet();}

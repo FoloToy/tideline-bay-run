@@ -16,6 +16,7 @@
       const link = document.createElement("a");
       link.dataset.game = game.id;
       link.textContent = game.short;
+      link.setAttribute("aria-label", game.title);
       if (game.id === body.dataset.game) link.setAttribute("aria-current", "page");
       else link.href = new URL("../" + game.page, scriptUrl).href;
       return link;
