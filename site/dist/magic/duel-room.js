@@ -90,17 +90,17 @@
     }
 
     schedule() {
-      clearTimeout(this.timer);
+      (root.MotionRuntime || root).clearTimeout(this.timer);
       const d = this.data;
       if (this.closed || !["playing", "waiting"].includes(d?.status)) return;
       // Poll quickly while a reveal or a clash is about to happen, so both screens stay in step.
       const urgent = d.clash || (d.status === "playing" && d.ready[0] !== d.ready[1]);
-      this.timer = setTimeout(() => this.sync(), urgent && this.delay === 1200 ? 300 : this.delay);
+      this.timer = (root.MotionRuntime || root).setTimeout(() => this.sync(), urgent && this.delay === 1200 ? 300 : this.delay);
     }
 
     async sync() {
       if (this.closed || this.syncing) return;
-      clearTimeout(this.timer);
+      (root.MotionRuntime || root).clearTimeout(this.timer);
       this.syncing = true;
       const move = this.pending;
       const clash = this.data?.clash;
@@ -144,7 +144,7 @@
     leave() {
       this.closed = true;
       this.pending = null;
-      clearTimeout(this.timer);
+      (root.MotionRuntime || root).clearTimeout(this.timer);
       this.forget();
       if (this.code && !["finished", "left"].includes(this.data?.status)) {
         return this.request(api + "/" + this.code + "/leave", {}).catch(() => {});

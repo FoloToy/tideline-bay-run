@@ -80,7 +80,18 @@ window.createOcean=function(scene,camera){
     float fine=exp(-dist*.022);
     vec2 micro=capillary(p,time,dist)*(.53+wind*.94);
     float distant=1.-smoothstep(95.,720.,dist);
-    vec2 slope=w.yz*mix(.035,1.,distant)+micro;
+    vec2 slope=w.yz*mix(.035,1.36,distant)+micro*1.46;
+    // Broad wind sheets survive sub-pixel filtering beyond the capillary band.
+    vec2 fetch=p*vec2(1.5,4.6)+vec2(.53,.9)*time;
+    vec2 shear=vec2(noise(fetch),noise(fetch*.53+micro*1.7))-.5;
+    vec2 grainUV=fetch*vec2(3.2,3.3)+micro*5.5;
+    shear+=vec2(noise(grainUV)-.5,noise(grainUV*1.6+time)-.5)*.66*(1.-smoothstep(.8,3.3,length(fwidth(grainUV))));
+    slope+=shear*(.19+wind*.09)*(1.-smoothstep(.35,2.8,length(fwidth(p))));
+    float front=time-impact;
+    vec2 radial=p-ripple.xz;
+    float r=length(radial);
+    float phase=r-2.65*front;
+    slope+=radial/max(.01,r)*.29*sin(phase*17.)*exp(-phase*phase*4.-max(0.,front)*1.52)*step(0.,front);
     vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
     vec3 v=normalize(eye-world);float nv=max(dot(n,v),0.);
     vec3 reflected=reflect(-v,n);reflected.y=max(.003,reflected.y);
@@ -88,10 +99,11 @@ window.createOcean=function(scene,camera){
     vec3 skySample=skyColor(skyMap,normalize(reflected),blur);
     vec3 sky=mix(vec3(.3,.43,.59),skySample,skyReady);
     float fres=.0204+.9796*pow(1.-nv,5.);
-    vec3 sun=normalize(vec3(-.52,.61,-.60));
+    vec3 sun=normalize(vec3(.49,.275,-1.));
     float faceLight=max(0.,dot(n,sun));
     float trough=smoothstep(-.59,.39,crest);
-    vec3 water=seaTint*(.48+trough*.47+faceLight*.35);
+    vec3 water=seaTint*vec3(.31,.77,.67)*(.35+trough*.6+faceLight*.46);
+    water+=vec3(.002,.109,.093)*fine*mix(.42,1.,trough);
     vec2 shoreUV=(p-vec2(-12.,-8.))/24.;float floorHeight=-4.;
     if(shoreReady>.5&&shoreUV.x>0.&&shoreUV.y>0.&&shoreUV.x<1.&&shoreUV.y<1.)floorHeight=texture2D(shoreMap,shoreUV).r*8.-4.;
     // The rock mesh writes depth and clips the water at the actual silhouette.
@@ -109,18 +121,19 @@ window.createOcean=function(scene,camera){
     // In daylight the submerged shelf carries a subdued cyan gradient,
     // while only the actual rocks determine surface transparency.
     float shelf=shoreReady*(1.-smoothstep(5.,24.,length(vec2(p.x*.92,p.y+4.))));
-    water=mix(water,shelfTint*(.36+faceLight*.76),max(shallow*.83,shelf*.18));
+    water=mix(water,shelfTint*(.36+faceLight*.76),max(shallow*.83,shelf*.32));
     float transmission=smoothstep(.10,.44,w.w)*smoothstep(.05,.46,crest)*(.3+.7*max(0.,dot(-v,sun)));
     water+=shelfTint*transmission*(.10+wind*.35);
     // A cooler reflected component avoids a milky grey cast in the middle
     // distance. At grazing angles the real horizon fades back in.
-    float reflectedStrength=fres*mix(.71,.57,wind);
+    float reflectedStrength=fres*mix(.9,.65,wind);
     vec3 reflectedColor=sky*skyTransmission*mix(reflectionTint,vec3(1.),smoothstep(.94,.997,fres)*.64);
     vec3 color=mix(water,reflectedColor,reflectedStrength);
     vec3 h=normalize(sun+v);
     float nh=max(dot(n,h),0.),rough=.035+wind*.038+.048*(1.-fine),a2=pow(rough,4.);
     float spec=a2/(3.14159*pow(nh*nh*(a2-1.)+1.,2.));
-    float highlight=min(4.,spec*.006)+pow(nh,40.)*.012;
+    float glints=pow(nh,1680.)*3.8+pow(nh,99.)*.087;
+    float highlight=(min(4.,spec*.002)+glints)*(1.-smoothstep(62.,260.,dist));
     color+=vec3(1.,.94,.84)*highlight*skyTransmission*exp(-dist*.007)*(1.-wind*.45);
     vec2 flow=p+vec2(.72,-.40)*time+micro*.9;
     float foamCells=noise(flow*1.9)*.59+noise(flow*5.3)*.29+noise(flow*13.)*.12;
@@ -145,7 +158,7 @@ window.createOcean=function(scene,camera){
     float radius=length(splashOffset*vec2(1.,.89));
     float ripples=exp(-pow((radius-age*2.65)*4.5,2.))+.44*exp(-pow((radius-age*1.65+.045)*5.3,2.));
     float spread=exp(-max(age,0.)*1.75)*step(0.,age)*mix(.38,1.,foamBreak);
-    color=mix(color,vec3(.65,.79,.8),ripples*spread*.37);
+    color=mix(color,vec3(.65,.79,.8),ripples*spread*.84);
     vec3 horizon=skyColor(skyMap,normalize(vec3(-v.x,.003,-v.z)),2.7);
     float haze=1.-exp(-dist*seaMist),farBlend=smoothstep(350.,2900.,dist);
     color=mix(color,horizon*mix(skyTransmission,1.,farBlend),mix(haze*.72,1.,farBlend)*skyReady);

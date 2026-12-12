@@ -161,7 +161,7 @@
       this.input = input;
       this.out = output;
       this.onNotify = e => {
-        if (gen === this.generation) this.handlePacket(e.target.value);
+        if (gen === this.generation && root.MotionRuntime?.running !== false) this.handlePacket(e.target.value);
       };
       input.addEventListener("characteristicvaluechanged", this.onNotify);
       if (!subscribed) await input.startNotifications();
@@ -171,7 +171,7 @@
       this.lastAck = performance.now();
       this.changed("connecting", T("蓝牙已连接，正在等待手柄回应…", "Bluetooth connected. Waiting for the controller…"));
       this.sendClaim();
-      this.timer = setInterval(() => {
+      this.timer = (globalThis.MotionRuntime || globalThis).setInterval(() => {
         if (performance.now() - this.lastAck > 8500) {
           if (this.hosted) getZone()?.trace?.("no-ack");
           this.close(T("蓝牙已连接，但手柄未回应。请退出并重新进入「体感手柄」后再试。", "No response from the controller. Reopen Motion Pad and try again."));
@@ -302,14 +302,17 @@
 
     close(message = T("未连接魔杖", "Wand not connected")) {
       ++this.generation;
-      clearInterval(this.timer);
+      (globalThis.MotionRuntime || globalThis).clearInterval(this.timer);
       clearTimeout(this.deadline);
       if (this.input && this.onNotify) {
         this.input.removeEventListener("characteristicvaluechanged", this.onNotify);
       }
       if (this.device) {
         if (this.lost) this.device.removeEventListener("gattserverdisconnected", this.lost);
-        if (this.hosted) {
+        if (root.MotionRuntime?.phase === "exited") {
+          // Native detach owns the slot and keeps the physical link alive.
+          this.input?.stopNotifications?.().catch(() => {});
+        } else if (this.hosted) {
           if (this.out && this.device.gatt.connected) {
             this.out.writeValueWithResponse(Uint8Array.of(1, 1, 0)).catch(() => {});
           }
@@ -326,7 +329,8 @@
       this.keys = 0;
       this.lastRaw = null;
       this.shakeEnergy = 0;
-      this.changed("idle", message);
+      if (root.MotionRuntime?.phase === "exited") this.phase="idle";
+      else this.changed("idle", message);
     }
   }
 
@@ -345,6 +349,14 @@
   };
   window.addEventListener("pagehide", () => PassportPad.leaveZone());
 
+  root.MotionRuntime?.manage({
+    resume(){
+      for(const link of zoneLinks)if(link.out){
+        link.lastAck=performance.now();link.sendClaim();
+      }
+    },
+    exit(){for(const link of zoneLinks)link.close();}
+  });
   root.MagicWandPad = ZoneAwareWandPad;
   root.PassportPad = PassportPad;
 })(typeof window !== "undefined" ? window : globalThis);

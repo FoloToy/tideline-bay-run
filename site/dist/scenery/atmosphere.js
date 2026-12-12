@@ -154,7 +154,7 @@ window.BayAtmosphere = (() => {
     geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('shelf',new T.Float32BufferAttribute(depth,1));
     geo.setIndex(indices);
     const uniforms={clock:{value:0},waveField:{value:slopes},skyTex:{value:sky},
-      sunDir:{value:new T.Vector3(105,148,-80).normalize()}};
+      sunDir:{value:new T.Vector3(72,53,-148).normalize()}};
     const mat=new T.ShaderMaterial({
       uniforms,side:T.FrontSide,
       vertexShader:`
@@ -235,7 +235,7 @@ window.BayAtmosphere = (() => {
       const sea=new T.Mesh(new T.PlaneGeometry(1550,1550),new T.MeshBasicMaterial({color:'#4e8994'}));
       sea.rotation.x=-Math.PI/2;sea.position.y=-2;probe.add(sea);
       const sun=new T.Mesh(new T.SphereGeometry(3,12,8),new T.MeshBasicMaterial({color:new T.Color(11.5,10.3,8.1),toneMapped:false}));
-      sun.position.set(105,148,-80).normalize().multiplyScalar(380);probe.add(sun);
+      sun.position.set(72,53,-148).normalize().multiplyScalar(380);probe.add(sun);
       const baker=new T.PMREMGenerator(renderer);
       try{pmremTarget=baker.fromScene(probe,.015,.1,1000);scene.environment=pmremTarget.texture;}
       finally{baker.dispose();sun.geometry.dispose();sun.material.dispose();sea.geometry.dispose();sea.material.dispose();}

@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const gameClock = window.MotionRuntime || window;
 
   const { SPELLS, AI_RIVALS, HOUSES, WOODS, CORES, byId, houseById, chooseWand } = window.MagicCatalog;
   const { recognize, WandCalibration, GUIDES } = window.MagicGesture;
@@ -45,7 +46,7 @@
   let stepRevision = 0;
 
   function cancelStep() {
-    clearTimeout(stepTimer);
+    gameClock.clearTimeout(stepTimer);
     stepRevision++;
   }
 
@@ -57,9 +58,9 @@
       cancelStep();
       callback();
     };
-    stepTimer = setTimeout(() => {
+    stepTimer = gameClock.setTimeout(() => {
       if (!speech) return advance();
-      stepTimer = setTimeout(advance, voiceGrace);
+      stepTimer = gameClock.setTimeout(advance, voiceGrace);
       speech.then(advance);
     }, delay);
   }
@@ -341,7 +342,7 @@
   // Hold the middle key to draw. A release shorter than 90 ms is a key bounce, not the end of the stroke.
   function padStroke(trigger, tilt) {
     if (trigger) {
-      clearTimeout(releaseTimer);
+      gameClock.clearTimeout(releaseTimer);
       releaseTimer = null;
       if (state.blockUntilRelease) return;
       if (!state.stroke) beginStroke("pad");
@@ -354,7 +355,7 @@
     } else {
       state.blockUntilRelease = false;
       if (state.stroke?.source === "pad" && !releaseTimer) {
-        releaseTimer = setTimeout(() => {
+        releaseTimer = gameClock.setTimeout(() => {
           releaseTimer = null;
           endStroke();
         }, 90);
@@ -946,7 +947,7 @@
     tally.refresh();
     persist();
     world.houseChosen(h.hex);
-    [392, 523, 659, 784].forEach((f, n) => setTimeout(() => AudioFX.playChime(f, 0.9, "sine", 0.09), n * 120));
+    [392, 523, 659, 784].forEach((f, n) => gameClock.setTimeout(() => AudioFX.playChime(f, 0.9, "sine", 0.09), n * 120));
     $("house-sub").textContent = sn
       ? T(`欢迎加入${L(h.name)}！你的设备 ${sn} 已计入学院人数。`, `Welcome to ${L(h.name)}! Device ${sn} now counts for your house.`)
       : T(`欢迎加入${L(h.name)}！（未连接设备，不计入人数）`, `Welcome to ${L(h.name)}! (No device, not counted)`);
@@ -1333,7 +1334,7 @@
 
   function cancelDual() {
     for (const input of state.duel?.inputs || []) {
-      clearTimeout(input.release);
+      gameClock.clearTimeout(input.release);
       input.points = [];
       input.release = null;
       input.held = false;
@@ -1374,7 +1375,7 @@
         input.start = performance.now();
         input.points = [];
       }
-      clearTimeout(input.release);
+      gameClock.clearTimeout(input.release);
       input.release = null;
       if (performance.now() - input.start > MAX_STROKE_MS) {
         input.points = [];
@@ -1384,7 +1385,7 @@
       input.points.push(input.calibration.tilt(sample));
       status.textContent = T("正在施法…", "Casting…");
     } else if (input.points.length && !input.release) {
-      input.release = setTimeout(() => {
+      input.release = gameClock.setTimeout(() => {
         input.release = null;
         if (state.duel !== duel || !canPlay(duel, side)) return;
         const result = recognize(input.points, null, { minSize: minSize("pad") });
@@ -1616,7 +1617,7 @@
     el.style.left = (p.x * 100).toFixed(1) + "%";
     el.style.top = (p.y * 100).toFixed(1) + "%";
     $("dmg-layer").appendChild(el);
-    setTimeout(() => el.remove(), 1300);
+    gameClock.setTimeout(() => el.remove(), 1300);
   }
 
   // Both spells fly at once. A clash reveal waits for the pushes; anything else plays straight through.
@@ -1903,7 +1904,7 @@
   });
 
   function cancelStroke() {
-    clearTimeout(releaseTimer);
+    gameClock.clearTimeout(releaseTimer);
     releaseTimer = null;
     state.stroke = null;
     state.blockUntilRelease = !!(prevKeys & KEY_MIDDLE);
@@ -1970,7 +1971,7 @@
   function requestFrame() {
     if (!frame) {
       prevTime = performance.now();
-      frame = requestAnimationFrame(loop);
+      frame = gameClock.requestAnimationFrame(loop);
     }
   }
   function loop(now) {
@@ -1982,8 +1983,25 @@
     if (DEBUG) renderDebug(null, null);
     world.step(dt);
     overlay.step(dt);
-    frame = requestAnimationFrame(loop);
+    frame = gameClock.requestAnimationFrame(loop);
   }
+  window.MotionRuntime?.manage({
+    enter(){
+      // Host media suspension only sees DOM audio elements.
+      if(!AudioFX.voice.isConnected){AudioFX.voice.hidden=true;document.body.append(AudioFX.voice);}
+    },
+    pause(){cancelStroke();resetHold(true);},
+    resume(){
+      prevTime=performance.now();
+      if (!$("game-room").hidden) requestFrame();
+      if (roomLink?.code) roomLink.sync();
+    },
+    exit(){
+      cancelStep();cancelStroke();AudioFX.stopVoice();
+      gameClock.closeAudio(AudioFX.ctx);
+      abandonRoom();frame=0;world?.lens?.dispose();world?.renderer?.dispose();
+    }
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       AudioFX.stopVoice();

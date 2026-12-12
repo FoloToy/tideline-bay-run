@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const gameClock = window.MotionRuntime || window;
   const $ = id => document.getElementById(id);
   const sheet = $("sheet"), content = $("sheet-content");
   const keys = new Set();
@@ -288,7 +289,7 @@
   }
   function drawDrill(now){
     const canvas=content.querySelector(".drill-court");
-    cancelAnimationFrame(drillFrame);drillFrame=0;
+    gameClock.cancelAnimationFrame(drillFrame);drillFrame=0;
     if(!canvas||!canvas.isConnected)return;
     const g=canvas.getContext("2d"),W=canvas.width,H=canvas.height;
     const left=58,right=W-58,top=14,net=H-34,half=(right-left)/2,mid=left+half;
@@ -318,7 +319,7 @@
       }
       g.globalAlpha=1;
     });
-    if(busy)drillFrame=requestAnimationFrame(drawDrill);
+    if(busy)drillFrame=gameClock.requestAnimationFrame(drawDrill);
   }
   $("court-drill").onclick=()=>showDrill(Math.max(0,pads.findIndex(p=>p.ready)));
   slots.forEach(i=>$("link"+i).onclick=()=>selectPad(i));
@@ -374,7 +375,7 @@
     else if (paused) resume(); else closeSheet();
   });
   function lobby() {
-    cancelAnimationFrame(raf); raf=0; active = false; paused = false; keys.clear();
+    gameClock.cancelAnimationFrame(raf); raf=0; active = false; paused = false; keys.clear();
     if (sheet.open) closeSheet(); syncScreens(); $("court").hidden = true; $("lobby").hidden = false; $("play").focus();
   }
   function start() {
@@ -399,7 +400,7 @@
       modal("<h2>无法启动 3D 球场</h2><p>请使用支持 WebGL 的浏览器，并在浏览器设置中启用图形加速，然后重新打开游戏。</p>");
       return;
     }
-    accumulator=0; lastPaint=previous=performance.now(); cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
+    accumulator=0; lastPaint=previous=performance.now(); gameClock.cancelAnimationFrame(raf); raf=gameClock.requestAnimationFrame(frame);
     $("pause").focus({preventScroll:true});
   }
   function matchMenu(mapping){
@@ -412,7 +413,7 @@
   }
   function pause(title="比赛暂停") {
     if (!active || paused || match.phase === "over") return;
-    paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); cancelAnimationFrame(raf);
+    paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); gameClock.cancelAnimationFrame(raf);
     modal('<h2>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
     const relink=document.createElement("button"); relink.id="relink";
     $("resume").after(relink);
@@ -424,7 +425,7 @@
     if (!active) return;
     if(!canPlay()){if(!sheet.open){paused=false;pause("手柄未就绪");}return;}
     closeSheet(); paused=false; lastPaint=previous=performance.now(); accumulator=0; enableAudio();
-    cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
+    gameClock.cancelAnimationFrame(raf); raf=gameClock.requestAnimationFrame(frame);
   }
   function finish() {
     syncScreens();
@@ -486,7 +487,7 @@
     const dt=Math.max(0,Math.min(.10,(now-lastPaint)/1000));lastPaint=now;
     advance(now);handleEvents();
     arena.render(match,dt); hud();
-    if (match.phase==="over") finish(); else raf=requestAnimationFrame(frame);
+    if (match.phase==="over") finish(); else raf=gameClock.requestAnimationFrame(frame);
   }
   $("play").onclick=start; $("pause").onclick=() => pause();
   $("sound").onclick=() => { sound=!sound; $("sound").textContent="音效 "+(sound?"开":"关"); $("sound").setAttribute("aria-pressed",sound); enableAudio(); };
@@ -517,5 +518,10 @@
     if(document.hidden) { keys.clear(); if(active && !paused) pause(); }
   });
 
+  window.MotionRuntime?.manage({
+    pause(){keys.clear();},
+    resume(){previous=lastPaint=performance.now();accumulator=0;},
+    exit(){active=false;paused=true;keys.clear();gameClock.closeAudio(audio);arena?.dispose();arena=null;}
+  });
   window.addEventListener("pagehide",()=>pads.forEach(p=>{if(p.device)p.close();}));
 })();

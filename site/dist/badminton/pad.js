@@ -116,7 +116,7 @@
             ({input,output}=shared);
           } else {
             const server=await device.gatt.connect();
-            if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device)device.gatt.disconnect(); return; }
+            if(gen!==this.generation) { if((!this.device || this.device!==device) && device!==zone?.device && window.MotionRuntime?.phase!=="exited")device.gatt.disconnect(); return; }
             const service=await server.getPrimaryService(uuid(1));
             input=await service.getCharacteristic(uuid(2));
             output=await service.getCharacteristic(uuid(3));
@@ -124,7 +124,7 @@
           if(gen!==this.generation)return;
           if(this.input && this.received)this.input.removeEventListener("characteristicvaluechanged",this.received);
           this.out=output; this.input=input;
-          this.received=e=>{if(gen===this.generation)this.packet(e.target.value);};
+          this.received=e=>{if(gen===this.generation && window.MotionRuntime?.running!==false)this.packet(e.target.value);};
           input.addEventListener("characteristicvaluechanged",this.received);
           if(!shared)await input.startNotifications();
           break;
@@ -146,7 +146,7 @@
       if(this.phase==="connecting")this.changed("connecting","已连上，正在确认手柄模式…");
       this.queue=Promise.resolve(); this.lastAck=performance.now(); this.lastPing=0;
       this.ping();
-      this.timer=setInterval(()=>{
+      this.timer=(globalThis.MotionRuntime || globalThis).setInterval(()=>{
         if(performance.now()-this.lastAck>8500) {if(this.hosted)zone.trace?.("no-ack");this.dropped("手柄响应超时，请重新连接");return;}
         this.ping();
       },2500);
@@ -238,11 +238,13 @@
     }
     // Release the GATT link and per-connection state. forget=false keeps the device label during retries.
     teardown(forget=true) {
-      ++this.generation; clearInterval(this.timer); clearTimeout(this.deadline);
+      ++this.generation; (globalThis.MotionRuntime || globalThis).clearInterval(this.timer); clearTimeout(this.deadline);
       if(this.input)this.input.removeEventListener("characteristicvaluechanged",this.received);
       if(this.device) {
         this.device.removeEventListener("gattserverdisconnected",this.lost);
-        if(this.hosted) { if(this.out && this.device.gatt.connected)this.out.writeValueWithResponse(Uint8Array.of(1,1,0)).catch(()=>{}); }
+        // The native bridge releases its own slot when detaching the WebView.
+        if(window.MotionRuntime?.phase==="exited")this.input?.stopNotifications?.().catch(()=>{});
+        else if(this.hosted) { if(this.out && this.device.gatt.connected)this.out.writeValueWithResponse(Uint8Array.of(1,1,0)).catch(()=>{}); }
         else if(this.device.gatt.connected)this.device.gatt.disconnect();
       }
       this.hosted=false;
@@ -296,6 +298,16 @@
       this.changed("idle",message);
     }
   }
+  window.MotionRuntime?.manage({
+    resume(){
+      for(const link of links)if(link.out){
+        link.lastAck=performance.now();link.ping();
+      }
+    },
+    exit(){
+      for(const link of links){link.stopRetry();link.teardown();link.phase="idle";}
+    }
+  });
   PadLink.W=Object.freeze({TEXT:1,NUMBER:2,BAR:3,METER:4,KEYS:5,GUARD:6});
   PadLink.SRC_ROLL=0x10; PadLink.SRC_PITCH=0x11;
   // The zone calls these when it switches games (pagehide also leaves) or reconnects.

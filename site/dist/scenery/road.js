@@ -54,7 +54,12 @@ window.BayRoad=(()=>{
     const map=loader.load(BayRoadTextures.color), normal=loader.load(BayRoadTextures.normal);
     map.colorSpace=T.SRGBColorSpace;
     for(const t of [map,normal]){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=anisotropy;}
-    const pavement=batch(meshMaterial({map,normalMap:normal,normalScale:new T.Vector2(.28,.28),roughness:.94}));
+    const pavement=batch(meshMaterial({map,normalMap:normal,normalScale:new T.Vector2(.23,.23),roughness:.58}));
+    // The display stays opaque. MRT-free surface tag for the reflection pass.
+    pavement.material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+        '#include <opaque_fragment>\ngl_FragColor.a=.54;');
+    };
     const paint=batch(meshMaterial({roughness:.86}));
     const hardware=batch(meshMaterial({metalness:.46,roughness:.47}));
     const signs=batch(meshMaterial({map:banner(),roughness:.78}));
@@ -85,7 +90,7 @@ window.BayRoad=(()=>{
     const n=720, step=len/n;
     for(let i=0;i<n;i++){
       const a=i*step,b=(i+1)*step;
-      ribbon(pavement,a,b,-width,width,0,'#adafb2',3.8,3.8);
+      ribbon(pavement,a,b,-width,width,0,'#7f838d',3.8,3.8);
       for(const side of [-1,1]){
         const from=side*width, curbed=Math.floor(i/3)%2===0?coral:chalk;
         ribbon(paint,a,b,side*(width-.24),side*(width-.11),.025,'#dedbc9');

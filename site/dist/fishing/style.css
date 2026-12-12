@@ -19,7 +19,7 @@ dialog{border-radius:16px;padding:26px 30px;background:#f2f1e9;box-shadow:0 25px
 header{height:82px;padding:18px 3.2%;gap:24px;text-shadow:0 1px 12px #071a2488}
 .brand{gap:9px}.brand svg{width:29px;height:29px;opacity:.82}.brand>span{font-family:"STZhongsong","Songti SC","SimSun",serif;font-size:24px;letter-spacing:.16em}.brand small{font-family:"Microsoft YaHei",sans-serif;font-size:8px;letter-spacing:.16em;color:#dbe6df;margin-top:4px}
 .location{font-size:10px;opacity:.72}.location span{display:none}nav{gap:2px}nav button{font-size:11px;padding:8px 9px;color:#eff3ed}
-.fishing-active header nav{opacity:.38;transition:opacity .25s}header nav:hover,header nav:focus-within{opacity:1}
+.fishing-active header nav{opacity:.94;transition:opacity .25s;background:#0b29487a;border-radius:12px;backdrop-filter:blur(12px)}header nav:hover,header nav:focus-within{opacity:1}
 .left,.right,.instruction,#performance{display:none}
 .center{position:fixed;left:50%;top:95px;width:min(440px,80vw);transform:translateX(-50%)}
 .badge{font-size:11px;font-weight:400;letter-spacing:.12em;border:0;background:#0d27312b;border-radius:20px;padding:6px 15px;backdrop-filter:blur(3px);color:#eff2e9;text-shadow:0 1px 6px #071a2488}

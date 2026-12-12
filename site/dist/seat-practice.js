@@ -43,7 +43,7 @@
         this.size.observe(this.art);
       }
       this.drawStep();
-      this.frame=requestAnimationFrame(t=>this.animate(t));
+      this.frame=(globalThis.MotionRuntime || globalThis).requestAnimationFrame(t=>this.animate(t));
     }
     get step(){return this.steps[this.index];}
     drawStep(){
@@ -95,7 +95,7 @@
         const amount=t<200?0:t<950?smooth((t-200)/750):t<1720?1:1-smooth((t-1720)/700);
         this.paint(amount);
       }
-      if(!this.done&&!this.stopped)this.frame=requestAnimationFrame(t=>this.animate(t));
+      if(!this.done&&!this.stopped)this.frame=(globalThis.MotionRuntime || globalThis).requestAnimationFrame(t=>this.animate(t));
     }
     input({valid,steer=0,throttle=0,edge=0,held=0,now=performance.now(),roll,pitch}={}){
       if(this.stopped||this.done||!Number.isFinite(now)||this.last!==null&&now<this.last)return;
@@ -188,7 +188,7 @@
       return ['练习 '+(this.index+1)+'/'+this.steps.length,s.lcd,
         this.keyboard?shortKey[s.id]:!this.dual&&s.id==='item'?'按下键用道具':!this.dual&&s.id==='grip'?'屏幕朝上':s.action];
     }
-    cleanup(){cancelAnimationFrame(this.frame);this.size?.disconnect();this.listeners.abort();}
+    cleanup(){(globalThis.MotionRuntime || globalThis).cancelAnimationFrame(this.frame);this.size?.disconnect();this.listeners.abort();}
     stop(){this.stopped=true;this.cleanup();this.root.remove();}
   }
   window.SeatPractice=SeatPractice;

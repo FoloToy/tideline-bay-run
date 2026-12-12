@@ -1,5 +1,6 @@
 (async () => {
   'use strict';
+  const gameClock = window.MotionRuntime || window;
   const $=id=>document.getElementById(id), catalog=GarageCars;
   const lists={model:catalog.models,paint:catalog.paints,kit:catalog.accessories};
   let saved={};
@@ -577,7 +578,7 @@
   };
   function stopPreview(){
     if(previewTimer===null)return;
-    clearInterval(previewTimer);previewTimer=null;
+    gameClock.clearInterval(previewTimer);previewTimer=null;
     audio.stop();audio.setMix(config);
     const play=$('engine-preview');
     if(play)play.textContent='试听引擎';
@@ -610,7 +611,7 @@
       if(!play.isConnected||sheetKind!=='sound'||!config.effects)return;
       stopPreview();audio.setMix({...config,music:false});audio.start();
       const began=performance.now();play.textContent='正在试听…';
-      previewTimer=setInterval(()=>{
+      previewTimer=gameClock.setInterval(()=>{
         const elapsed=(performance.now()-began)/1000;
         if(elapsed>=2.8){stopPreview();syncControls();return;}
         audio.update({speed:12+elapsed*8,steer:0,throttle:elapsed<2?.7:.1,boost:false,running:true});
@@ -668,7 +669,7 @@
     window.MotionGames?.recordPlay?.();
     racePads=crew||[school.ui.pad?.ready?school.ui.pad:pad];
     pad=racePads[0];
-    closeDialog();clearInput();audio.unlock();audio.start();cancelAnimationFrame(frame);
+    closeDialog();clearInput();audio.unlock();audio.start();gameClock.cancelAnimationFrame(frame);
     tutorialMode=kind==='tutorial';practice=kind==='practice'||tutorialMode;tutorialDone=false;practiceComplete=false;paused=false;lobbyInert(true);prevCars=null;goUntil=0;
     if(kind==='race'||kind==='tutorial'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
     $('race').classList.remove('boosting','pad-stale');
@@ -692,7 +693,7 @@
     $('race').hidden=false;document.body.style.overflow='hidden';$('practice-tools').hidden=!practice||tutorialMode;$('coach').hidden=!tutorialMode;
     document.querySelector('.place').hidden=practice;setText('lap-label',tutorialMode?'新手':practice?'单车练习':'圈数');
     $('pause').focus();course.start(race,config,entries);hud();syncPad();
-    accumulator=0;lastTime=performance.now();lastHud=screenTime=0;frame=requestAnimationFrame(loop);audio.tone(360,.08);
+    accumulator=0;lastTime=performance.now();lastHud=screenTime=0;frame=gameClock.requestAnimationFrame(loop);audio.tone(360,.08);
   }
   function saveReport(){
     if(!stats||stats.seconds<.25)return null;
@@ -713,7 +714,7 @@
   function tutorialEnd(completed){
     if(!race)return;
     if(completed!==undefined)tutorialDone=completed;
-    audio.stop();practiceComplete=true;paused=true;cancelAnimationFrame(frame);clearInput();$('coach').hidden=true;
+    audio.stop();practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();$('coach').hidden=true;
     dialog('practice-end',tutorialDone?'教学完成 🏁':'新手教学');syncPad();
     if(tutorialDone)para('转向、控速、道具你都试过了。');
     para('三圈定胜负。弯前收油，出弯加速。');
@@ -724,7 +725,7 @@
   function practiceEnd(){
     if(!practice||!race)return;
     if(tutorialMode){tutorialEnd();return;}
-    audio.stop();practiceComplete=true;paused=true;cancelAnimationFrame(frame);clearInput();BayDrivers.control(pad).seen=true;BayDrivers.save();dialog('practice-end','练习小结');syncPad();
+    audio.stop();practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();BayDrivers.control(pad).seen=true;BayDrivers.save();dialog('practice-end','练习小结');syncPad();
     const report=saveReport();
     const t=stats.tried;
     para('转向　'+(t.left?'✓ 左转':'左转待试')+'　'+(t.right?'✓ 右转':'右转待试'));
@@ -811,11 +812,11 @@
     syncValues(now);
     if(practice&&!tutorialMode&&race.time>=20){practiceEnd();return;}
     if(race.phase==='finished'){done();return;}
-    frame=requestAnimationFrame(loop);
+    frame=gameClock.requestAnimationFrame(loop);
   }
   function pause(reason=''){
     if(!race||race.phase==='finished'||paused)return;
-    audio.stop();paused=true;resumeReason=reason;cancelAnimationFrame(frame);clearInput();syncPad();pauseSheet();
+    audio.stop();paused=true;resumeReason=reason;gameClock.cancelAnimationFrame(frame);clearInput();syncPad();pauseSheet();
   }
   function pauseSheet(){
     dialog('pause','比赛暂停');syncPad();para(resumeReason||'回到赛道后从当前位置继续。');
@@ -827,10 +828,10 @@
       const missing=racePads.find(link=>!link.ready&&!startingGrid.seats[link.slot].keyboard);resumeReason=seatName(missing)+' 已断开，重连后继续。';manage(missing);return;
     }
     audio.unlock();audio.start();closeDialog();clearInput();paused=false;lastTime=performance.now();accumulator=0;
-    frame=requestAnimationFrame(loop);syncPad();$('pause').focus();
+    frame=gameClock.requestAnimationFrame(loop);syncPad();$('pause').focus();
   }
   function leave(){
-    audio.stop();cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
+    audio.stop();gameClock.cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
     racePads=[];pad=joined()[0]||pads[0];panelPad=pad;school.ui.pad=pad;BaySplit.clear($('race'));updateCrew();document.body.style.overflow='';syncPad();stand.draw();$('go').focus();
   }
   $('go').onclick=askStart;$('practice').onclick=()=>openGrid(true);$('pause').onclick=()=>pause();$('item').onclick=()=>useItem();
@@ -853,6 +854,15 @@
   });
   document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur',()=>{stopPreview();clearInput();if(!sheet.open)pause('窗口已切换，比赛进度已暂停。');});
+  window.MotionRuntime?.manage({
+    pause(){clearInput();stopPreview();},
+    resume(){lastTime=performance.now();accumulator=0;},
+    exit(){
+      paused=true;stopPreview();audio.stop();clearInput();
+      gameClock.closeAudio(audio.ctx);
+      course.lens?.dispose();course.r?.dispose();stand.r?.dispose();
+    }
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPreview();pause('离开页面时已暂停。');}});
   window.addEventListener('pagehide',()=>{stopPreview();audio.stop();for(const link of pads)if(link.device||link.retryDevice)link.close();});
 })();
