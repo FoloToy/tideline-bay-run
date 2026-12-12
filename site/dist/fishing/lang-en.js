@@ -4,6 +4,17 @@
   "use strict";
   if (!window.MotionI18n?.isEn) return;
   const DICT = {
+    "观察漂相，等有效吃口再扬竿打口；试饵、停顿和离开也会出现。": "Watch the float. Wait for a firm bite before lifting the rod. Fish may nibble or turn away.",
+    "空格": "Space", "按住扬竿，松开落竿。": "Hold to lift. Release to lower.",
+    "按住模拟每秒摇轮 1.4 圈；也可在海面滚动鼠标滚轮。": "Hold to reel at 1.4 turns per second or use the mouse wheel.",
+    "长按蓄力，松开抛竿；": "Hold to charge and release to cast.", "暂停。": "Pause.",
+    "这是玩法模拟，不能用于确认真实手柄已连接。": "Keyboard mode works without a connected pad.",
+    "这是玩法模拟，不能用于确认真实Pad Ready。": "Keyboard mode works without a connected pad.",
+    "松泄力会更容易出线；拧得太紧会增大断线风险。吃口每次随机，提前打口、错过窗口或一直举竿都不能自动中鱼。": "Loose drag lets more line out. Tight drag risks a break. Time each strike to the bite.",
+    "声音从电脑当前选择的扬声器或耳机播放。": "Uses your current speakers or headphones.",
+    "先用键鼠感受扬竿和收线的配合。": "Practise lifting and reeling with a keyboard and mouse.",
+    "一台手柄当鱼竿：记录两个姿势，按住上键收线，中键蓄力抛竿。": "Record both rod poses. Hold the top button to reel or the middle button to charge a cast.",
+    "连接两台手柄：鱼竿记录两个姿势，转轮自然画锥形圈会自动适应。": "Pair both pads. Record two rod poses, then turn the reel in small circles.",
     "钓点": "Spots", "图鉴": "Field Guide", "装备": "Tackle", "参数": "Stats", "收起参数": "Hide Stats", "全屏 ↗": "Fullscreen ↗",
     "声音 · 开": "Sound · On", "声音 · 关": "Sound · Off", "声音 · 点击开启": "Sound · Tap to enable",
     "← 体感游戏专区": "← Motion Arcade", "手柄已连接": "Pad Connected", "2 只手柄已就绪": "2 Pads Ready", "正在连接…": "Connecting…", "正在重连…": "Reconnecting…",

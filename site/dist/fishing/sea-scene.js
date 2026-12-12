@@ -462,7 +462,9 @@ class SeaScene{
  }
  gripPosition(lift,target){
   const frame=rodFraming(lift);
-  target.set(.20+frame*.035,2.46-frame*.195,7-frame*.30);
+  // Keep both hands on screen in portrait. Move the rod, reel and line together.
+  const portrait=clamp((1-this.camera.aspect)/.6,0,1);
+  target.set(.20+frame*.035-.103*portrait,2.46-frame*.195-.047*portrait,7-frame*.30);
   if(this.scenery.current==='offshore')this.scenery.groups.offshore.localToWorld(target);
   return target;
  }
