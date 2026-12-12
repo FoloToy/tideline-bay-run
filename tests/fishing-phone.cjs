@@ -27,6 +27,22 @@ const base=process.env.ARCADE_URL||'http://127.0.0.1:8916/';
           bounds[3]>=0 && bounds[4]<=height && bounds[5]<=width && bounds[6],
           JSON.stringify({lang,width,height,bounds}));
       }
+      if(lang==='en'){
+        const checkSetup=async()=>{
+          const labels=await setup.evaluate(d=>[d.innerText,...Array.from(d.querySelectorAll('select:not([hidden]) option'),o=>o.textContent)]);
+          assert.doesNotMatch(labels.join(' '),/[\u4e00-\u9fff]/);
+        };
+        for(const mode of ['single','dual','keyboard']){
+          await page.locator('[data-mode="'+mode+'"]').tap();
+          await checkSetup();
+        }
+        await page.selectOption('#fishing-method','lure');
+        for(const value of await page.locator('#lure-choice option').evaluateAll(options=>options.map(o=>o.value))){
+          await page.selectOption('#lure-choice',value);
+          await checkSetup();
+        }
+        await page.selectOption('#fishing-method','float');
+      }
       await page.locator('#start').tap({timeout:4500});
       await setup.waitFor({state:'hidden'});
       await page.locator('[data-graphics]').tap({timeout:4500});

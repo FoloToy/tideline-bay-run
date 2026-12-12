@@ -4,12 +4,41 @@
   "use strict";
   if (!window.MotionI18n?.isEn) return;
   const DICT = {
+    "听潮 · 深蓝之约 / 装备台": "Tide Call / Tackle",
+    "右手控竿，左手摇轮。把操作留给双手，把目光留给海。连接与校准在下方完成，游玩时可点「参数」查看详细状态。": "Rod in your right hand, reel in your left. Pair and calibrate below. Tap Stats while fishing for live readings.",
+    "手柄首页进入「体感手柄」（屏幕显示 Passport-XXXX），点下方连接并在蓝牙列表选择它；在专区里，鱼竿直接用专区已连接的手柄。连上后平放约一秒，等显示「体感就绪」，再记录握竿姿势。": "Open Gamepad on your pad and select its Passport-XXXX name when pairing. The arcade uses your connected pad as the rod. Lay it flat for a second and wait for motion to be ready.",
+    "单卡体感：一台手柄当鱼竿。扬起手柄前端扬竿；": "Lift the front of the pad to raise the rod. ",
+    "按住上键": "Hold the top button",
+    "收线（约每秒 1.4 圈）；": " to reel at 1.4 turns per second. ",
+    "按住中键": "Hold the middle button",
+    "蓄力、松开抛竿。再加一台手柄可切到「双卡体感」，左手画圈摇轮。": " to charge, then release to cast. With two pads, circle your left wrist to reel.",
+    "① 点击后离开鼠标，按平时拿竿的姿势向前平握；两秒后自动记起点。② 再点击，抬高手柄前端约45～70°，拿稳两秒记终点。不要只在水平方向转手腕。": "Tap ① and hold the pad level for two seconds. Tap ②, lift the tip 45–70° and hold for two seconds. Keep the tip pointing forwards.",
+    "摇轮动作：手腕锥形画圈。只转手腕，让手柄前端同方向画锥形圆圈两三圈，会自动学习。手动校准时先点①，再画圈，看到「已识别」后停下点②；过早确认也可以继续画圈重试。": "Rotate your wrist to trace two or three small circles in one direction. For manual calibration, tap ① and circle until recognised. Stop and tap ②. Keep circling if you need to try again.",
+    "就绪后点「去海边」，或按住鱼竿手柄中键蓄力、松开抛竿，约1.8秒满力。下键留给手柄本身（长按退出体感手柄），游戏不用。记录起点后需再完成终点；手柄断连或数据中断会暂停游戏。旧握姿会保留到新的两点记录成功。": "Tap To the Sea or hold the middle button for up to 1.8 seconds, then release to cast. Holding the bottom button exits Gamepad. A lost signal pauses play. Your grip stays saved until both new poses are recorded.",
+    "等待手柄实时数据及静止校准。": "Waiting for motion data. Lay the pad flat.",
+    "等待连接转轮手柄。": "Waiting for the reel pad.",
+    "等待实时数据。": "Waiting for motion data.",
+    "点击①，然后正常平握，倒计时两秒后自动记录。": "Tap ① and hold the pad level for two seconds.",
+    "手柄在线，正在校零：请平放一秒且不要按键。": "Connected. Lay the pad flat for one second with all buttons released.",
+    "已连接，尚未收到实时数据；可点「重新连接转轮」。": "Connected but no data yet. Tap Reconnect Reel to retry.",
+    "已识别摇轮，可停下后点②确认。": "Reel recognised. Stop and tap ②.",
+    "正在采集：只转手腕，让手柄前端同向画圆两三圈；过早确认可继续画圈再试。": "Recording. Draw two or three circles in the same direction with the pad tip.",
+    "自然画圆两三圈会自动学习；也可点①手动采集。": "Circle two or three times to calibrate automatically, or tap ① to start manually.",
+    "鱼竿校准完成，可以开始钓鱼。": "Rod calibrated. Ready to fish.",
+    "起点已记录。点击②后把手柄前端扬高，倒计时结束时拿稳。": "Start recorded. Tap ②, lift the tip and hold it still.",
+    "现在只转手腕，让手柄前端连续画圆两三圈，快慢可自然变化。": "Rotate your wrist to trace two or three circles at your own pace.",
+    "摇轮校准完成，已识别收线方向。反向或停止时不会收线。": "Reel calibrated. Turn in the same direction to retrieve line.",
+    "铁板": "Metal jig", "沉水米诺": "Sinking minnow", "沉水铅笔": "Sinking pencil", "水面铅笔": "Surface pencil", "波爬": "Popper",
+    "短促扬竿，收回余线；抽、收、停，让铁板下沉飘落。": "Lift sharply, reel in the slack and pause to let the jig flutter down.",
+    "匀速收线，穿插一两下短抽与停顿，模拟受伤的小鱼。": "Reel steadily with an occasional twitch and pause to mimic an injured fish.",
+    "轻抽、停顿、再收线；也可以倒数下沉后慢收。": "Twitch, pause and reel. Try counting down as it sinks, then reel slowly.",
+    "保持收回余线，以连续小幅短抽带出左右“狗步”。": "Keep the line taut and twitch in short bursts to make the lure dart from side to side.",
+    "短促拉动，让杯口打水花，再稍作停顿后重复。": "Give a quick tug to splash the surface, pause briefly and repeat.",
     "观察漂相，等有效吃口再扬竿打口；试饵、停顿和离开也会出现。": "Watch the float. Wait for a firm bite before lifting the rod. Fish may nibble or turn away.",
     "空格": "Space", "按住扬竿，松开落竿。": "Hold to lift. Release to lower.",
     "按住模拟每秒摇轮 1.4 圈；也可在海面滚动鼠标滚轮。": "Hold to reel at 1.4 turns per second or use the mouse wheel.",
     "长按蓄力，松开抛竿；": "Hold to charge and release to cast.", "暂停。": "Pause.",
     "这是玩法模拟，不能用于确认真实手柄已连接。": "Keyboard mode works without a connected pad.",
-    "这是玩法模拟，不能用于确认真实Pad Ready。": "Keyboard mode works without a connected pad.",
     "松泄力会更容易出线；拧得太紧会增大断线风险。吃口每次随机，提前打口、错过窗口或一直举竿都不能自动中鱼。": "Loose drag lets more line out. Tight drag risks a break. Time each strike to the bite.",
     "声音从电脑当前选择的扬声器或耳机播放。": "Uses your current speakers or headphones.",
     "先用键鼠感受扬竿和收线的配合。": "Practise lifting and reeling with a keyboard and mouse.",
@@ -52,6 +81,20 @@
     "随潮寻鱼": "Searching the tide", "海钓装备就绪": "Tackle ready", "点击「抛竿」，开始今天的第一尾鱼。": "Press Cast for your first fish today."
   };
   const PATTERNS = [
+    [/^还有(\d+)秒：抬高手柄前端，保持扬竿姿势$/, "Keep the tip raised for $1 s"],
+    [/^还有(\d+)秒：正常平握，保持起点姿势$/, "Hold level for $1 s"],
+    [/^起点已记录 · 当前相差(\d+)°。点击②后扬起，需至少20°。$/, "Start saved. Angle $1°. Tap ② and lift at least 20°."],
+    [/^鱼竿已就绪 · 行程(\d+)°。重校失败时保留原握姿。$/, "Rod ready · $1° travel. Your previous grip stays saved until recalibration succeeds."],
+    [/^转轮已就绪 · ([\d.]+)圈\/秒，停手或反向不收线。$/, "Reel ready · $1 turns/s. Stop or reverse to pause."],
+    [/^(.+) · 体感就绪$/, "$1 · Motion ready"],
+    [/^(.+) · 已连接，请平放一秒$/, "$1 · Connected. Lay flat for one second."],
+    [/^(.+) · 已连接，等待数据$/, "$1 · Connected. Waiting for data."],
+    [/^(.+) · 固件过旧，请升级默认固件$/, "$1 · Update the default firmware."],
+    [/^(.+) 已连接为鱼竿。已沿用上次的握姿。$/, "$1 connected as the rod. Previous grip restored."],
+    [/^(.+) 已连接为鱼竿。请平放手柄一秒，然后完成鱼竿校准。$/, "$1 connected. Lay it flat for a second, then calibrate the rod."],
+    [/^(.+) 已连接为转轮。请平放手柄一秒，然后完成转轮校准。$/, "$1 connected. Lay it flat for a second, then calibrate the reel."],
+    [/^两秒后自动记录平握起点。.*$/, "Hold the pad level. Recording in two seconds."],
+    [/^两秒后自动记录扬竿终点。.*$/, "Hold the tip raised. Recording in two seconds."],
     [/^蓄力 (\d+)% · 松开抛竿$/, "Charging $1% · release to cast"],
     [/^(\d+) 尾$/, "$1 fish"],
     [/^([\d.]+) 圈\/s$/, "$1 turns/s"],
@@ -62,7 +105,9 @@
   function translate(text) {
     const trimmed = text.trim();
     if (!trimmed || !/[\u4e00-\u9fff]/.test(trimmed)) return text;
-    if (DICT[trimmed]) return text.replace(trimmed, DICT[trimmed]);
+    // The shared vocabulary may already have translated part of a sentence.
+    const key = trimmed.replaceAll("Gamepad", "体感手柄").replaceAll("Pad Ready", "手柄已连接");
+    if (DICT[key]) return text.replace(trimmed, DICT[key]);
     for (const [pattern, out] of PATTERNS) if (pattern.test(trimmed)) return text.replace(trimmed, trimmed.replace(pattern, out));
     return text;
   }
