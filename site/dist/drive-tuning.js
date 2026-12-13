@@ -174,6 +174,25 @@
     return {steer:floor('steerDegrees'),throttle:p.dual ? floor('throttleDegrees') : 2};
   }
 
+  // A separate quiet window per wheel. Never infer straight ahead from a
+  // single packet (the pad is often still being picked up when it connects).
+  function restingGrip() {
+    const frames=[];
+    function add(sample) {
+      if (!validPacket(sample,true)) return;
+      if (Math.abs(sample.roll)>18 || Math.abs(sample.pitch)>28) { frames.length=0; return; }
+      const prev=frames.at(-1);
+      if (prev && (sample.at-prev.at>205 || length(offset(sample,prev,true))>4)) frames.length=0;
+      frames.push(sample);
+      while(frames.length>64 || sample.at-frames[0].at>660)frames.shift();
+    }
+    function read(now=nowTime()) {
+      if(frames.length<4 || now-frames.at(-1).at>200 || frames.at(-1).at-frames[0].at<400)return null;
+      return measure(frames,true)?.center || null;
+    }
+    return {add,read};
+  }
+
   function begin(dual=true) {
     dual=dual===true;
     const names=POSES.slice(0,dual?5:3), poses={},axes={};
@@ -195,7 +214,7 @@
       if(invalid)return issue('invalid','等待手柄恢复有效的体感数据。');
       if(!finite(now)||now<lastAt||now-lastAt>STALE_MS)
         return issue('stale','等待新的手柄数据。');
-      if(frames.length<12 || frames.at(-1).at-frames[0].at<HOLD_MS)
+      if(frames.length<6 || frames.at(-1).at-frames[0].at<HOLD_MS)
         return issue('hold','保持这个姿势约 0.6 秒。');
       const reading=measure(frames,dual);
       if(!reading)return issue('moving','手柄仍在移动，稳住后再记录。');
@@ -228,5 +247,5 @@
     return {add,status,capture};
   }
 
-  return Object.freeze({defaults,settings,horizontalPose,begin,profile,baseline,recenter,summary,map});
+  return Object.freeze({defaults,settings,horizontalPose,restingGrip,begin,profile,baseline,recenter,summary,map});
 });

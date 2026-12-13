@@ -443,7 +443,7 @@
       this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
       this.lift = 0; this.rate = 0; this.buttons = 0; this.ready = false;
       this.reelCalibrated = false; this.rodCalibrated = false;
-      this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];
+      this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];this.lastVector=null;
       this.rawLift=0;this.liftVelocity=0;this.strikeSerial=0;this.lastStrikeTime=-Infinity;this.sensorClock=0;
       this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';this.spinHistory=[];
       this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
@@ -476,8 +476,15 @@
       const magnitude = Math.hypot(x, y, z);
       if (magnitude > .75 && magnitude < 1.25) {
         const vector = [x / magnitude, y / magnitude, z / magnitude];
-        this.poseSamples.push({time:now,vector,speed:Math.hypot(...frame.gyro)});
-        while(this.poseSamples.length&&now-this.poseSamples[0].time>400)this.poseSamples.shift();
+        // Count elapsed time on valid notifications. Dual BLE streams can
+        // deliver fewer than five samples in the old 250 ms window.
+        this.lastVector=vector;
+        const previous=this.poseSamples.at(-1);
+        const speed=Math.hypot(...frame.gyro);
+        if (previous && (now-previous.time>230 || previous.vector.reduce((a,x,i)=>a+x*vector[i],0)<Math.cos(6*Math.PI/180))) this.poseSamples=[];
+        if (speed>32) this.poseSamples=[];
+        else this.poseSamples.push({time:now,vector,speed});
+        while(this.poseSamples.length && (now-this.poseSamples[0].time>580 || this.poseSamples.length>80))this.poseSamples.shift();
         const along = vector.reduce((s, v, i) => s + v * this.rodTangent[i], 0);
         const target = clamp(Math.asin(clamp(along,-1,1)) / this.rodSpan, 0, 1);
         const previousRaw=this.rawLift??this.lift;
@@ -492,6 +499,14 @@
       this.rate = this.reelGesture==='cone'?this.orbit.calibrated&&this.orbit.rate>.05?this.orbit.rate:this.orbitFallback.calibrated?this.orbitFallback.rate:this.orbit.rate:this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
       return true;
     }
+    // UI stays in its current step through a bad packet. A bad packet
+    // never counts toward a hold, a cast or an in-game button edge.
+    recent(now) { return now-this.lastGood < 350; }
+    steadyProgress() {
+      const poses=this.poseSamples;
+      if (!poses.length) return 0;
+      return Math.min(1, (poses.at(-1).time-poses[0].time)/320,poses.length/3);
+    }
     captureRod(raised = false, averaged = false) {
       if (!this.last) throw new Error('请先连接鱼竿手柄');
       if (!this.ready) throw new Error('已收到数据，但静止校准尚未完成；请将工卡放桌面静置两秒');
@@ -500,8 +515,8 @@
       if (mag < .8 || mag > 1.2) throw new Error('请保持手柄静止后重试');
       let vector = [x / mag, y / mag, z / mag];
       if(averaged){
-        const poses=this.poseSamples.filter(p=>this.received-p.time<=250);
-        if(poses.length<5||poses.at(-1).speed>20||poses.some(p=>p.speed>25))throw Error('请拿稳工卡约半秒，再点击记录；不必放回桌面');
+        const poses=this.poseSamples;
+        if(this.steadyProgress()<1 || poses.at(-1).time!==this.received)throw Error('请拿稳手柄约半秒');
         vector=[0,1,2].map(i=>poses.reduce((sum,p)=>sum+p.vector[i],0)/poses.length);
         const length=Math.hypot(...vector);vector=vector.map(x=>x/length);
         if(poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)))throw Error('姿势还在变化，请拿稳后重试');

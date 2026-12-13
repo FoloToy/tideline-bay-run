@@ -149,13 +149,22 @@
       this.build={model:model.id,paint:model.paint,kit:'stock'};
     }
     resetLink(){this.clearDrive();this.claim=0;}
-    clearDrive(){this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
+    clearDrive(){this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
     get ready(){return this.phase==='paired'&&!!(this.flags&16)&&!(this.flags&4);}
     get sample(){return {roll:this.angle,pitch:this.dual?this.pitch:null,valid:this.valid,at:this.sampleAt};}
     ping(){return this.write(this.claim?[1,1,this.wireSlot,this.claim]:[1,1,this.wireSlot]);}
     recall(){
       this.savedProfile=this.ready?DriveTuning.profile(BayDrivers.control(this).profile):null;
       this.baseProfile=this.savedProfile||null;this.center=null;
+    }
+    centerAtRest(){
+      const rest=this.ready && this.dual && this.rest.read();
+      if(!rest)return false;
+      // A session offset is temporary. Keep the driver's saved steering
+      // axes and pedal ranges intact, even if players swap seats.
+      this.baseProfile=DriveTuning.recenter(this.savedProfile || DriveTuning.baseline(true),rest.roll,rest.pitch);
+      this.center=rest.roll;
+      return true;
     }
     recenter(){
       if(!this.valid||performance.now()-this.sampleAt>320)return false;
@@ -186,7 +195,11 @@
       const wireRoll=v.getInt16(1,true)/100;
       const pose=dual?DriveTuning.horizontalPose(wireRoll,v.getInt16(3,true)/100):{roll:wireRoll,pitch:0};
       this.sampleAt=performance.now();this.valid=v.getUint8(dual?6:4)===1&&!!pose&&Math.abs(pose.roll)<=90;
-      if(this.valid){this.angle=pose.roll;this.pitch=pose.pitch;}
+      if(this.valid){
+        this.angle=pose.roll;this.pitch=pose.pitch;
+        this.lastPose=this.sample;
+        if(dual && !race && !this.held)this.rest.add(this.lastPose);
+      }
       if(this.valid&&this.center===null){
         // Pairing can finish while the driver is lifting the controller off the desk.
         // Only a deliberate recenter or calibration changes the upright wheel neutral.
@@ -204,7 +217,7 @@
         return;
       }
       if(sheetKind==='school'&&school.mode==='capture'){
-        if(this===school.ui.pad)school.captureFrame(this.sample,edge===(dual?2:4));
+        if(this===school.ui.pad && this.valid)school.captureFrame(this.sample,edge===(dual?2:4));
         return;
       }
       if(sheetKind){
@@ -222,16 +235,18 @@
       const seat=racePads.indexOf(this);
       if(seat>=0&&!this.ignoreHeld&&(this.held&4)&&!(old&4))useItem(seat);
     }
-    driveInput(){
+    driveInput(signal=this.signals()){
       const neutral={steer:0,gas:0};
       if(!this.ready||this.ignoreHeld||performance.now()-this.sampleAt>320)return neutral;
-      const signal=this.signals();
       return {steer:this.held&1?-1:this.held&2?1:signal.steer,gas:signal.throttle};
     }
     signals(){
       const neutral={valid:false,steer:0,throttle:0,steerDegrees:0,throttleDegrees:0};
-      if(!this.ready||!this.baseProfile||!this.valid||performance.now()-this.sampleAt>320)return neutral;
-      const s=DriveTuning.map(this.baseProfile,this.sample,BayDrivers.current().settings,performance.now());
+      // Bridge an isolated invalid notification without refreshing its
+      // timestamp. A stalled or disconnected wheel always coasts.
+      const now=performance.now();
+      if(!this.ready || !this.baseProfile || !this.lastPose || (!this.valid && now-this.lastPose.at>140))return neutral;
+      const s=DriveTuning.map(this.baseProfile,this.lastPose,BayDrivers.current().settings,now);
       if(!this.dual&&config.reverse&&!this.savedProfile){s.steer=-s.steer;s.steerDegrees=-s.steerDegrees;}
       return s;
     }
@@ -314,13 +329,13 @@
     dialog('driver','新车手');para('每位车手在这台电脑上单独保存校准和灵敏度。');
     const input=document.createElement('input');input.className='driver-name-input';input.maxLength=24;
     input.placeholder='车手 '+(BayDrivers.list.length+1);input.setAttribute('aria-label','车手名称');body.append(input);
-    const create=()=>{BayDrivers.add(input.value);driverList();pad.recall();closeDialog();};
+    const create=()=>{BayDrivers.add(input.value);driverList();pads.forEach(p=>p.recall());closeDialog();};
     button(actions(),'保存车手',create,true);input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)create();};input.focus();
   }
   driverList();
   $('driver-list').onchange=e=>{
     if(e.target.value==='new'){driverList();newDriver();return;}
-    BayDrivers.select(Number(e.target.value));driverList();pad.recall();
+    BayDrivers.select(Number(e.target.value));driverList();pads.forEach(p=>p.recall());
   };
   $('race-pace').onchange=e=>{BayDrivers.current().pace=e.target.value;BayDrivers.current().paceChosen=true;BayDrivers.save();};
   $('driving-school').onclick=()=>{school.ui.pad=pad;school.intro(false);};
@@ -767,12 +782,11 @@
     accumulator+=Math.min(.20,Math.max(0,(now-lastTime)/1000));lastTime=now;
     const keyboard=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
     const finger=[...fingers.values()].reduce((a,b)=>a+b,0);
-    const sig=pad.signals(),fresh=pad.ready&&!pad.ignoreHeld&&performance.now()-pad.sampleAt<320;
-    const keySteer=fresh?(pad.held&1?-1:pad.held&2?1:0):0;
-    const input=keyboard||finger||keySteer||(fresh?sig.steer:0);
+    const sig=pad.signals(),driverInput=pad.driveInput(sig);
+    const input=keyboard||finger||driverInput.steer;
     const keySpeed=Number(keys.has('arrowup')||keys.has('w'))-Number(keys.has('arrowdown')||keys.has('s'));
     const fingerSpeed=[...pedals.values()].reduce((a,b)=>a+b,0);
-    const gas=keySpeed||fingerSpeed||(fresh?sig.throttle:0);
+    const gas=keySpeed||fingerSpeed||driverInput.gas;
     const extraInputs=racePads.slice(1).map(link=>link.driveInput());
     const oldCount=Math.ceil(race.countdown),oldItem=race.item,oldPhase=race.phase;
     let simulated=0;

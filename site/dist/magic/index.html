@@ -8,7 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../motion/play-ui.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css">
+  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><script src="../motion/theme-sync.js"></script>
   <script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script>
 </head>
 <body data-game="magic">
@@ -38,7 +38,8 @@
         <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
         <button class="play-link" id="wand-lab" hidden data-en="Spell check">测手势</button>
         <button class="play-link" id="wand-test" hidden data-en="Direction check">测方向</button>
-        <button class="play-link" id="wand-calibrate" hidden data-en="Calibrate wand">校准魔杖</button>
+        <button class="play-link" id="wand-calibrate" hidden data-en="Calibrate P1">校准 P1</button>
+        <button class="play-link" id="wand-calibrate-p2" hidden data-en="Calibrate P2">校准 P2</button>
         <button class="play-link" id="btn-view-cert" hidden data-en="My wand">我的魔杖</button>
         <button class="play-link" data-audio-settings data-en="Audio">声音设置</button>
       </div>
@@ -140,7 +141,7 @@
           <line x1="40" y1="134" x2="96" y2="148" stroke="#ffb54a" stroke-dasharray="3 3"/>
           <text x="4" y="130" class="fig-label gold" data-en="Thumb holds the middle key">大拇指按住中间键</text>
           <line x1="200" y1="226" x2="124" y2="180" stroke="#ff7a66" stroke-dasharray="3 3"/>
-          <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Not the bottom OK key">不用按最下面的 OK 键</text>
+          <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Or tap OK briefly">也可短按底部 OK</text>
           <text x="236" y="256" text-anchor="end" class="fig-label muted" data-en="(hold 3 s = leave Gamepad mode)">（按住 3 秒会退出手柄模式）</text>
         </svg></div>
           <div id="grip-steps" class="cal-steps"></div>
@@ -151,6 +152,7 @@
           </div>
           <p id="grip-feedback" class="feedback" role="status"></p>
           <div class="panel-actions">
+            <button id="btn-grip-center" class="play-primary" data-en="Record center">记录中心</button>
             <button id="btn-grip-next" class="play-primary hidden" data-en="Learn the gestures">开始学手势</button>
             <button id="btn-grip-redo" class="play-secondary hidden" data-en="Recalibrate">重新校准</button>
             <button id="btn-grip-flip" class="play-secondary hidden" data-en="Arrows reversed?">方向不对？</button>
@@ -313,7 +315,7 @@
   </dialog>
   <script src="../badminton/assets/three.min.js"></script><script src="../motion/runtime.js"></script><script src="../motion/film.js"></script>
   <script src="../motion/i18n.js"></script>
-  <script src="../motion/pad-access.js"></script><script src="../motion/games.js"></script><script src="../motion/lessons.js"></script>
+  <script src="../motion/zero.js"></script><script src="../motion/pad-access.js"></script><script src="../motion/games.js"></script><script src="../motion/lessons.js"></script>
   <script src="../motion/pad-setup.js"></script>
   <script src="elements.js"></script>
   <script src="combat.js"></script>

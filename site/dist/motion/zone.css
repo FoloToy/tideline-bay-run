@@ -131,3 +131,11 @@ body.is-playing .zone-page .back { white-space: nowrap; flex: none; }
   body.is-playing .zone-bar { zoom: var(--shell-scale) }
   body.is-playing .stage { top: calc(var(--zone-bar-h) * var(--shell-scale)) }
 }
+
+html[data-theme="light"] body.passport-ui {
+  color-scheme: light;
+  --passport-bg:#f1f5f6; --passport-surface:#fff; --passport-raised:#edf3f1;
+  --passport-text:#112333; --passport-muted:#506473; --passport-line:#d4dfe3;
+  --passport-line-strong:#adc1c4; --passport-green:#087d56; --passport-on-green:white;
+  --passport-green-soft:#e3f6ed;
+}

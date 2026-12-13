@@ -55,10 +55,12 @@
     packet(v) {
       if (v.byteLength === 4 && v.getUint8(0) === 1 && v.getUint8(1) === 1 && v.getUint8(2) === this.wireSlot) {
         const before = this.flags, flags = v.getUint8(3);
-        this.axes = !!(flags & 16);
+        // The firmware only sets IN_RACE for 04/05, never for the
+        // six-axis 06 stream. Its periodic ACK must not undo readiness.
+        this.axes = !!(flags & 16) || (!!this.pose && !this.fallback && !!(flags & 128));
         Base.prototype.packet.call(this, v);
         if ((flags & 32) && !(flags & 16) && !(before & 32)) this.ping();
-        if (before !== flags) this.message = !(flags & 32) ? "固件过旧：请升级 AI PASSPORT 默认固件" : flags & 4 ? "采集中，请长按确认退出" : !(flags & 16) ? "已连接 · 正在切到双轴模式…" : "已连接 · 体感就绪";
+        if (before !== flags) this.message = !(flags & 32) ? "固件过旧：请升级 AI PASSPORT 默认固件" : flags & 4 ? "采集中，请长按确认退出" : !this.axes ? "已连接 · 正在切到双轴模式…" : "已连接 · 体感就绪";
         this.onState(this);
         return;
       }
@@ -66,7 +68,7 @@
         const now = performance.now();
         this.requested = this.lastAck = now;
         const accel = [1,3,5].map(i => v.getInt16(i,true)/1000);
-        const gyro = [7,9,11].map(i => v.getInt16(i,true));
+        const gyro = MotionPadAccess.angularRate(this,v);
         this.pose ||= new root.MagicGesture.MotionPose();
         const p = v.getUint8(14)===1 && this.pose.update(accel,gyro,now);
         this.axes=true;

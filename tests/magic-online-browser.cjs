@@ -1,3 +1,4 @@
+const grip = require("./wand-grip.cjs");
 // Runs against the local game preview with its real, isolated passport-api.
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -14,7 +15,7 @@ async function device(context, sn, lang) {
       constructor(slot, handlers) {
         this.slot=slot;this.dual=true;this.generation=0;
         this.handlers = handlers; this.name = ${JSON.stringify(sn)}; this.phase = "idle";
-        if (slot === 0) window.wandSample = (keys, pitch) => handlers.onSample({ keys, pitch, roll: 0, shakeEnergy: 0, valid: true, at: performance.now() });
+        window[slot ? "secondSample" : "wandSample"] = (keys, pitch) => handlers.onSample({ keys, pitch, roll: 0, shakeEnergy: 0, valid: true, at: performance.now() });
       }
       close() { this.connected=false;this.phase="idle"; }
       pair() { if(this.slot===1)this.name=window.partnerName;this.connected = true; this.phase = "paired"; this.handlers.onState(this); }
@@ -39,7 +40,7 @@ async function holdMiddle(page, ms = 1150) {
 async function enrol(page, house) {
   await page.locator("#btn-connect-wand").click();
   await page.locator("#step-grip").waitFor();
-  // The bottom OK key never confirms: it would leave Gamepad mode on the real pad.
+  // A short OK requests capture, but two instantaneous frames cannot prove a steady grip.
   await page.evaluate(() => { window.wandSample(4, -90); window.wandSample(0, -90); });
   assert.equal(await page.evaluate(() => window.__magic.state.gripPhase), "hold");
   await holdMiddle(page);
@@ -91,6 +92,7 @@ async function run() {
     host.on("request",r=>{if(r.url().includes("/api/motion/duels"))requests.push(r.url());});
     await host.evaluate(sn=>{window.partnerName=sn;},guestSN);
     await host.locator("#btn-pvp-local").click();
+    await grip(host,2);
     await host.locator("#duel-hud").waitFor();
     assert.deepEqual(await host.locator(".fighter .wand-name").allTextContents(),[wand.design.name.zh,secondWand.design.name.zh]);
     assert.equal(await host.evaluate(()=>__magic.state.duel.dual),true);

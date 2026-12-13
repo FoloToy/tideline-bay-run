@@ -1,5 +1,5 @@
-/* Device selection belongs to the outer page. Store only the three Bluetooth
- * objects per extra seat in that realm, never callbacks into a retired game. */
+/* Device selection belongs to the outer page. Keep the Bluetooth objects
+ * and serialized grip per live seat, never callbacks into a retired game. */
 (() => {
   "use strict";
   const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
@@ -18,9 +18,39 @@
   function remember(link) {
     if (!zone || !link.slot || !link.device?.gatt.connected || !link.input || !link.out) return;
     const entry = seats[link.slot] ||= new parent.Object();
+    if (entry.device !== link.device) {
+      delete entry.wandGrip;
+      delete entry.reelGrip;
+      delete entry.motionZero;
+    }
+    if (link.gyroZero) entry.motionZero = JSON.stringify(link.gyroZero);
     entry.device = link.device;
     entry.input = link.input;
     entry.output = link.out;
+  }
+  async function calibrate(link,channels,gen) {
+    const active=()=>gen===link.generation && !!link.device?.gatt.connected;
+    const zero=await window.MotionZero.prime(channels,link.slot,active,()=>{
+      if (active()) link.changed(link.phase,"P"+(link.slot+1)+T(" · 静止校准，请拿稳半秒"," · Hold still for half a second to calibrate"));
+    });
+    if (active()) {
+      link.gyroZero=zero;
+      link.pendingZero=zero ? null : new window.MotionZero.Stillness();
+    }
+  }
+  // If the pad was moving during connection, finish at the first quiet
+  // 06 window. A long swing must never be interpreted as a new offset.
+  function angularRate(link,v) {
+    if (link.pendingZero) {
+      const zero=link.pendingZero.add(v,performance.now());
+      if (zero) {
+        link.pendingZero=null;
+        link.gyroZero=zero;
+        const shared=channel(link.slot);
+        if (shared && shared.device===link.device) shared.motionZero=JSON.stringify(zero);
+      }
+    }
+    return window.MotionZero.correct(v,link.gyroZero);
   }
   function release(link, keep) {
     const {slot, device:d, out} = link;
@@ -78,5 +108,5 @@
       }
     }
   }
-  window.MotionPadAccess = {available,choose,known,open,describe,failure,channel,device,taken,remember,release};
+  window.MotionPadAccess = {available,choose,known,open,describe,failure,channel,device,taken,remember,calibrate,angularRate,release};
 })();

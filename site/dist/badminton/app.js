@@ -28,7 +28,75 @@
       }
     }
   }
-  const pads=slots.map(i=>remote ? new RemotePad(i) : new PassportPad(i,onPadState,onPadStroke,
+  // The default firmware's court event assumes one specific swing axis.
+  // Use the six-axis stream when available, with a separate rest estimate
+  // and release latch for each player. Older controllers keep native events.
+  class CourtPad extends PassportPad {
+    resetLink(){
+      this.rawSince=this.goodAt=this.rest=this.lastStroke=null;
+      this.rawDisabled=this.rawReady=false;
+      this.previousKeys=this.burst=this.quietSince=null;
+    }
+    get ready(){
+      return super.ready || (this.phase==="paired" && !!this.rawReady && !(this.flags&4));
+    }
+    ping(){
+      if(this.rawSince!=null && performance.now()-(this.goodAt??this.rawSince)>1700){
+        this.rawDisabled=true;
+        this.rawReady=false;
+      }
+      if((this.flags&129)!==129 || this.rawDisabled || (this.flags&4))return super.ping();
+      this.rawSince??=performance.now();
+      return this.write([1,1,this.wireSlot,3]);
+    }
+    packet(v){
+      if(v.byteLength!==15 || v.getUint8(0)!==6){
+        const before=this.flags;
+        super.packet(v);
+        if((before&129)!==129 && (this.flags&129)===129)this.ping();
+        return;
+      }
+      if(this.phase!=="paired" || this.rawDisabled || this.flags&4)return;
+      const now=this.lastAck=performance.now(),keys=v.getUint8(13)&7;
+      const edge=this.previousKeys===0 && keys;
+      this.previousKeys=keys;
+      if(edge && this.ready && (keys===1 || keys===2 || keys===4)){
+        const key=keys===1?0:keys===2?1:2;
+        this.onStroke(this.slot,key===2 ? .70 : .55,[-.95,.95,0][key],0,true,key);
+        this.lastStroke=now;
+      }
+      if(!v.getUint8(14))return;
+      const rate=MotionPadAccess.angularRate(this,v);
+      const load=Math.hypot(...[1,3,5].map(i=>v.getInt16(i,true)));
+      if(this.goodAt==null || now-this.goodAt>260){
+        this.burst=this.rest=this.quietSince=null;
+      }
+      this.goodAt=now;
+      const [x,y,z]=rate.map((v,i)=>v-(this.rest?.[i]||0));
+      const speed=Math.hypot(x,y,z);
+      if(speed<38 && Math.abs(load-1000)<160){
+        this.quietSince??=now;
+        this.rest=rate.map((v,i)=>this.rest ? this.rest[i]+.12*(v-this.rest[i]) : v);
+        if(!this.rawReady && now-this.quietSince>=320){
+          const waiting=!this.ready;
+          this.rawReady=true;
+          if(waiting)this.changed("paired","已配对 · 体感就绪");
+        }
+      }else this.quietSince=null;
+      if(speed<50)this.burst=null;
+      if(!this.ready || document.hidden || MotionLessons.open || keys || speed<85 ||
+         (this.lastStroke!=null && now-this.lastStroke<290))return;
+      if(!this.burst)this.burst={at:now,spent:false};
+      const burst=this.burst;
+      if(burst.spent || (speed<230 && now-burst.at<32 && Math.abs(load-1000)<180))return;
+      burst.spent=true;
+      this.lastStroke=now;
+      const power=Math.min(1,.20+(speed-95)/690);
+      const aim=Math.max(-1,Math.min(1,(z+.35*y)/Math.max(80,speed*.63)));
+      this.onStroke(this.slot,power,aim,Math.round(speed),false);
+    }
+  }
+  const pads=slots.map(i=>remote ? new RemotePad(i) : new CourtPad(i,onPadState,onPadStroke,
     id=>pads.some((pad,side)=>side!==i && pad.device?.id===id)));
   const canPlay=()=>pads.slice(0,count).every(p=>p.ready);
   function playerName(side){
@@ -78,7 +146,7 @@
   function receiveCue(side){
     if(match.phase==="net")return "羽球触网";
     if(match.phase==="serve")return match.serverId===side?"轻挥发球":match.server===side%2?"队友发球":"等待对手发球";
-    return match.flight.side===side%2?"对手接球":match.canHit(side)?"现在挥拍":match.receiver===side?"准备接球":"队友接球";
+    return match.flight.side===side%2?"对手接球":match.cue(side)?"现在挥拍":match.receiver===side?"准备接球":"队友接球";
   }
   function screenFor(id){
     const p=pads[id],team=id%2,action=menuButtons()[menuIndex]?.dataset.lcd;
@@ -96,7 +164,7 @@
     if(match.phase==="point")return show("point",{score,won:match.server===team,reason:match.reason.includes("触网")?"net":match.reason.includes("出界")?"out":"in"});
     if(match.phase==="net")return show("net",{score});
     if(match.phase==="serve")return show("serve",{score,me:match.serverId===id,teammate:match.server===team});
-    return show("flight",{score,outgoing:match.flight.side===team,me:match.receiver===id,canHit:match.canHit(id)});
+    return show("flight",{score,outgoing:match.flight.side===team,me:match.receiver===id,canHit:match.cue(id)});
   }
   function syncScreens() {
     if (host)return;
@@ -214,6 +282,7 @@
   }
   function showPair(id){
     const p=pads[id];
+    if(p.ready){showReady(id);return;}
     const waiting=["paired","connecting","reconnecting"].includes(p.phase);
     const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting || (p.message && p.message!=="待配对" && p.message!=="已返回专区")?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。手柄首页进入「体感手柄」，再在蓝牙列表里选择手柄屏幕上的 Passport-XXXX。";
     const actions=[];
@@ -236,7 +305,7 @@
   function showReady(id){
     const missing=pads.slice(0,count).findIndex(p=>!p.ready);
     const actions=pads[id]?.ready?[["测试挥拍","test",()=>showTest(id)]]:[];
-    if(missing<0)actions.push(["跳过测试，开始比赛","play",start]);
+    if(missing<0)actions.unshift(["开始比赛","play",start]);
     if(missing>=0||count<pads.length)actions.push([(missing>=0?"跳过测试，连接下一只 P":"连接下一只手柄 P")+((missing>=0?missing:count)+1),"next",()=>nextPad(id)]);
     if(pads[id]?.ready)actions.push(["挥拍练习","drill",()=>showDrill(id)]);
     actions.push(["返回球场首页","home",closeSheet]);
@@ -454,7 +523,7 @@
     } else if (match.phase==="point" || match.phase==="over") {
       cue=playerName(match.server)+"得分"; tip=match.reason+" · 得分方发下一球";
     } else if(match.phase==="net"){cue="羽球触网";tip=slotName(match.flight.hitter)+"的回球落向本方场地";
-    } else if (match.ready) { cue=(duel ? playerName(1-match.flight.side)+" · " : "")+"现在挥拍"; tip="瞄准对方空当"; }
+    } else if (match.ready || match.cue(match.receiver)) { cue=(duel ? playerName(1-match.flight.side)+" · " : "")+"现在挥拍"; tip="瞄准对方空当"; }
     else if (duel) { cue=playerName(1-match.flight.side)+" 准备接球"; tip=match.flight.side ? "来球飞向近场" : "来球飞向远场"; }
     else if (match.flight?.side===0) { cue="对手接球中"; tip="准备下一拍"; }
     if(!duel && stats[0].speed && match.phase==="flight")tip+=" · 上拍 "+stats[0].speed+" °/s";

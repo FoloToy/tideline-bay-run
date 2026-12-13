@@ -20,6 +20,9 @@
 
   const isEn = lang === "en";
   const DICT = {
+    "选择空位加入，左右选车，中键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with left/right, then confirm with the middle key. Before Ready, hold each wheel steady for half a second, keys down.",
+    "已按握姿回正 · 中键开始比赛": "Centered · Press the middle key to start",
+    "沿用原中心 · 拿稳后可取消再准备": "Using previous center · Hold still and ready up again to recenter",
     "体感游戏专区 · AI PASSPORT": "Motion Arcade · AI PASSPORT",
     "海湾竞速 · AI PASSPORT 体感游戏": "Bay Run · AI PASSPORT Motion Arcade",
     "潮汐羽球 · AI PASSPORT 体感游戏": "Tideline Badminton · AI PASSPORT Motion Arcade",
