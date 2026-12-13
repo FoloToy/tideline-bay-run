@@ -81,6 +81,38 @@
     "玩法说明": "How to Play",
     "新手教学": "Tutorial",
     "测试手柄": "Test Gamepad",
+    "连接手柄，检查倾角、按键和小屏。": "Pair your controller to test tilt, buttons and the display.",
+    "配对手柄": "Pair controller",
+    "取消连接": "Cancel pairing",
+    "已取消配对": "Pairing cancelled",
+    "左右倾斜": "Steering",
+    "等待数据": "Waiting for data",
+    "左倾待测": "Tilt left",
+    "右倾待测": "Tilt right",
+    "✓ 已左倾": "✓ Left",
+    "✓ 已右倾": "✓ Right",
+    "方向回正": "Recenter",
+    "上边前压 / 回拉": "Tilt forward / back",
+    "实体按键": "Buttons",
+    "逐个按下再松开": "Press and release each",
+    "左键 · 道具": "Left · Item",
+    "中键 · 右转": "Middle · →",
+    "右键 · 左转": "Right · ←",
+    "上键 · 左转": "Top · ←",
+    "下键 · 道具": "Bottom · Item",
+    "按住": "Held",
+    "待按": "Press",
+    "手柄小屏": "Pad display",
+    "发送测试码": "Send test code",
+    "点击发送，在手柄小屏核对四位数字。": "Send a code and check the four digits on your controller.",
+    "单轴手柄 · 自动巡航": "Auto cruise",
+    "回正 · 巡航": "Level · Cruise",
+    "正在接收": "Receiving",
+    "等待输入帧": "Waiting for input",
+    "体感未就绪": "Hold still",
+    "校准手柄方向": "Calibrate steering",
+    "小屏画面倒了？翻转方向": "Flip pad display",
+    "返回暂停菜单": "Back to pause menu",
     "声音设置": "Audio",
     "发车车库": "Starting Garage",
     "前视": "Front",
@@ -334,6 +366,12 @@
     if (DICT[trimmed]) return s.replace(trimmed, DICT[trimmed]);
     if (!/[\u4e00-\u9fff]/.test(trimmed)) return s;
     let out = trimmed
+      .replace(/^(\d+P) · 前压加速，回拉刹车。$/, "$1 · Tilt forward to accelerate, pull back to brake.")
+      .replace(/^(\d+P) · 单轴转向，自动巡航。$/, "$1 · Tilt to steer. Speed is automatic.")
+      .replace(/^前压 · 加速 (\d+°)$/, "Gas · $1")
+      .replace(/^回拉 · 刹车 (\d+°)$/, "Brake · $1")
+      .replace(/^已松开 · (\d+) 次$/, "Released ×$1")
+      .replace(/^请核对小屏是否显示 (\d{4})$/, "Check your display for $1")
       .replace(/^配对\s*P(\d+)$/, "Pair P$1")
       .replace(/^连接\s*P(\d+)$/, "Connect P$1")
       .replace(/^测试\s*P(\d+)$/, "Test P$1")

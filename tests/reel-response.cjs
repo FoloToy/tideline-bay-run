@@ -56,3 +56,27 @@ test("idle, taps, and alternating swings do not learn a circle",()=>{
   assert.equal(m.reelCalibrated,false);
   assert.equal(m.rate,0);
 });
+
+test("a stopped crank off its fitted center does not reel in sensor noise",()=>{
+  for(const hand of [-1,1]){
+    const m=new MotionInput();
+    m.beginReelCalibration("cone");
+    let n=0,phase=0;
+    const tick=rate=>{
+      const time=n*40;
+      phase+=hand*rate*2*Math.PI*.04;
+      const x=rate ? .11*Math.cos(phase) : .027, z=rate ? .14*Math.sin(phase) : 0;
+      const rawAccel=[x+.0025*Math.cos(1.45*n),1,z+.0025*Math.sin(1.45*n)];
+      m.ingest({accel:[0,1,0],rawAccel,gyro:[0,0,0],buttons:0,time,seq:++n,calibrated:true,valid:true},time);
+    };
+    for(let i=0;i<65;i++)tick(1.25);
+    assert.equal(m.reelSource,"crank");
+    for(let i=0;i<4;i++)tick(0);
+    const stopped=m.reelTurns;
+    for(let i=0;i<50;i++)tick(0);
+    assert.equal(m.rate,0);
+    assert.equal(m.reelTurns,stopped,"stationary handle must not creep forward");
+    for(let i=0;i<15;i++)tick(.55);
+    assert(m.rate>.35,"slow winding resumes");
+  }
+});
