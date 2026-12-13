@@ -1,7 +1,7 @@
 /* Motion Play 游戏页的公共逻辑，游戏页最后加载。
    - 在专区里（父页面有 PassportZone）：<html> 加 in-zone，页头隐藏；游戏切换链接交给专区打开，手柄连接不断。
    - 单独打开：页头照常显示。离线包（file:）里没有专区，品牌不再链出去。
-   - 标题行（.play-tools）里还没有「安装手柄固件」时补一个，放在「测试手柄」后面。 */
+   - 标题行（.play-tools）里还没有「恢复默认固件」时补一个，放在「测试手柄」后面。 */
 (() => {
   "use strict";
   const body = document.body;
@@ -39,7 +39,14 @@
   const tools = document.querySelector(".play-tools");
   if (tools && window.PadSetup && !tools.querySelector(".pad-setup-link")) {
     const game = window.MotionGames && window.MotionGames.byId(body.dataset.game);
-    const link = PadSetup.link("安装手柄固件", () => ({game: game ? game.title : ""}));
+    const link = PadSetup.link("恢复默认固件", () => {
+      const rod = document.getElementById("connect-rod");
+      // Only offer a new link. A reconnect action would interrupt a live seat.
+      const target = body.dataset.game === "fishing" ? (!document.getElementById("rod-device")?.textContent && rod)
+        : body.dataset.game === "magic" ? document.querySelector('#link0:not([data-phase="paired"])')
+        : body.dataset.game === "race" ? document.getElementById("connect") : null;
+      return {game: game?.title, onConnect: target && !target.disabled && !target.hidden && !zone?.device ? () => target.click() : null};
+    });
     link.classList.add("play-link");
     const test = tools.querySelector("[data-play-test]");
     if (test) test.after(link); else tools.append(link);

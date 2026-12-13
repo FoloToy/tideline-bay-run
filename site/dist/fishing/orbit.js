@@ -18,10 +18,10 @@
  }
  class CircleReel{
   constructor(){this.q=[0,0,0,1];this.rate=0;this.elapsed=0;this.samples=[];this.recent=[];this.capturing=false;this.calibrated=false;this.history=[];this.previousPhase=null;this.confidence=0;this.lastFitTime=-Infinity;}
-  begin(){this.q=[0,0,0,1];this.samples=[];this.recent=[];this.lastFitTime=-Infinity;this.capturing=true;this.calibrated=false;this.rate=0;this.elapsed=0;this.history=[];this.previousPhase=null;}
+  begin(){this.q=[0,0,0,1];this.samples=[];this.recent=[];this.lastFitTime=-Infinity;this.refit=false;this.delta=0;this.capturing=true;this.calibrated=false;this.rate=0;this.elapsed=0;this.history=[];this.previousPhase=null;}
   world(accel,gyro,dt){
    if(this.kind==='cone')return gyro.map(x=>x/120);
-   if(this.kind==='cone-gravity')return accel;
+   if(this.kind==='cone-gravity'||this.kind==='crank')return accel;
    const speed=Math.hypot(...gyro)*Math.PI/180,angle=speed*dt;
    if(speed>1e-6&&dt>0){
     const f=Math.sin(angle/2)/(speed*180/Math.PI),r=[gyro[0]*f,gyro[1]*f,gyro[2]*f,Math.cos(angle/2)],q=this.q;
@@ -33,7 +33,8 @@
    return [ax+w*tx+y*tz-z*ty,ay+w*ty+z*tx-x*tz,az+w*tz+x*ty-y*tx];
   }
   ingest(accel,gyro,dt){
-   if(!(dt>0&&dt<.1)){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   this.delta=0;this.refit=false;
+   if(!(dt>0&&dt<.16)){this.rate=0;this.history=[];this.previousPhase=null;return;}
    this.elapsed+=dt;const vector=this.world(accel,gyro,dt);
    this.recent??=[];this.recent.push({v:vector,t:this.elapsed});while(this.recent.length>1&&this.elapsed-this.recent[0].t>4.5)this.recent.shift();
    if(this.capturing){this.samples.push({v:vector,t:this.elapsed});if(this.samples.length>1200)this.samples.shift();}
@@ -41,7 +42,12 @@
     this.lastFitTime=this.elapsed;try{const fit=this.fit(this.recent,this.calibrated);
      const shift=this.center?Math.hypot(...fit.center.map((x,i)=>x-this.center[i])):1;
      const agreement=this.axes?Math.abs(dot(fit.axes[0],this.axes[0])):0;
-     if(!this.calibrated||shift>.12||agreement<.94){Object.assign(this,fit);this.calibrated=true;this.previousPhase=null;this.history=[];}
+     if(!this.calibrated||shift>.12||agreement<.94){
+      // A refit has a new phase origin. Carry the speed across that one
+      // sample so the handle never pauses in the middle of a circle.
+      this.refit=this.calibrated;
+      Object.assign(this,fit);this.calibrated=true;this.previousPhase=null;this.history=[];
+     }
     }catch{/* Keep the last good fit during stops and incomplete circles. */}
    }
    if(!this.calibrated)return;
@@ -51,20 +57,24 @@
    // Cone vectors are gyro/120: 2.5 meant only 300 dps and discarded
    // normal fast wrist circles. Bound in the feature's own sensor units.
    const ceiling=this.kind==='cone'?32:this.kind==='cone-gravity'?12:8;
-   if(magnitude<.018||magnitude>ceiling){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   if((this.kind==='cone'&&Math.hypot(...gyro)<8)||magnitude<.018||magnitude>ceiling){this.rate=0;this.history=[];this.previousPhase=null;return;}
    if(this.previousPhase===null){this.previousPhase=phase;this.arc=0;}
    else{
     const step=wrap(phase-this.previousPhase);this.previousPhase=phase;
     if(Math.abs(step)>Math.min(2.8,dt*Math.PI*16+.12)){this.rate=0;this.history=[];this.previousPhase=null;return;}
     this.arc+=step*this.sign;
+    this.delta=Math.max(0,Math.min(dt*6,step*this.sign/(2*Math.PI)));
    }
-   this.history.push({t:this.elapsed,arc:this.arc});while(this.history.length>1&&this.elapsed-this.history[0].t>.24)this.history.shift();
+   this.history.push({t:this.elapsed,arc:this.arc});
+   while(this.history.length>2 && this.elapsed-this.history[0].t>.132)this.history.shift();
+   if(this.refit){this.refit=false;this.delta=this.rate*dt;return;}
    const first=this.history[0],span=this.elapsed-first.t,travel=this.arc-first.arc;
-   const target=span>.045&&travel>.10?Math.max(0,Math.min(6,travel/(span*Math.PI*2))):0;
-   this.rate+=(target-this.rate)*(1-Math.exp(-dt*18));
+   const target=span>=.034&&travel>.065?Math.max(0,Math.min(6,travel/(span*Math.PI*2))):0;
+   this.rate+=(target-this.rate)*(1-Math.exp(-dt*(target===0?52:31)));
+   if(this.rate<.04)this.rate=0;
   }
   fit(samples,adapt=false){
-   if(samples.length<32||samples.at(-1).t-samples[0].t<.65)throw Error('请自然画圆两三圈，让系统识别摇轮动作');
+   if(samples.length<22||samples.at(-1).t-samples[0].t<.65)throw Error('请自然画圆两三圈，让系统识别摇轮动作');
    const center=[0,1,2].map(i=>samples.reduce((s,p)=>s+p.v[i],0)/samples.length);
    const vectors=samples.map(p=>p.v.map((x,i)=>x-center[i]));
    const covariance=[0,1,2].map(i=>[0,1,2].map(j=>vectors.reduce((s,v)=>s+v[i]*v[j],0)/vectors.length));

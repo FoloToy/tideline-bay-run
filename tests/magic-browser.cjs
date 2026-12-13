@@ -76,7 +76,9 @@ async function run() {
     const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     desktop.on("pageerror", error => errors.push(error.message));
     await desktop.goto(url + "?lang=zh");
-    assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), ["魔法", "钓鱼", "羽球", "竞速"]);
+    const newest = await desktop.evaluate(() => [...MotionGames.list].sort((a,b) => b.updatedAt-a.updatedAt).map(g => g.short));
+    assert.equal(newest.length, 4);
+    assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), newest);
     assert.equal(await desktop.locator(".tally-count").count(), 4);
     await checkAudio(desktop, "zh");
     await capture(desktop, "academy-desktop");

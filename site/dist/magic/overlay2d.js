@@ -83,7 +83,12 @@
       for (const [side,path] of this.dualTrails.entries()) {
         if (!path.length) continue;
         const color = side ? "#ffab86" : "#75fadd";
-        const size = Math.min(w * .2, h * .31);
+        // Scale the whole stroke uniformly. Per-axis saturation bends long
+        // diagonals and turns a round spell into a squashed oval.
+        const room=Math.min(w*.214,h*.31);
+        let extent=34;
+        for (const p of path) extent=Math.max(extent,Math.abs(p.x-path[0].x),Math.abs(p.y-path[0].y));
+        const unit=room/extent;
         ctx.save();
         ctx.lineCap = ctx.lineJoin = "round";
         ctx.shadowColor = ctx.strokeStyle = color;
@@ -92,8 +97,8 @@
         ctx.beginPath();
         let x, y;
         for (const point of path) {
-          x = (.25 + .5 * side) * w + size * Math.tanh((point.x-path[0].x)/34);
-          y = .52 * h + size * Math.tanh((point.y-path[0].y)/34);
+          x = (.25 + .5 * side) * w + unit * (point.x-path[0].x);
+          y = .52 * h + unit * (point.y-path[0].y);
           ctx.lineTo(x,y);
         }
         ctx.stroke();

@@ -35,7 +35,7 @@ body.passport-ui{--zone-accent:var(--passport-green,#20e47c);--zone-on-accent:va
 .steps b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--zone-soft);color:var(--zone-accent);font:600 13px/1 var(--font-mono)}
 .steps span{font-size:14px;line-height:1.55;color:var(--zone-muted)}
 .steps em{font-style:normal;color:var(--zone-text);font-weight:700}
-.linked .steps li{opacity:.45}
+.linked .steps li{border-color:var(--zone-line)}
 .setup-note{margin:12px 0 0;font-size:14px;color:var(--zone-muted);border:1px solid transparent;border-radius:10px;transition:background-color .2s}
 .setup-note a{color:var(--zone-accent);font-weight:700}
 .setup-note.nudge{padding:9px 12px;background:var(--zone-soft);border-color:#20e47c55;color:var(--zone-text)}
@@ -64,7 +64,7 @@ body.passport-ui{--zone-accent:var(--passport-green,#20e47c);--zone-on-accent:va
 .card h3{margin:0;font-size:clamp(19px,1.45vw,26px);font-weight:700;letter-spacing:-.01em;color:var(--zone-text)}
 .card p{margin:0;color:var(--zone-muted);font-size:14px;line-height:1.55}
 .tags{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-.tags span{font-size:12px;font-weight:600;padding:3px 7px;border-radius:99px;background:var(--zone-raised);color:#d6dad7}
+.tags span{font-size:12px;font-weight:600;padding:3px 7px;border-radius:99px;background:var(--zone-raised);color:var(--zone-text)}
 .tags .motion-only-pill{background:#26200b;border:1px solid #f5c54266;color:#f5c542;font-weight:700}
 .kicker .motion-only-pill,.motion-only-pill{display:inline-flex;align-items:center;margin-left:8px;padding:3px 9px;border-radius:99px;background:#26200b;border:1px solid #f5c54266;color:#f5c542;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:none;vertical-align:middle}
 .tags .grip{background:var(--zone-soft);color:var(--zone-accent)}
@@ -132,10 +132,47 @@ body.is-playing .zone-page .back { white-space: nowrap; flex: none; }
   body.is-playing .stage { top: calc(var(--zone-bar-h) * var(--shell-scale)) }
 }
 
+/* The local language toggle keeps the current game. Hide the site's
+   duplicate home link only after the local control has mounted. */
+.site-header .header-actions:has(#ap-motion-lang-btn) > a.language-switch { display:none }
 html[data-theme="light"] body.passport-ui {
   color-scheme: light;
   --passport-bg:#f1f5f6; --passport-surface:#fff; --passport-raised:#edf3f1;
   --passport-text:#112333; --passport-muted:#506473; --passport-line:#d4dfe3;
-  --passport-line-strong:#adc1c4; --passport-green:#087d56; --passport-on-green:white;
+  --passport-line-strong:#adc1c4; --passport-on-green:white;
   --passport-green-soft:#e3f6ed;
+  --passport-green:#076b49;
+}
+html[data-theme="light"] .passport-ui .site-header:not(.site-header-module) {
+  background:var(--passport-surface);color:var(--passport-text);border-bottom-color:var(--passport-line)
+}
+html[data-theme="light"] .passport-ui .site-header :is(.brand,.header-actions,.language-switch,.account-guest a,.mobile-menu-toggle,.mobile-nav) {
+  color:var(--passport-text)
+}
+html[data-theme="light"] .passport-ui .site-header :is(.mobile-nav,.mobile-menu-toggle) {
+  background:var(--passport-surface)
+}
+html[data-theme="light"] .passport-ui .site-header .brand-accent {color:var(--passport-green)}
+html[data-theme="light"] .passport-ui .chip[data-state=error] {color:#9e361d}
+@media(min-width:1181px) {
+  html[data-theme="light"] .passport-ui .site-header:not(.site-header-module).is-scrolled {background:transparent;border-color:transparent}
+  html[data-theme="light"] .passport-ui .site-header:not(.site-header-module).is-scrolled .header-inner {
+    background:var(--passport-surface);border-color:var(--passport-line)
+  }
+}
+
+@media (max-width:630px) {
+  .zone-page .intro {gap:12px;padding-block:12px}
+  .zone-page .intro h1 {font-size:25px; margin:7px 0}
+  .zone-page .intro p {font-size:13px;line-height:1.45}
+  .zone-page .steps {grid-template-columns:1fr;gap:6px}
+  .zone-page .steps li {display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:0}
+  .zone-page .steps b {width:22px;height:22px;font-size:12px}
+  .zone-page .steps br {display:none}
+  .zone-page .steps em {margin-left:5px}
+  .zone-page .steps span {font-size:13px}
+  .zone-page .setup-note {margin-top:7px}
+  .zone-bar .chip {min-width:0;flex:1;justify-content:flex-end}
+  .zone-bar .chip i {flex:none}
+  .zone-bar .chip span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 }

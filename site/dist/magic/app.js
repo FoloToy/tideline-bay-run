@@ -803,33 +803,37 @@
     const steps = [
       T("① 竖握拿稳", "① Hold upright"),
       T("② 记录中心", "② Center"),
-      phase === "left" ? T("③ 向左倾，再回正", "③ Tilt left and return") : T("③ 向右倾，再回正", "③ Tilt right and return")
+      phase === "sweep" ? T("③ 实战右扫","③ Sweep right") : phase === "left" ? T("③ 向左倾，再回正", "③ Tilt left and return") : T("③ 向右倾，再回正", "③ Tilt right and return")
     ];
-    const current = { hold: [0, 1], flick: [2], left: [2], check: [2], mouse: [] }[phase];
+    const current = { hold: [0, 1], flick: [2], left: [2], check: [2], sweep: [2], mouse: [] }[phase];
     const doneBefore = current.length ? Math.min(...current) : 0;
     $("grip-steps").innerHTML = steps.map((t, i) => `<span class="cal-pill${current.includes(i) ? " active" : i < doneBefore ? " done" : ""}">${t}</span>`).join("");
     const text = {
       hold: T("三个键朝自己。按中键或短按 OK，拿稳约 1 秒。也可以点下方「记录中心」。","Face the keys toward you. Press the middle key, tap OK or click Record center. Hold still for a second."),
       flick: T("松开中键。杖尖慢慢向右倾斜一点，再回到刚才的位置。手腕不用拧。", "Release the middle key. Lean the tip to your right, then return to center without twisting."),
       left: T("刚才的方向有些斜。现在向左轻倾，停一下再回正，不用按键。", "That tilt was diagonal. Without pressing a key, lean left, pause and return."),
+      sweep: T("换成对战时的握法。按住中键向右画一横，画完松手。", "Use your duel grip. Hold the middle key and sweep right, then release."),
       check: T("试试左右倾斜。收向自己，光点上移。压向屏幕，光点下移。按中键或短按 OK 继续。","Try leaning left and right. Pull back to move up, push away to move down. Press the middle key or tap OK to continue."),
       mouse: T("手柄已断开。可以返回大厅重新连接，或继续在屏幕上练习。", "Pad disconnected. Reconnect from the lobby or practise on screen.")
     }[phase];
     $("grip-text").textContent = text;
     $("grip-feedback").textContent = "";
     $("btn-grip-next").classList.toggle("hidden", phase !== "check");
-    $("btn-grip-redo").classList.toggle("hidden", phase !== "flick" && phase !== "left" && phase !== "check");
-    $("btn-grip-flip").classList.toggle("hidden", phase !== "check");
+    $("btn-grip-redo").classList.toggle("hidden", phase !== "flick" && phase !== "left" && phase !== "check" && phase !== "sweep");
+    $("btn-grip-flip").classList.toggle("hidden", phase !== "check" && phase !== "sweep");
+    $("btn-grip-flip").textContent = phase === "sweep" ? T("返回方向测试","Back to test") :
+      link?.motionPose && !link.motionFallback ? T("实战右扫校正","Calibrate right sweep") : T("方向不对？","Arrows reversed?");
     $("btn-grip-mouse").classList.toggle("hidden", phase !== "mouse");
     document.querySelector(".grip-figure").classList.toggle("pulse-ok", phase === "hold" || phase === "check");
     document.querySelectorAll("#tilt-pad [data-dir]").forEach(el => el.classList.remove("seen", "on"));
     world.updatePassportLCD(
-      { hold: T("按中键或点OK", "TAP MID OR OK"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), mouse: T("等待连接", "CONNECT") }[phase],
+      { hold: T("按中键或点OK", "TAP MID OR OK"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), sweep: T("中键右扫","SWEEP RIGHT"), mouse: T("等待连接", "CONNECT") }[phase],
       T("竖握 · 按中键或短按 OK", "Upright · tap middle or OK")
     );
     if (phase === "hold") lcd([gripSession.side + " 校准", "竖握拿稳", "按中键或点OK"], ["CALIBRATE", "HOLD UPRIGHT", "TAP MID OR OK"]);
     else if (phase === "flick") lcd(["方向校正", "杖尖向右倾", "再回正"], ["CALIBRATE", "TILT RIGHT", "THEN RETURN"]);
     else if (phase === "left") lcd(["方向校正","杖尖向左倾","再回正"],["CALIBRATE","TILT LEFT","THEN RETURN"]);
+    else if (phase === "sweep") lcd([gripSession.side+" 右扫", "按住中键", "向右画一横"],["SWEEP RIGHT","HOLD MIDDLE","THEN RELEASE"]);
     else if (phase === "check") lcd(["校准完成", "晃晃看箭头", "按中键继续"], ["CALIBRATED", "WAVE TO TEST", "MID: NEXT"]);
   }
 
@@ -871,6 +875,26 @@
       g.waiting = false;
       $("grip-feedback").textContent = state.gripPhase === "hold" ?
         T("姿态已恢复，竖握拿稳。","Signal restored. Hold upright and still.") : "";
+    }
+    if (state.gripPhase === "sweep") {
+      const samples=g.sweep;
+      if (keys & KEY_MIDDLE) {
+        if (samples.length<90) samples.push(s);
+        $("grip-feedback").textContent = T("向右画一横，画完松手。","Sweep right, then release.");
+      } else if (samples.length) {
+        const learned=g.calibration.learnSweep(samples);
+        samples.length=0;
+        if (learned) {
+          state.gripPhase="check";
+          renderGrip();
+          $("grip-feedback").textContent=g.side+T(" 右扫已校正，按 OK 继续。"," right sweep calibrated. Press OK to continue.");
+          AudioFX.playChime(784,.24);
+          setHud($("grip-feedback").textContent);
+        } else {
+          $("grip-feedback").textContent=T("这笔太短或转弯了。请再按住中键，向右画一横。","Try a longer, straight sweep right while holding the middle key.");
+        }
+      }
+      return;
     }
     pointWand(s, !!keys, g.calibration);
     showTiltArrows(aim.tilt);
@@ -962,8 +986,15 @@
     setHud($("grip-text").textContent);
   });
   $("btn-grip-flip").addEventListener("click", () => {
-    state.gripPhase = "flick";
-    state.flickPeak = null;
+    const g=gripSession;
+    if (!g) return;
+    if (state.gripPhase==="sweep") state.gripPhase="check";
+    else if (g.link.motionPose && !g.link.motionFallback) {
+      g.sweep=[];
+      state.gripPhase="sweep";
+      hideWand();
+    } else state.gripPhase="flick";
+    state.flickPeak = state.rightHold = null;
     renderGrip();
     setHud($("grip-text").textContent);
   });

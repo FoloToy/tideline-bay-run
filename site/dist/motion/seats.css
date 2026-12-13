@@ -1,0 +1,74 @@
+/* Shared standalone and site controller roster. */
+.motion-seats,.motion-seat-dialog {
+  --seat-ink: var(--zone-accent);
+  --seat-on: var(--zone-on-accent);
+  --seat-error: #ffb8a6;
+  color:var(--zone-text);
+  box-sizing:border-box;
+}
+html[data-theme="light"] :is(.motion-seats,.motion-seat-dialog) {
+  --seat-ink:#076845; --seat-on:white; --seat-error:#a03e27;
+}
+.motion-seats {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px; margin:0 auto 18px;
+}
+.motion-seats button[data-seat-card],.motion-seat-dialog [data-seat-row] {
+  display:flex; align-items:center; gap:12px;
+  min-width:0; min-height:66px; padding:11px 14px;
+  text-align:left; border-radius:12px;
+  background:var(--zone-surface); color:var(--zone-text);
+  border:1px solid var(--zone-line);
+}
+.motion-seats button[data-seat-card]:is(:hover,:focus-visible) { border-color:var(--seat-ink) }
+.motion-seats [data-seat-card] b,.motion-seat-dialog [data-seat-row] b {
+  display:grid; place-items:center; flex:none; width:36px; height:36px;
+  background:var(--zone-raised); color:var(--zone-muted);
+  font:700 15px/1 ui-monospace,monospace; border-radius:10px;
+}
+.motion-seats button[data-status="linked"] b,.motion-seat-dialog [data-status="linked"] b {
+  color:var(--seat-ink); background:var(--zone-soft);
+}
+.motion-seats button[data-status="linked"] {border-color:color-mix(in srgb,var(--seat-ink) 40%,var(--zone-line))}
+.motion-seats [data-seat-card] i {margin-left:auto; font:500 22px/1 system-ui; color:var(--zone-muted)}
+.motion-seats [data-status="linked"] i {color:var(--seat-ink);font-size:13px}
+.motion-seats span,.motion-seat-dialog [data-seat-row] span {min-width:0; display:grid; gap:4px; flex:1}
+.motion-seats strong,.motion-seat-dialog strong {font-size:14px; font-weight:650; line-height:1.25; overflow-wrap:anywhere}
+.motion-seats small,.motion-seat-dialog small {font-size:12px; font-weight:450; line-height:1.38; color:var(--zone-muted); overflow-wrap:anywhere}
+.motion-seats [data-status="error"] small,.motion-seat-dialog [data-status="error"] small {color:var(--seat-error)}
+.motion-seat-dialog {
+  width:min(440px,calc(100vw - 24px)); max-width:none; max-height:92dvh; overflow:auto; padding:21px;
+  margin:auto; border:1px solid var(--zone-line); border-radius:18px; background:var(--zone-surface);
+  box-shadow:0 20px 70px #0004; font-family:inherit;
+}
+.motion-seat-dialog::backdrop { background:#09151399; backdrop-filter:blur(5px) }
+.motion-seat-dialog header,.motion-seat-dialog footer { display:flex; justify-content:space-between; align-items:center; gap:8px }
+.motion-seat-dialog h2 { font:inherit; font-size:22px; font-weight:700; margin:0; color:var(--zone-text) }
+.motion-seat-dialog p { color:var(--zone-muted); font:inherit; font-size:14px; line-height:1.55; margin:12px 0 }
+.motion-seat-dialog [data-seat-row] { padding:10px; margin:8px 0; gap:10px }
+.motion-seat-dialog button:is([data-seat-close],[data-seat-action]),.motion-seat-dialog footer button {
+  background:var(--zone-raised); color:var(--zone-text); border:1px solid var(--zone-line); min-height:38px; font-size:14px; padding:6px 12px; border-radius:9px; font-weight:600;
+}
+.motion-seat-dialog button[data-seat-close] { font:400 22px/1 system-ui; width:38px; padding:0; border-radius:50% }
+.motion-seat-dialog [data-status="idle"] button[data-seat-action] { color:var(--seat-ink); background:var(--zone-soft) }
+.motion-seat-dialog footer button:last-child { background:var(--seat-ink); color:var(--seat-on); min-width:96px }
+.motion-seat-dialog footer { margin-top:12px; padding:14px 0 0; border-top:1px solid var(--zone-line) }
+.motion-seat-dialog button:disabled { cursor:default }
+.motion-seat-dialog button:focus-visible,.motion-seats button:focus-visible {outline:2px solid var(--seat-ink);outline-offset:2px}
+@media(max-width:960px){
+  .motion-seats {gap:8px}
+  .motion-seats button[data-seat-card] {padding:10px; gap:8px}
+  .motion-seats button[data-seat-card] i {display:none}
+}
+@media(max-width:800px){
+  .motion-seats {grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:14px}
+  .motion-seats button[data-seat-card] {min-height:56px; padding:9px; gap:7px}
+  .motion-seats [data-seat-card] b {width:30px; height:32px; font-size:13px}
+  .motion-seats strong {font-size:13px}
+  .motion-seats small {font-size:11px}
+}
+@media(max-width:400px){
+  .motion-seat-dialog {padding:14px}
+  .motion-seats [data-seat-card] b {width:26px}
+  .motion-seats strong {font-size:12px}
+}

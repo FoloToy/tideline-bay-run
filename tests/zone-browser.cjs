@@ -75,14 +75,20 @@ async function run(){
     assert.equal(await p.locator("#newest").textContent(),"最近更新");
     assert(await p.evaluate(()=>MotionGames.list.every((g,i,a)=>g.updatedAt>=g.released && (!i||g.updatedAt<=a[i-1].updatedAt))));
     const order=()=>cards.evaluateAll(nodes=>nodes.map(card=>card.dataset.game));
-    assert.deepEqual(await order(),["magic","fishing","badminton","race"]);
+    const byUpdate=await p.evaluate(()=>[...MotionGames.list].sort((a,b)=>b.updatedAt-a.updatedAt).map(g=>g.id));
+    assert.deepEqual(await order(),byUpdate);
     assert.equal(await chip.textContent(),'手柄未连接');
     if(shots)await p.screenshot({path:path.join(shots,'zone-idle.png')});
     /* Every game card carries the firmware entry; all games share one guide. */
     const guide=p.locator('dialog.pad-setup');
-    await p.locator('.tile').first().getByRole('link',{name:'安装手柄固件'}).click();await guide.waitFor();
+    await p.locator('.tile').filter({has:p.locator('[data-game=magic]')}).getByRole('link',{name:'恢复默认固件'}).click();await guide.waitFor();
     assert.match(await guide.locator('.ps-lead').textContent(),/魔法学院/);
-    assert.equal(await guide.getByRole('link',{name:/网页刷机/}).getAttribute('href'),'https://ai-passport.folotoy.cn/tools/web-flasher/');
+    assert.match(await guide.getByRole('link',{name:/图文教程/}).getAttribute('href'),/\/guides\/restore-factory-firmware\/$/);
+    const steps = await guide.innerText();
+    assert.match(steps,/背面.*二维码[^]*复制设备链接到电脑[^]*连接并核对设备[^]*执行完整恢复[^]*体感手柄[^]*Passport-XXXX/);
+    assert.doesNotMatch(steps,/网页刷机|固件包|玩法社区/);
+    assert.equal(await guide.locator('a').count(),1);
+    assert.equal(await p.evaluate(()=>pad.chooser),0);
     if(shots)await p.screenshot({path:path.join(shots,'zone-setup.png')});
     await guide.getByRole('button',{name:'知道了'}).click();await guide.waitFor({state:'hidden'});
     assert.equal(await p.evaluate(()=>pad.chooser),0);
@@ -93,7 +99,7 @@ async function run(){
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>pad.chooser),1);
     assert.deepEqual(await p.evaluate(()=>JSON.parse(PassportZone.channels.motionZero)),[1,0,0]);
-    assert.equal(await p.locator('#connect').textContent(),'断开手柄');
+    assert.match(await p.locator('#connect').textContent(),/管理手柄.*1.*4/);
     const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),2);
@@ -148,8 +154,10 @@ async function run(){
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
     assert.equal(await p.evaluate(()=>pad.chooser),1,'one pairing for the whole session');
     assert.equal(await p.evaluate(()=>pad.subscriptions),1,'P1 shares one notification subscription across games');
-    /* Disconnect from the page. */
+    /* A connected chip opens the manager, never silently disconnects everyone. */
     await p.locator('#connect').click();
+    await p.locator('dialog [data-seat-action="1"]').click();
+    await p.locator('[data-seat-close]').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='已断开手柄'&&!pad.gatt.connected);
     /* Long press on the device: the link drops and the pad stops advertising. */
     await p.locator('#connect').click();
@@ -231,6 +239,7 @@ async function run(){
     await p.locator("#back").click();
     await p.waitForFunction(()=>[pad,...others].every(d=>d.gatt.connected&&!d.slot),null,{timeout:4000});
     await p.locator("#connect").click();
+    await p.locator("[data-seats-clear]").click();
     await p.waitForFunction(()=>[pad,...others].every(d=>!d.gatt.connected),null,{timeout:4000});
     /* #setup opens the guide (games and uploads link here); connecting from it pairs and clears the hash. */
     await p.goto(base+'/motion/index.html#setup');
@@ -251,4 +260,5 @@ async function run(){
     console.log('Motion zone: one pairing, pad keys pick games, games borrow the link, release on leave, disconnect and device exit passed.');
   }finally{await browser.close();server.close();}
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={serve,mockPad};
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});

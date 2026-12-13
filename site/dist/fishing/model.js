@@ -445,7 +445,10 @@
       this.reelCalibrated = false; this.rodCalibrated = false;
       this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];this.lastVector=null;
       this.rawLift=0;this.liftVelocity=0;this.strikeSerial=0;this.lastStrikeTime=-Infinity;this.sensorClock=0;
-      this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';this.spinHistory=[];
+      this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';
+      this.crank=new CircleReel();this.crank.kind='crank';
+      this.spinHistory=[];this.spinAxis=null;this.reelTurns=0;this.reelClock=null;
+      this.reelSource=null;this.reelSensor=null;this.previewRate=0;
       this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
     }
     ingest(frame, now) {
@@ -462,12 +465,27 @@
       this.last = frame; this.seq = frame.seq; this.time = frame.time; this.received = now;
       this.ready = !!(frame.valid && frame.calibrated);
       this.buttons = this.ready ? frame.buttons : 0;
-      if (!this.ready) { this.rate = 0;this.liftVelocity=0;this.orbit.rate=0;this.orbit.previousPhase=null;this.orbit.history=[];return true; }
+      if (!this.ready) {
+        // Do not synthesize a zero-speed crank in the middle of a circle.
+        // Keep only the last good reading for a single short interruption.
+        if (this.reelGesture==='cone' && this.reelCalibrated && now-this.lastGood<115) return true;
+        this.rate=0;this.liftVelocity=0;this.reelClock=null;
+        for(const o of [this.orbit,this.orbitFallback,this.crank]){
+          o.rate=0;o.previousPhase=null;o.history=[];o.delta=0;
+        }
+        return true;
+      }
       this.lastGood = now;
-      this.orbit.kind=this.reelGesture==='cone'?'cone':'orbit';this.orbit.ingest(frame.accel,frame.gyro,dt);
-      if(this.reelGesture==='cone')this.orbitFallback.ingest(frame.accel,frame.gyro,dt);
-      if(['orbit','cone'].includes(this.reelGesture)&&(this.orbit.calibrated||this.reelGesture==='cone'&&this.orbitFallback.calibrated))this.reelCalibrated=true;
-      this.previewRate=this.reelGesture==='cone'?Math.hypot(...frame.gyro)>16?clamp(Math.hypot(...frame.gyro)/125,0,6):0:0;
+      if(this.reelGesture==='cone') {
+        const elapsed=this.reelClock==null?0:(frame.time-this.reelClock+65536)%65536;
+        this.reelClock=frame.time;
+        this.trackReel(frame,gap<250 && elapsed<160 ? elapsed/1000 : 0);
+        return true;
+      }
+      if(this.reelGesture==='orbit'){
+        this.orbit.ingest(frame.accel,frame.gyro,dt);
+        if(this.orbit.calibrated)this.reelCalibrated=true;
+      }
       for (let i = 0; i < 3; i++) {
         const g = Math.abs(frame.gyro[i]) < 3 ? 0 : clamp(frame.gyro[i], -1440, 1440);
         this.angles[i] += g * dt;
@@ -496,8 +514,57 @@
         this.lift += (target - this.lift) * (1 - Math.exp(-Math.max(dt, .01) * 18));
       }else this.liftVelocity=0;
       const speed = frame.gyro[this.axis] * this.sign;
-      this.rate = this.reelGesture==='cone'?this.orbit.calibrated&&this.orbit.rate>.05?this.orbit.rate:this.orbitFallback.calibrated?this.orbitFallback.rate:this.orbit.rate:this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
+      this.rate = this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
       return true;
+    }
+    trackReel(frame,dt) {
+      const raw=Array.isArray(frame.rawAccel) && frame.rawAccel.length===3 && frame.rawAccel.every(Number.isFinite);
+      const sensor=raw?'motion':'tilt';
+      if(this.reelSensor && this.reelSensor!==sensor)this.beginReelCalibration('cone');
+      this.reelSensor=sensor;
+      const speed=Math.hypot(...frame.gyro);
+      this.previewRate=speed>16 ? clamp(speed/125,0,6) : 0;
+      // Choose one physical signal for this calibration. Switching between
+      // phases or learning from a later reverse turn would invert the handle.
+      if(!this.reelSource || this.reelSource==='tip'){
+        this.orbit.kind='cone';
+        this.orbit.ingest(frame.accel,frame.gyro,dt);
+        if(this.orbit.calibrated)this.reelSource='tip';
+      }
+      if(raw && (!this.reelSource || this.reelSource==='crank')){
+        this.crank.ingest(frame.rawAccel,frame.gyro,dt);
+        if(this.crank.calibrated)this.reelSource='crank';
+      }
+      if(!this.reelSource || this.reelSource==='tilt'){
+        this.orbitFallback.ingest(frame.accel,frame.gyro,dt);
+        if(this.orbitFallback.calibrated)this.reelSource='tilt';
+      }
+      if(raw && !this.reelSource){
+        // A steady axial roll has no circular gravity trace. Require more
+        // than a complete, consistent rotation before accepting this mode.
+        if(!dt || speed<35)this.spinHistory=[];
+        else this.spinHistory.push(frame.gyro.map(v=>v*dt));
+        if(this.spinHistory.length>80)this.spinHistory.shift();
+        if(this.spinHistory.length>=16){
+          const total=[0,1,2].map(i=>this.spinHistory.reduce((sum,g)=>sum+g[i],0));
+          const travel=this.spinHistory.reduce((sum,g)=>sum+Math.hypot(...g),0);
+          const length=Math.hypot(...total);
+          if(length>=400 && length>travel*.93){
+            this.spinAxis=total.map(v=>v/length);
+            this.reelSource='spin';
+          }
+        }
+      }
+      this.reelCalibrated=!!this.reelSource;
+      if(this.reelSource==='spin'){
+        const forward=frame.gyro.reduce((sum,v,i)=>sum+v*this.spinAxis[i],0);
+        this.rate=dt && forward>15 && forward>speed*.68 ? clamp(forward/360,0,6) : 0;
+        this.reelTurns+=this.rate*dt;
+      }else{
+        const source=this.reelSource==='crank'?this.crank:this.reelSource==='tilt'?this.orbitFallback:this.orbit;
+        this.rate=source.rate;
+        if(this.rate>.04)this.reelTurns+=source.delta||0;
+      }
     }
     // UI stays in its current step through a bad packet. A bad packet
     // never counts toward a hold, a cast or an in-game button edge.
@@ -532,15 +599,28 @@
         this.rodSpan = span; this.rodCalibrated = true;this.rawLift=1;this.lift=1;
       } else {this.pendingRodNeutral=vector;this.rodNeutralCaptured=true;if(!this.rodCalibrated){this.neutral=vector;this.rawLift=0;this.lift=0;}}
     }
-    beginReelCalibration(gesture='gyro') {this.reelGesture=gesture;this.angles = [0, 0, 0];this.orbit.begin();this.orbit.kind=gesture==='cone'?'cone':'orbit';this.orbitFallback.begin();this.orbitFallback.kind='cone-gravity';this.reelCalibrated = false; }
+    beginReelCalibration(gesture='gyro') {
+      this.reelGesture=gesture;this.angles=[0,0,0];this.rate=0;
+      this.orbit.begin();this.orbit.kind=gesture==='cone'?'cone':'orbit';
+      this.orbitFallback.begin();this.crank.begin();
+      this.spinHistory=[];this.spinAxis=null;this.reelSource=null;this.reelClock=null;
+      this.reelCalibrated=false;
+    }
     finishReelCalibration() {
+      if(this.reelGesture==='cone' && this.reelSource){
+        this.orbit.capturing=this.orbitFallback.capturing=this.crank.capturing=false;
+        return;
+      }
       if(['orbit','cone'].includes(this.reelGesture)){try{this.orbit.finish();}catch(error){if(this.reelGesture!=='cone')throw error;this.orbitFallback.finish();}this.orbit.capturing=false;this.orbitFallback.capturing=false;this.reelCalibrated=true;return;}
       const axis = this.angles.reduce((best, x, i, a) => Math.abs(x) > Math.abs(a[best]) ? i : best, 0);
       if (Math.abs(this.angles[axis]) < 180) throw new Error('转动不足，请按收线方向完整旋转一圈');
       this.axis = axis; this.sign = Math.sign(this.angles[axis]); this.reelCalibrated = true;
     }
     interrupted(now) { return now - this.lastGood >= 1500; }
-    fresh(now) { return this.ready && now - this.received < 350; }
+    fresh(now) {
+      if(this.reelGesture==='cone')return now-this.lastGood<(this.ready?225:115);
+      return this.ready && now-this.received<350;
+    }
   }
   const api = { CastSwing, FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -239,3 +239,123 @@ test("real casting bursts release on acceleration rather than the fast backswing
   const s=new CastSwing();
   for(let i=0;i<60;i++)assert.equal(s.push(.5,i*40,{rawAccel:[0,i===21?3:1,0],gyro:[0,400,0]}),0);
 });
+
+test("upright strokes retain size and corners with two to five frames arriving together",()=>{
+  const motion=require("./wand-motion.cjs");
+  const {MotionPose,WandPen,GUIDES,wandInk}=global.MagicGesture;
+  for(const bank of [0,38,-42,180])for(const width of [22,42,64])for(const id in GUIDES){
+    const c=new WandCalibration();
+    c.setCenter({roll:0,pitch:-90});c.rotateAxes(bank);
+    let baseline;
+    for(const burst of [1,2,3,5]){
+      const pen=new WandPen(c),pose=new MotionPose(),points=[];
+      motion(id,bank,width).forEach(({a,gyro,keys},i)=>{
+        if(!keys)return;
+        const at=Math.floor(i/burst)*40*burst+i%burst;
+        const sample={...pose.update(a.map(n=>n/1000),gyro,at),gyro,at};
+        points.push(pen.point(sample,c.tilt(sample)));
+      });
+      assert.equal(recognize(points,null,{minSize:5,wand:true})?.id,id);
+      if(id==="expelliarmus"){
+        const ink=wandInk(points);
+        assert(Math.abs(ink.at(-1).y-ink[19].y)<1.2,"last bar must remain horizontal");
+        assert(Math.abs(points.at(-1).x-.8*width)<1,"Z width must follow actual travel");
+      }
+      if(!baseline)baseline=points;
+      for(let i=0;i<points.length;i++)assert(Math.hypot(points[i].x-baseline[i].x,points[i].y-baseline[i].y)<1.2,"batched packets distorted "+id);
+    }
+  }
+});
+
+test("P2 rolling the grip to face up while pointing forward does not turn right into up",()=>{
+  const {WandPen,upVector}=global.MagicGesture;
+  // Calibrate upright, then extend the wand. The hand may rotate 90 degrees
+  // along the wand between calibration and the actual cast.
+  for(const grip of [1,-1]){
+    const c=new WandCalibration();
+    c.setCenter({roll:0,pitch:-90});c.recordRight({roll:0,pitch:-90+30*grip});
+    for(const [roll,pitch] of [[0,0],[0,180],[-8,-20],[8,-155],[-19,-35],[19,-145]]){
+      const up=upVector(roll,pitch),len=Math.hypot(up[0],up[2]);
+      const pen=new WandPen(c),points=[];
+      for(let i=0;i<15;i++)points.push(pen.point({roll,pitch,gyro:up.map(v=>-85*v),at:i*40}));
+      assert.equal(recognize(points,null,{minSize:5,wand:true})?.id,"stupefy",JSON.stringify({roll,pitch,grip,tip:points.at(-1)}));
+      assert(Math.abs(points.at(-1).y)<1.2 && Math.abs(points.at(-1).x-85*.56*len)<1);
+    }
+  }
+});
+
+test("a labelled upright rehearsal learns P2's casting grip only, then separates up and right",()=>{
+  const {WandPen,GUIDES}=global.MagicGesture;
+  const c=new WandCalibration(),motion=require("./wand-motion.cjs");
+  c.setCenter({roll:0,pitch:-90});c.recordRight({roll:0,pitch:-118});
+  const original=c.toJSON();
+  const frames=id=>motion(id,-90).map(({gyro,keys},i)=>({roll:0,pitch:-90,gyro,at:40*i,keys}));
+  assert(!c.learnSweep(frames("patronum")));
+  assert.deepEqual(c.toJSON(),original);
+  assert(c.learnSweep(frames("stupefy")));
+  assert.deepEqual(c.right,original.right);
+  for (const id in GUIDES) {
+    const pen=new WandPen(new WandCalibration(c.toJSON()));
+    const trace=frames(id).filter(s=>s.keys).map(s=>pen.point(s));
+    assert.equal(recognize(trace,null,{wand:true,minSize:5})?.id,id);
+  }
+});
+
+test("quarter-turn P2 extension keeps an actual upward and downward cast vertical",()=>{
+  const {WandPen,upVector}=global.MagicGesture;
+  for (const grip of [1,-1]) for(const [roll,pitch] of [[0,0],[0,180],[-19,-35],[19,-145],[-64,-90],[64,-90]]) {
+    const c=new WandCalibration();
+    c.setCenter({roll:0,pitch:-90});c.recordRight({roll:0,pitch:-90+grip*30});
+    const [gx,,gz]=upVector(roll,pitch),r=Math.hypot(gx,gz);
+    // Positive pitch about the physical screen-right vector tips the wand up.
+    for (const [sign,id] of [[1,"protego"],[-1,"terra"]]) {
+      const pen=new WandPen(c);
+      const gyro=[sign*85*gz/r,0,-sign*85*gx/r];
+      const trace=Array.from({length:12},(_,i)=>pen.point({roll,pitch,gyro,at:40*i}));
+      assert.equal(recognize(trace,null,{minSize:5,wand:true})?.id,id,JSON.stringify({roll,pitch,grip,tip:trace.at(-1)}));
+      assert(Math.abs(trace.at(-1).x)<1.2);
+    }
+  }
+});
+
+test("a world-horizontal sweep stays right through partial extension, both wrists and BLE batches",()=>{
+  const {WandPen,upVector}=global.MagicGesture;
+  const rad=Math.PI/180;
+  for(const lean of [10,15,18,20,25,30,34,38,39,45,60,85])for(const bank of [-110,-90,-45,0,45,90,110]) {
+    const a=lean*rad,b=bank*rad;
+    const roll=-Math.asin(Math.sin(a)*Math.cos(b))/rad;
+    const pitch=Math.atan2(-Math.cos(a),Math.sin(a)*Math.sin(b))/rad;
+    const up=upVector(roll,pitch),r=Math.hypot(up[0],up[2]);
+    for(const [want,axis] of [
+      ["stupefy",up.map(v=>-v)],
+      ...(lean>=20?[["protego",[up[2]/r,0,-up[0]/r]],["terra",[-up[2]/r,0,up[0]/r]]]:[])
+    ]) {
+      const pen=new WandPen(new WandCalibration());
+      const trace=Array.from({length:15},(_,i)=>pen.point({
+        roll,pitch,gyro:axis.map((v,k)=>i?Math.round(85*v)+Math.sin(1.8*i+k):0),
+        at:Math.floor(i/3)*120+i%3
+      }));
+      assert.equal(recognize(trace,null,{minSize:5,wand:true})?.id,want,JSON.stringify({lean,bank,want,tip:trace.at(-1)}));
+      const across=want==="stupefy"?"y":"x";
+      assert(Math.abs(trace.at(-1)[across])<1.2,JSON.stringify({lean,bank,want,tip:trace.at(-1)}));
+    }
+  }
+});
+
+test("a tilted neutral or a labelled sweep stays authoritative for that casting pose",()=>{
+  const {WandPen}=global.MagicGesture;
+  for(const lean of [20,25,30,35]){
+    const s={roll:0,pitch:-90+lean};
+    const samples=Array.from({length:12},(_,i)=>({...s,gyro:[i?-82:0,0,0],at:i*40}));
+    for(const labelled of [false,true]){
+      const c=new WandCalibration();
+      const pitch=labelled?-90:s.pitch;
+      c.setCenter({roll:0,pitch});
+      c.recordRight({roll:0,pitch:pitch+22});
+      if(labelled)assert(c.learnSweep(samples));
+      const pen=new WandPen(new WandCalibration(JSON.parse(JSON.stringify(c))));
+      const points=samples.map(v=>pen.point(v));
+      assert.equal(recognize(points,null,{minSize:5,wand:true})?.id,"stupefy",JSON.stringify({lean,labelled,tip:points.at(-1)}));
+    }
+  }
+});

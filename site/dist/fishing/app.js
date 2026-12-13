@@ -9,10 +9,10 @@
   const motion = { rod: new MotionInput(), reel: new MotionInput() };
   const keys = new Set(), REEL_GESTURE = 'cone';
   let mode = 'keyboard', wheel = 0, lastTime = performance.now(), lastPhase = '', sound = true, uiTime = 0;
-  let lastButton = 0, visualTurns=0, lastStrikeSerial=0,rodCaptureTask=null;
+  let lastButton = 0, visualTurns=0, reelOrigin=null, lastStrikeSerial=0,rodCaptureTask=null;
   let castHold=null,lastPointerCast=-Infinity,lcdTime=0;
   const swing = new Tide.CastSwing(), practiceSwing = new Tide.CastSwing();
-  let practice = null;
+  let practice = null, preferSingle = false;
   function stopPractice() {
     practice = null;
     practiceSwing.reset();
@@ -75,7 +75,7 @@
       return display(p.stage,key,T('跟练 ','Practice ')+n+' / 04',title,canPlay()?hint:T('等待手柄数据…','Waiting for motion…'),progress);
     }
     if(teachReel){
-      return display('circle','reel',T('P2 · 转轮','P2 · Reel'),T('手腕带着顶端画圈','Circle the tip'),
+      return display('circle','reel',T('P2 · 转轮','P2 · Reel'),T('左手拿稳，同向画圈','Circle with your reel hand'),
         !linked('reel')?T('连接第二台手柄，或选「只用 P1」。','Connect another pad or choose P1 only.'):
         reel.previewRate>.1?T('正在转动，保持同一方向。','Keep going in the same direction.'):T('点校准 P2，朝同一方向画两三圈。','Calibrate P2, then circle twice in the same direction.'),
         Math.min(.92, (reel.orbit.recent?.length||0)/36));
@@ -134,10 +134,11 @@
   }
   function syncInputPose(){swing.reset();lastStrikeSerial=motion.rod.strikeSerial;game.lastInputLift=motionMode()?motion.rod.rawLift:keys.has('Space')?.76:.02;}
   const MODE_LABEL = { keyboard: '键鼠试玩', single: '单卡体感', dual: '双卡体感' };
-  function setMode(next) {
+  function setMode(next, keepRod = false) {
     if(!MODE_LABEL[next])return;
     castHold=null;
-    cancelCalibration(); stopPractice();
+    if (!keepRod) cancelCalibration();
+    stopPractice();
     swing.reset();
     lastButton = 0;
     mode = next; keys.clear(); wheel = 0;
@@ -163,32 +164,33 @@
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#sound,#watch-lesson,#motion-lesson')&&sound&&mixer.context?.state!=='running')armAudio();},{capture:true});
   document.addEventListener('keydown',e=>{if(!e.target.closest?.('#watch-lesson,#motion-lesson')&&sound&&mixer.context?.state!=='running')armAudio();},{capture:true});
   // Both hands use the AI Passport gamepad (default firmware「体感手柄」, Passport-XXXX). The rod is P1 and
-  // borrows the arcade's link when the page runs inside the zone; the reel is a second pad from the chooser.
+  // uses P1 and the reel uses P2, whether paired in this game or the arcade.
   // The reel fit belongs to the live P2 connection. Keep the circle geometry
   // only, never accumulated motion, phase, speed or a callback into this page.
   function rememberReel() {
     const channel = MotionPadAccess.channel(1);
     if (!channel || channel.device !== pads.reel.device) return;
-    const fits = [motion.reel.orbit, motion.reel.orbitFallback].map(o =>
-      o.calibrated ? {center:o.center, axes:o.axes, scale:o.scale, sign:o.sign} : null);
-    if (fits.some(Boolean)) channel.reelGrip = JSON.stringify(fits);
+    const m=motion.reel, source=m.reelSource;
+    if (!source) return;
+    const o=source==='crank' ? m.crank : source==='tilt' ? m.orbitFallback : m.orbit;
+    const fit=source==='spin' ? {spinAxis:m.spinAxis} : {center:o.center,axes:o.axes,scale:o.scale,sign:o.sign};
+    channel.reelGrip=JSON.stringify({source,sensor:m.reelSensor,fit});
   }
   function restoreReel(m, device) {
     const channel = MotionPadAccess.channel(1);
     if (!channel?.reelGrip || channel.device !== device) return;
     try {
-      const fits = JSON.parse(channel.reelGrip);
-      for (const [i,orbit] of [m.orbit,m.orbitFallback].entries()) {
-        if (!fits[i]) continue;
-        Object.assign(orbit,fits[i],{calibrated:true});
-        m.reelCalibrated = true;
-      }
+      const {source,sensor,fit}=JSON.parse(channel.reelGrip);
+      if (!['tip','tilt','crank','spin'].includes(source) || !fit) return;
+      if (source==='spin') m.spinAxis=fit.spinAxis;
+      else Object.assign(source==='crank' ? m.crank : source==='tilt' ? m.orbitFallback : m.orbit,fit,{calibrated:true});
+      Object.assign(m,{reelSensor:sensor,reelSource:source,reelCalibrated:true});
     } catch (_) { delete channel.reelGrip; }
   }
   function bindMotion(role, device) {
     const m = motion[role];
     m.reset();
-    if (role === 'reel') { m.reelGesture = REEL_GESTURE; m.orbit.kind = 'cone'; restoreReel(m,device); }
+    if (role === 'reel') { reelOrigin=null; m.reelGesture = REEL_GESTURE; m.orbit.kind = 'cone'; restoreReel(m,device); }
     const stored = savedBindings[role];
     if(role==='rod'&&sameController(stored,device)&&stored.rodCalibrated&&[stored.neutral,stored.rodTangent].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&Math.hypot(...v)>.9&&Math.hypot(...v)<1.1)&&Math.abs(stored.neutral.reduce((sum,x,i)=>sum+x*stored.rodTangent[i],0))<.15&&stored.rodSpan>.3&&stored.rodSpan<2.8){Object.assign(motion.rod,{neutral:stored.neutral,rodTangent:stored.rodTangent,rodSpan:stored.rodSpan,rodCalibrated:true,rodNeutralCaptured:true});}
     if (role !== 'rod') savedBindings[role] = { ...savedBindings[role], id: device.id, name: device.name };
@@ -205,6 +207,10 @@
       if (link.boundId !== link.device.id) {
         link.boundId = link.device.id;
         bindMotion(role, link.device);
+        // A reel added from the shared toolbar should join an open setup.
+        // Do not interrupt an active cast, a drill or an explicit solo choice.
+        if (role === 'reel' && mode === 'single' && !preferSingle && !practice &&
+            $('setup').open && !game.paused && RigPad.zone) setMode('dual', true);
       }
     } else if (link.boundId) {
       // A new link starts its sequence at zero even on a silent retry.
@@ -360,12 +366,15 @@
   $('cancel-cal').onclick = cancelCalibration;
   $('reel-start').onclick = () => {
     stopPractice();
+    const channel=MotionPadAccess.channel(1);
+    if(channel && channel.device===pads.reel.device)delete channel.reelGrip;
+    reelOrigin=null;
     motion.reel.beginReelCalibration(REEL_GESTURE);
     message(T('沿收线方向连续画圈，校准完成后就能开始。','Keep circling the reel until the start button appears.'));
     renderSetup(performance.now());
   };
-  $('add-reel').onclick = () => { setMode('dual'); if(!linked('reel'))connect('reel'); };
-  $('skip-reel').onclick = () => { setMode('single'); saveBindings(); };
+  $('add-reel').onclick = () => { preferSingle = false; setMode('dual'); if(!linked('reel'))connect('reel'); };
+  $('skip-reel').onclick = () => { preferSingle = true; setMode('single'); saveBindings(); };
   document.querySelectorAll('.mode-tabs [data-mode]').forEach(b => b.onclick = () => { setMode(b.dataset.mode); saveBindings(); });
   function toggleTuning(open) {
     $('tuning').hidden = !open;
@@ -509,7 +518,9 @@
     $('reel-start').classList.toggle('play-primary', !reel.reelCalibrated);
     $('reel-start').textContent = reel.reelCalibrated ? T('重新校准','Recalibrate') : T('校准 P2','Calibrate P2');
     $('reel-cal-status').textContent = !reel.recent(now) ? T('鱼竿已就绪。用另一只手柄当转轮。','Rod ready. Use a second controller for the reel.')
-      : reel.reelCalibrated ? T('转轮已校准，准备出发。','Reel calibrated. Ready to fish.') : T('手腕同向画两三圈，自动记住摇轮方向。','Circle your wrist two or three times in one direction to calibrate.');
+      : reel.reelCalibrated ? (reel.fresh(now) && reel.rate>.04 ?
+        T('收线中 · ','Reeling · ')+reel.rate.toFixed(1)+T(' 圈/秒',' turns/s') : T('转轮已校准 · 同向收线，停手或反转即停。','Ready · Turn the same way to reel. Stop or reverse to pause.'))
+        : T('左手或右手都可以。按习惯朝同一方向画两三圈。','Use either hand. Circle two or three times in your preferred direction.');
     showClass(now,ready);
     $('start').hidden = !canPlay();
     $('start').textContent = game.paused ? T('继续钓鱼','Resume') : T('开始钓鱼','Start fishing');
@@ -573,7 +584,10 @@
     $('reel-bar').style.width = Math.min(100,displayedRate / 6 * 100) + '%'; $('reel-value').textContent = displayedRate.toFixed(1) + ' 圈/s';
     const efficiency = game.phase==='retrieving'||!game.cooperative?1:.125 + .875 * clamp((game.lift - .25) / .35, 0, 1);
     $('ratio').textContent = (efficiency*game.retrieveAssist).toFixed(efficiency>.98?0:2)+' ×';
-    $('ratio-note').textContent = !game.cooperative?'每圈收线为旧版两倍 · 6.2:1纺车轮；冲刺时稍缓。':game.lift > .42 ? '扬竿配合中 · 两倍收线，轻松遛鱼。' : '旧方案：放低八圈抵扬起一圈，扬竿可省力。';
+    $('ratio-note').textContent = mode === 'keyboard' ? T('按住 R 收线，松开暂停。','Hold R to reel. Release to pause.') :
+      mode === 'single' ? T('自动收线中，鱼冲刺时会放慢。','Auto reel slows when the fish runs.') :
+      !game.cooperative ? T('按校准时的方向摇动 P2 收线。','Turn P2 in the calibrated direction to reel.') :
+      game.lift > .42 ? T('竿尖已抬高，收线更省力。','Rod raised for a faster retrieve.') : T('抬高竿尖，配合摇轮收线。','Raise the rod as you reel.');
     $('tension-bar').style.left = clamp(game.tension, 0, 1) * 100 + '%';
     $('tension-text').textContent = Math.round(game.tension * 100) + '%';
     $('distance').textContent = game.distance.toFixed(1); $('stamina-bar').style.width = game.stamina * 100 + '%';
@@ -634,7 +648,16 @@
     wheel *= Math.exp(-dt * 6);
     const livePreview=motionMode()&&motion.rod.fresh(now)&&(!needsReel()||motion.reel.fresh(now));
     const handRate=livePreview?(mode==='single'?reelRate(now):motion.reel.reelCalibrated?motion.reel.rate:motion.reel.previewRate||0):input.reelRate||0;
-    if(!game.paused||$('setup').open)visualTurns+=handRate*dt;
+    // Follow measured rotation, not the frame rate times a delayed speed
+    // estimate. A dropped render must not permanently lose crank travel.
+    if(mode==='dual' && livePreview && motion.reel.reelCalibrated && (!game.paused || $('setup').open)){
+      reelOrigin??=visualTurns-motion.reel.reelTurns;
+      const target=reelOrigin+motion.reel.reelTurns;
+      visualTurns+=(target-visualTurns)*(1-Math.exp(-dt*55));
+    }else{
+      reelOrigin=null;
+      if(!game.paused||$('setup').open)visualTurns+=handRate*dt;
+    }
     const rendered={...game,castCharge:castHold?clamp((now-castHold.start)/1800,0,1):null,handTurns:visualTurns,reelRate:handRate,lift:livePreview&&!game.paused&&($('setup').open||['ready','caught','lost','casting'].includes(game.phase))?motion.rod.lift:game.lift};
     // The opaque setup poster covers the water. Keep BLE and audio live without drawing the sea underneath.
     if (!$('setup').open) scene.render(rendered, game.paused ? 0 : dt, frameMs);

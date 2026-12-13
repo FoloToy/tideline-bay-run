@@ -18,3 +18,24 @@ for(let i=0;i<8;i++){
 }
 assert.equal(m.hits,8);
 console.log("Eight early, alternating local returns reached the physical racket envelope.");
+
+// A wide smash immediately following a soft corner shot used to display
+// "Swing now" to a player who could not possibly reach the shuttle.
+for (const count of [2,4]) {
+  let seed=9;
+  const random=()=>((seed=seed*1664525+1013904223>>>0)/4294967296);
+  for(let game=0;game<160;game++){
+    const court=new Match("shore",random,count);
+    court.swing(.55,0,0);
+    for(let r=0;r<20 && court.phase==="flight";r++){
+      const flight=court.flight,id=court.receiver,power=.16+.78*random(),aim=2*random()-1;
+      let cue=null,attempt=false;
+      while(court.phase==="flight" && court.flight===flight){
+        if(court.cue(id))cue??=court.clock;
+        if(cue!=null&&!attempt&&court.clock-cue>=.165){attempt=true;court.swing(power,aim,id);}
+        court.step(1/120);
+      }
+      assert.notEqual(court.phase,"point","unreachable cue for P"+(id+1)+" on "+flight.style+" after "+r+" shots");
+    }
+  }
+}

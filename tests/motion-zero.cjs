@@ -44,3 +44,11 @@ test("one calibration per Bluetooth channel, never shared across slots, new link
     assert(old.claims.every(c=>c.length===3));
   }));
 });
+
+test("a slow turn or a held action key cannot become a zero offset",()=>{
+  for(const frame of [raw(10,0,0),raw(4,0,0)]){
+    if(frame.getInt16(7,true)===4)frame.setUint8(13,2);
+    const samples=new Stillness();
+    for(let i=0;i<36;i++)assert.equal(samples.add(frame,40*i),null);
+  }
+});

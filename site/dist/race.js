@@ -149,8 +149,12 @@
       this.build={model:model.id,paint:model.paint,kit:'stock'};
     }
     resetLink(){this.clearDrive();this.claim=0;}
-    clearDrive(){this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
+    clearDrive(){this.badGripAt=null;this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
     get ready(){return this.phase==='paired'&&!!(this.flags&16)&&!(this.flags&4);}
+    get inverted(){
+      return this.ready && this.badGripAt!==null && this.sampleAt-this.badGripAt>=260 &&
+        performance.now()-this.sampleAt<250;
+    }
     get sample(){return {roll:this.angle,pitch:this.dual?this.pitch:null,valid:this.valid,at:this.sampleAt};}
     ping(){return this.write(this.claim?[1,1,this.wireSlot,this.claim]:[1,1,this.wireSlot]);}
     recall(){
@@ -178,7 +182,7 @@
       if(v.byteLength===4&&v.getUint8(0)===1&&v.getUint8(1)===1&&v.getUint8(2)===this.wireSlot){
         this.lastAck=performance.now();
         const flags=v.getUint8(3);
-        if(!(flags&8)){this.close('手柄固件较旧，请升级到最新的 AI PASSPORT 默认固件，方法见下方「安装手柄固件」。');return;}
+        if(!(flags&8)){this.close('手柄固件较旧，请升级到最新的 AI PASSPORT 默认固件，方法见下方「恢复默认固件」。');return;}
         const mode=flags&32?2:1;
         if(!(flags&16)||this.claim!==mode){this.claim=mode;this.ping();return;}
         clearTimeout(this.deadline);this.dual=mode===2;
@@ -194,7 +198,16 @@
       const old=this.held;this.held=v.getUint8(dual?5:3)&7;
       const wireRoll=v.getInt16(1,true)/100;
       const pose=dual?DriveTuning.horizontalPose(wireRoll,v.getInt16(3,true)/100):{roll:wireRoll,pitch:0};
-      this.sampleAt=performance.now();this.valid=v.getUint8(dual?6:4)===1&&!!pose&&Math.abs(pose.roll)<=90;
+      const previousAt=this.sampleAt;
+      this.sampleAt=performance.now();
+      const measured=v.getUint8(dual?6:4)===1;
+      // The pad's guard compares absolute source values. Portrait roll is
+      // +90° at wheel neutral. Only warn for a sustained *inverted* grip,
+      // never for full steering, a single noisy sample or a stalled link.
+      if(dual && measured && wireRoll>=-90 && wireRoll < -12) {
+        if(this.badGripAt===null || this.sampleAt-previousAt>250)this.badGripAt=this.sampleAt;
+      }else this.badGripAt=null;
+      this.valid=measured && !!pose && Math.abs(pose.roll)<=90;
       if(this.valid){
         this.angle=pose.roll;this.pitch=pose.pitch;
         this.lastPose=this.sample;
@@ -401,7 +414,7 @@
         const car=race.cars[i],rank=race.rankOf(i),lap=race.lapOf(i);
         if(car.finishTime!==null)lines=[id+' 冲线','第 '+rank+' / 6 名',timeText(car.finishTime)];
         else if(paused)lines=[id+' 暂停','已暂停','中键继续'];
-        else if(race.phase==='countdown')lines=[id+' 准备发车',String(Math.ceil(race.countdown)),'三键朝下横握'];
+        else if(race.phase==='countdown')lines=[id+' 准备发车',String(Math.ceil(race.countdown)),link.inverted?'三键朝下横握':'保持方向'];
         else{const itemNames={boost:'加速',shield:'护盾',shell:'龟壳',oil:'油渍',star:'无敌'};lines=[id+' '+lap+'/3圈 第'+rank+'名',Math.round(car.speed*3.6)+' 公里/时',car.item?'道具：'+(itemNames[car.item]||car.item):'拾取道具箱'];}
         if(tutorialMode&&!paused&&!practiceComplete)lines=coach.lcd();
         else if(practice&&!paused)lines=[id+' 自由练习',Math.max(0,20-Math.floor(race.time))+' 秒','倾斜控制方向'];
@@ -421,7 +434,7 @@
   function widgetScene(link){
     if(!link.dual)return [];
     const bars=[{type:W.BAR,src:0,range:100,label:'转向'},{type:W.BAR,src:1,range:100,label:'油门'}];
-    const guard={type:W.GUARD,src:PassportPad.SRC_ROLL,range:70,label:'三键朝下'};
+    const guard={type:W.GUARD,src:3,range:50,label:'三键朝下'};
     const menu={type:W.KEYS,label:'上|确认|下'};
     if(sheetKind==='grid'&&startingGrid.seats[link.slot].practice)return [];
     if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'-|保存|-'}];
@@ -436,12 +449,12 @@
     for(const link of pads){
       if(!link.canWidgets||!link.dual)continue;
       const i=racePads.indexOf(link),car=race&&!paused&&i>=0?race.cars[i]:null;
-      const s=car||link.signals();link.values([s.steer*100,s.throttle*100,car?car.speed*3.6:0]);
+      const s=car||link.signals();link.values([s.steer*100,s.throttle*100,car?car.speed*3.6:0,link.inverted?100:0]);
     }
   }
   /* One firmware for every motion game: the shared guide explains installing it and
      can start pairing this seat straight away. */
-  function firmwareLinks(label='没有「体感手柄」？安装手柄固件'){
+  function firmwareLinks(label='没有「体感手柄」？恢复默认固件'){
     const links=document.createElement('div');links.className='firmware-links';
     const link=panelPad,guide=PadSetup.link(label,()=>({game:'海湾竞速',
       onConnect:link&&!link.ready&&!['connecting','paired'].includes(link.phase)?()=>pairNow(link):null}));
@@ -557,7 +570,7 @@
       padRotation=padRotation===1?3:1;try{localStorage.setItem('tideline.pad.rotation',String(padRotation));}catch(e){}syncWidgets();
     });
     button(row,paused?'返回暂停菜单':'完成测试',()=>{if(link.ready)link.tested=true;afterSetup();},true);
-    firmwareLinks('安装或升级手柄固件');
+    firmwareLinks('恢复默认固件');
   }
   $('test-pad').onclick=()=>openTest(pad);
   updateCrew();

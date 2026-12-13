@@ -548,7 +548,7 @@ test("independent raw grips survive a silent start, opposite directions and conc
       frame06(1,4,0);frame06(1,0,0);
     });
     await p.locator("#grip-feedback").filter({hasText:"姿态"}).waitFor({timeout:2750});
-    await p.evaluate(()=>setInterval(()=>{frame06(0);frame06(1);},40));
+    await p.evaluate(()=>setInterval(()=>{if(!window.streamPaused){frame06(0);frame06(1);}},40));
     for(const i of [1,0]){
       assert.match(await p.innerText("#grip-heading"),new RegExp("P"+(i+1)));
       if(i===0)await p.evaluate(()=>{frame06(0,2);frame06(0);});
@@ -557,10 +557,59 @@ test("independent raw grips survive a silent start, opposite directions and conc
       await p.waitForTimeout(650);
       await p.evaluate(i=>tilt[i]=0,i);
       await p.waitForFunction(()=>__magic.state.gripPhase==="check",null,{timeout:3600});
+      if(i===1){
+        await p.click("#btn-grip-flip");
+        assert.equal(await p.evaluate(()=>__magic.state.gripPhase),"sweep");
+        await p.evaluate(async frames=>{
+          window.streamPaused=true;
+          for(const {a,gyro,keys} of frames){
+            const v=[6];
+            for(const x of [...a,...gyro])v.push(x,x>>8);
+            pads[1].send([...v,keys,1]);
+            await new Promise(resolve=>setTimeout(resolve,40));
+          }
+          window.streamPaused=false;
+        },require("./wand-motion.cjs")("stupefy",-90,32));
+        await p.waitForFunction(()=>__magic.state.gripPhase==="check");
+        assert.match(await p.innerText("#grip-feedback"),/右扫/);
+      }
       await p.evaluate(i=>{frame06(i,4,0);frame06(i);},i);
     }
     await p.waitForSelector("#duel-scores");
     assert.deepEqual(await p.evaluate(()=>__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
+    // Keep using the opposite grips learned above. No synthetic pose,
+    // calibration or damage injection. Both wands stream actual 06 packets.
+    const motion=require("./wand-motion.cjs");
+    const spells=["stupefy","protego","expelliarmus","patronum","terra"];
+    for(let turn=0;turn<spells.length;turn++){
+      const ids=[spells[turn],spells[(turn+2)%spells.length]];
+      const streams=ids.map((id,i)=>motion(id,i?-90:0,42));
+      await p.evaluate(async streams=>{
+        window.streamPaused=true;
+        const wait=t=>new Promise(r=>setTimeout(r,t));
+        const still={a:[0,1000,0],gyro:[0,0,0],keys:0};
+        const send=(i,f)=>{
+          const bytes=[6];
+          for(const v of [...f.a,...f.gyro])bytes.push(v,v>>8);
+          pads[i].send([...bytes,f.keys,1]);
+        };
+        for(let i=0;i<12;i++){pads.forEach((_,j)=>send(j,still));await wait(40);}
+        for(let i=0;i<Math.max(...streams.map(s=>s.length));i+=3){
+          streams.forEach((s,j)=>{
+            for(let k=0;k<3;k++){
+              const frame=s[i+k]||still;
+              send(j,i+k===5 ? {...frame,keys:0}:frame);
+            }
+          });
+          await wait(120);
+        }
+        pads.forEach((_,j)=>send(j,still));
+      },streams);
+      await p.waitForFunction(n=>__magic.strokeLog.length>=n,(turn+1)*2,{timeout:3000});
+      const result=await p.evaluate(()=>__magic.strokeLog.slice(-2).sort((a,b)=>a.side-b.side).map(s=>s.res?.id));
+      assert.deepEqual(result,ids);
+    }
+    assert.equal(await p.evaluate(()=>__magic.strokeLog.length),10);
     assert(writes.every(a=>a==="open"));
   }finally{await p.close();}
 });
@@ -599,12 +648,17 @@ test("two court controllers serve and exchange real swing notifications in split
   const p=await pageFor("badminton");
   const errors=[];p.on("pageerror",e=>errors.push(e.message));
   try{
+    // Motion firmware advertises 06 even when its native stroke detector
+    // is running. A claim with mode=3 silently turns off 02 and 03.
+    await p.evaluate(()=>pads.forEach(d=>d.raw=true));
     await p.click("[data-mode=duel]");
     for(let i=0;i<2;i++){
       await p.click("#link"+i);
       await p.waitForSelector("#slot"+i+".ready");
       await p.click("#close");
     }
+    await p.waitForTimeout(180);
+    assert.deepEqual(await p.evaluate(()=>pads.map(d=>d.mode??0)),[0,0]);
     await p.click("#play");
     await p.waitForSelector("#side0-cue:visible",{timeout:4000});
     for(let i=0;i<4;i++){
@@ -626,6 +680,10 @@ test("dual raw pads learn idle separately, P1 serves, P2 returns and only the ri
     for(let i=0;i<2;i++){
       await p.click("#link"+i);
       await p.waitForSelector("#slot"+i+".ready");
+      await p.locator('[data-lcd="test"]').click();
+      await p.locator('[data-lcd="switchStroke"]').click();
+      await p.waitForFunction(i=>pads[i].mode===3,i);
+      if(i===0)assert.equal(await p.evaluate(()=>pads[1].mode),undefined);
       await p.click("#close");
     }
     await p.waitForFunction(()=>pads.every(d=>d.mode===3),null,{timeout:2200});
@@ -649,5 +707,50 @@ test("dual raw pads learn idle separately, P1 serves, P2 returns and only the ri
       await p.waitForFunction(id=>document.getElementById("side"+id+"-cue").textContent.includes("对手接球"),i%2,{timeout:2400});
     }
     assert.deepEqual(errors,[]);
+  }finally{await p.close();}
+});
+
+test("P2 uses six-axis motion and its visible handle follows a left-hand circle without P1 reeling",async()=>{
+  const p=await pageFor("fishing");
+  try{
+    await p.evaluate(()=>{
+      window.lean=0;window.speed=0;window.angle=0;
+      pads.forEach(pad=>pad.raw=true);
+      window.emit=(i,a,g)=>{
+        const bytes=[6];
+        for(const value of [...a,...g]){const n=Math.round(value);bytes.push(n,n>>8);}
+        pads[i].send([...bytes,0,1]);
+      };
+      setInterval(()=>{
+        if(pads[0].mode===3)emit(0,[0,1000*Math.sin(lean),1000*Math.cos(lean)],[0,0,0]);
+        if(pads[1].mode!==3)return;
+        angle-=speed*Math.PI*2*.04;
+        emit(1,[0,1000,0],[speed*100*Math.cos(angle),0,speed*96*Math.sin(angle)]);
+      },40);
+    });
+    await p.click("#connect-rod");
+    await p.click("#rod-neutral");
+    await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
+    await p.evaluate(()=>window.lean=.81);
+    await p.click("#add-reel");
+    await p.waitForFunction(()=>pads[1].mode===3);
+    await p.click("#reel-start");
+    await p.evaluate(()=>window.speed=1.25);
+    await p.waitForFunction(()=>Lakeside.motion.reel.reelSource==="tip");
+    await p.locator('#reel-cal-status').filter({hasText:"圈/秒"}).waitFor();
+    await p.click("#start");
+    await p.waitForFunction(()=>!document.querySelector("#setup").open && Lakeside.scene.crank);
+    const read=()=>p.evaluate(()=>[Lakeside.motion.reel.reelTurns,-Lakeside.scene.crank.rotation.x/(2*Math.PI)]);
+    await p.waitForTimeout(680);
+    const start=await read();
+    await p.waitForTimeout(1400);
+    await p.evaluate(()=>window.speed=0);
+    await p.waitForTimeout(460);
+    const end=await read();
+    assert(end[0]>start[0]+.6);
+    assert(Math.abs((end[0]-start[0])-(end[1]-start[1]))<.22,JSON.stringify({start,end}));
+    await p.waitForTimeout(325);
+    assert(Math.abs((await read())[1]-end[1])<.025);
+    assert(await p.evaluate(()=>Lakeside.motion.reel.rate===0 && Lakeside.motion.rod.rodCalibrated));
   }finally{await p.close();}
 });

@@ -28,35 +28,40 @@
       }
     }
   }
-  // The default firmware's court event assumes one specific swing axis.
-  // Use the six-axis stream when available, with a separate rest estimate
-  // and release latch for each player. Older controllers keep native events.
+  // Court mode samples the swing on the pad (~100 Hz). Mode 3 replaces
+  // those events with ~25 Hz samples. Keep it opt-in for very light swings.
   class CourtPad extends PassportPad {
     resetLink(){
+      this.lightSwing=this.rawReady=false;
       this.rawSince=this.goodAt=this.rest=this.lastStroke=null;
-      this.rawDisabled=this.rawReady=false;
       this.previousKeys=this.burst=this.quietSince=null;
+    }
+    switchStroke(){
+      const light=!this.lightSwing;
+      this.resetLink();
+      this.lightSwing=light;
+      this.screenKey="";
+      this.ping();
     }
     get ready(){
       return super.ready || (this.phase==="paired" && !!this.rawReady && !(this.flags&4));
     }
     ping(){
       if(this.rawSince!=null && performance.now()-(this.goodAt??this.rawSince)>1700){
-        this.rawDisabled=true;
-        this.rawReady=false;
+        this.resetLink();
+        this.screenKey="";
+        if(setup?.kind==="test" && setup.id===this.slot)showTest(this.slot);
       }
-      if((this.flags&129)!==129 || this.rawDisabled || (this.flags&4))return super.ping();
+      if(!this.lightSwing || (this.flags&129)!==129 || (this.flags&4))return super.ping();
       this.rawSince??=performance.now();
       return this.write([1,1,this.wireSlot,3]);
     }
     packet(v){
       if(v.byteLength!==15 || v.getUint8(0)!==6){
-        const before=this.flags;
-        super.packet(v);
-        if((before&129)!==129 && (this.flags&129)===129)this.ping();
+        if(!this.lightSwing || v.getUint8(0)===1)super.packet(v);
         return;
       }
-      if(this.phase!=="paired" || this.rawDisabled || this.flags&4)return;
+      if(this.phase!=="paired" || !this.lightSwing || this.flags&4)return;
       const now=this.lastAck=performance.now(),keys=v.getUint8(13)&7;
       const edge=this.previousKeys===0 && keys;
       this.previousKeys=keys;
@@ -290,7 +295,7 @@
     actions.push(["返回球场首页","home",()=>closeSheet()]);
     menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
     if(!remote){
-      const guide=PadSetup.link("没有「体感手柄」？安装手柄固件",()=>({game:"潮汐羽球",
+      const guide=PadSetup.link("没有「体感手柄」？恢复默认固件",()=>({game:"潮汐羽球",
         onConnect:!p.ready&&!["paired","connecting","reconnecting"].includes(p.phase)?()=>p.pair():null}));
       guide.classList.add("fw-help");content.querySelector(".dialog-actions").after(guide);
     }
@@ -313,7 +318,20 @@
   }
   function showTest(id){
     if(!pads[id].ready){showPair(id);return;}
-    menu("test",id,"测试 P"+(id+1)+" 的手柄","向左右挥动，检查本人的挥拍次数和速度；中键结束测试。",[["完成测试","finishTest",()=>showReady(id)]]);
+    const pad=pads[id],actions=[["完成测试","finishTest",()=>showReady(id)]];
+    const next=pads.findIndex((p,i)=>i>id && i<count && p.ready);
+    const other=next>=0?next:pads.findIndex((p,i)=>i<id && p.ready);
+    if(other>=0)actions.push(["测试 P"+(other+1)+" 的手柄","switchTest",()=>showTest(other)]);
+    if(!remote && (pad.flags&129)===129){
+      actions.push([pad.lightSwing?"切回手柄识别":"试用轻挥模式","switchStroke",()=>{
+        pad.switchStroke();
+        showTest(id);
+      }]);
+    }
+    menu("test",id,"测试 P"+(id+1)+" 的手柄",pad.lightSwing?
+      "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。":
+      "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。",actions);
+    content.querySelector(".menu-hint").textContent="中键确认，左 / 右键切换选项。";
     const log=document.createElement("p");log.className="test-reading";log.id="test-live";
     log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
   }
@@ -406,7 +424,7 @@
   $("setup-jump").onclick=()=>showPair(Math.max(0,pads.slice(0,count).findIndex(p=>!p.ready)));
   $("court-test").onclick=()=>showTest(Math.max(0,pads.findIndex(p=>p.ready)));
   if(!remote){
-    const guide=PadSetup.link("安装手柄固件",()=>({game:"潮汐羽球",onConnect:pads[0].ready||pads[0].phase!=="idle"?null:()=>selectPad(0)}));
+    const guide=PadSetup.link("恢复默认固件",()=>({game:"潮汐羽球",onConnect:pads[0].ready||pads[0].phase!=="idle"?null:()=>selectPad(0)}));
     guide.classList.add("textbtn","play-link");$("court-test").after(guide);
   }
   function showInfo(id) { modal($(id).innerHTML); }

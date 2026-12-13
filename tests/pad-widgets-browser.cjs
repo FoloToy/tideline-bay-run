@@ -27,12 +27,28 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.evaluate(()=>{rig.drive();window.t=setInterval(rig.drive,40);});
     await p.locator('#close').click();
 
-    // Garage: landscape, live tilt bars, menu keys, local grip guard on the pad's own roll.
+    // Garage: landscape, live tilt bars, menu keys, case orientation measured relative to the three-keys-down grip.
     await waitKeys('上|确认|下');
     const garage=await p.evaluate(()=>rig.layout);
     assert.equal(garage.rotation,1);
     assert.deepEqual(garage.widgets.map(w=>w.type),[3,3,5,6]);
-    assert.deepEqual([garage.widgets[3].src,garage.widgets[3].range,garage.widgets[3].label],[0x10,70,'三键朝下']);
+    assert.deepEqual([garage.widgets[3].src,garage.widgets[3].range,garage.widgets[3].label],[3,50,'三键朝下']);
+    // The display compares abs(value) to the range. Raw +90 is perfectly
+    // upright, +15 can be a full turn, -90 is the wrong way up.
+    await p.waitForFunction(()=>rig.values.length===4);
+    const guard=()=>p.evaluate(()=>Math.abs(rig.values[rig.layout.widgets[3].src])>rig.layout.widgets[3].range);
+    assert.equal(await guard(),false);
+    await p.evaluate(()=>{rig.angle=15;rig.pitch=90;});
+    await p.waitForTimeout(460);
+    assert.equal(await guard(),false);
+    await p.evaluate(()=>{rig.angle=-88;rig.drive();rig.valid=0;});
+    await p.waitForTimeout(480);
+    assert.equal(await guard(),false,"one inverted sample followed by invalid frames must not trigger the warning");
+    await p.evaluate(()=>{rig.valid=1;});
+    await p.waitForFunction(()=>rig.values[3]===100);
+    assert.equal(await guard(),true);
+    await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});
+    await p.waitForFunction(()=>rig.values[3]===0);
     await p.evaluate(()=>{rig.angle=70;rig.pitch=90;});           // right hand down 20 degrees
     await p.waitForFunction(()=>rig.values[0]>30);
     await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});
@@ -46,6 +62,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await waitKeys('道具|右|左');
     assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('时速'));
     await p.waitForFunction(()=>rig.values[2]>60);
+    assert.equal(await p.evaluate(()=>rig.values[3]),0);
     assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P 1/3圈 第'))));
 
     // Pause: the screen keeps the landscape grip and shows only the menu keys.

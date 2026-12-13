@@ -407,10 +407,35 @@
     return v.map((x,i)=>x*c+tangent[i]*s+axis[i]*along);
   }
 
+  // Frame 06 has no timestamp. The firmware samples it every 40 ms,
+  // plus notifications on key edges. For grouped BLE delivery, keep the
+  // sample spacing rather than treating the whole batch as one instant.
+  // UI deadlines, stale checks and button edges still use wall time.
+  class MotionClock {
+    next(at) {
+      const elapsed=at-this.arrival;
+      this.arrival=at;
+      if (!Number.isFinite(elapsed) || elapsed<0 || elapsed>250 || at-this.time>225) {
+        this.slow=0;
+        return this.time=at;
+      }
+      this.slow=elapsed>=62 ? this.slow+1 : 0;
+      const error=at-this.time-40;
+      let step=40;
+      if (this.slow>=2) step=elapsed;
+      else if (elapsed>=22 && elapsed<62 && Math.abs(error)<22) step+=error*.22;
+      // Bound the lead for devices with a faster cadence or repeated keys.
+      this.time=Math.min(at+175,this.time+step);
+      return this.time;
+    }
+  }
+
   // Equivalent to drive_pose.h for the pointer, including the singularity
   // when gravity is parallel to the button edge. Reset after packet gaps.
   class MotionPose {
     update(accel, gyro, at) {
+      this.clock ||= new MotionClock();
+      at=this.clock.next(at);
       const gap=at-this.at, g=Math.hypot(...accel);
       this.at=at;
       const steady=g>=.81 && g<=1.2;
@@ -435,10 +460,16 @@
   // A stroke has its own coordinate frame, reset on every press. The tip
   // points along device +Y. Track its rotation even for a level yaw sweep
   // where the gravity vector alone contains no horizontal information.
+  // Once the tip is about 19° out from vertical the direction of gravity
+  // projected onto the cross-section is usable, even with a rolled grip.
+  const FORWARD_GRIP = .32;
   class WandPen {
     constructor(calibration) {
-      const [x,,z]=calibration.right;
+      const [x,,z]=calibration.sweepAxis || calibration.right;
       this.right=norm3([-x,0,-z]) || [0,0,-1];
+      this.clock=new MotionClock();
+      this.rest=calibration.sweepUp || (calibration.calibrated ? calibration.neutral : null);
+      this.tipSign=calibration.neutral[1]<0 ? -1 : 1;
       this.x=this.y=0;
     }
     // Resolve each tip movement against the local horizon. A fixed tangent
@@ -490,19 +521,47 @@
     }
     point(sample, tilt) {
       if (!sample.gyro) return tilt;
-      const dt=this.at===undefined ? 0 : Math.max(.008,Math.min(.080,(sample.at-this.at)/1000));
-      this.at=sample.at;
+      const at=this.clock.next(sample.at);
+      const dt=this.at===undefined ? 0 : Math.max(0,Math.min(.080,(at-this.at)/1000));
+      this.at=at;
       const omega=sample.gyro.map((v,i)=> {
         const mid=(v+(this.prev?.[i] ?? v))*.5;
         return Math.abs(mid)<1.5 ? 0 : mid;
       });
       this.prev=sample.gyro;
-      if (!this.up) this.up=upVector(sample.roll,sample.pitch);
+      if (!this.up) {
+        this.up=upVector(sample.roll,sample.pitch);
+        // Near upright, moving the tip changes gravity's azimuth even
+        // without any wrist twist. Lock the calibrated frame for that
+        // stroke. A wand already pointed forward still follows the horizon.
+        // A player may already lean 20–30 degrees at rest. Compare to
+        // their own center before treating that as an extended wand.
+        this.extended=Math.hypot(this.up[0],this.up[2])>=FORWARD_GRIP &&
+          (!this.rest || dot(this.up,this.rest)<Math.cos(12*RAD));
+      }
+      if (!this.trackHorizon && Math.hypot(this.x,this.y)<1.5) {
+        // With a partly extended wand, a yaw around gravity can be
+        // identified even closer to upright. Require both the full gyro
+        // and its transverse component to agree, so a grip twist alone
+        // cannot reorient a stroke. Never switch axes partway through a Z.
+        const [gx,,gz]=this.up, r=Math.hypot(gx,gz);
+        const speed=Math.hypot(...omega), tipSpeed=Math.hypot(omega[0],omega[2]);
+        const yaw=r>.13 && speed>12 && tipSpeed>4 &&
+          Math.abs(dot(omega,this.up))>speed*.985 &&
+          Math.abs(omega[0]*gx+omega[2]*gz)>tipSpeed*r*.92;
+        if (r>0 && (this.extended || yaw)) {
+          this.right=scale([gz,0,-gx],this.tipSign/r);
+          this.trackHorizon=true;
+        }
+      }
       const mid=rotateBack(this.up,omega,dt/2);
       this.up=rotateBack(mid,omega,dt/2);
-      const [rx,,rz]=this.horizon(mid);
+      const twist=[0,omega[1],0];
+      const grip=rotateBack(this.right,twist,dt/2);
+      const [rx,,rz]=this.trackHorizon ? this.horizon(mid) : grip;
+      if (!this.trackHorizon) this.right=rotateBack(grip,twist,dt/2);
       // omega cross the local tip [0,1,0] gives [-wz,0,wx].
-      this.x+=(omega[0]*rz - omega[2]*rx)*dt;
+      this.x+=this.tipSign*(omega[0]*rz - omega[2]*rx)*dt;
       this.y-= (omega[0]*rx + omega[2]*rz)*dt;
       return {x:this.x,y:this.y};
     }
@@ -512,6 +571,8 @@
     constructor(saved = null) {
       this.neutral = saved?.neutral || upVector(DEFAULT_LEAN, -90);
       this.right = saved?.right || null;
+      this.sweepAxis = saved?.sweepAxis || null;
+      this.sweepUp = this.sweepAxis && saved?.sweepUp || null;
       this.range = saved?.range || 24;
       this.calibrated = Boolean(saved?.calibrated);
       if (!this.right) this.right = this.guessRight();
@@ -589,8 +650,42 @@
         return {ok:false, needsLeft:true};
       }
       this.right = axis;
+      this.sweepAxis = this.sweepUp = null;
       this.calibrated = true;
       return {ok:true};
+    }
+
+    // An explicitly labelled rehearsal is the only source of a correction
+    // to the spell grip. Never infer player intent from a missed spell.
+    learnSweep(samples) {
+      if (samples.length<4 || samples.some(s=>!s.gyro)) return false;
+      const clock=new MotionClock();
+      let dx=0, dz=0, travel=0, prev;
+      for (const sample of samples) {
+        const at=clock.next(sample.at);
+        if (prev) {
+          if (sample.at-prev.arrival>250) return false;
+          const dt=Math.min(80,at-prev.at)/1000;
+          const x=(sample.gyro[0]+prev.gyro[0])*.5*dt;
+          const z=(sample.gyro[2]+prev.gyro[2])*.5*dt;
+          dx+=x;dz+=z;travel+=Math.hypot(x,z);
+        }
+        prev={at,arrival:sample.at,gyro:sample.gyro};
+      }
+      const distance=Math.hypot(dx,dz);
+      if (distance<8 || distance<travel*.78) return false;
+      const up=upVector(samples[0].roll,samples[0].pitch);
+      if (Math.hypot(up[0],up[2])>=.62) {
+        // In the extended pose the horizon is observable. Do not apply a
+        // flat-hand correction to later upright spells.
+        const pen=new WandPen(this);
+        let tip;
+        for (const sample of samples) tip=pen.point(sample);
+        return tip.x>6 && Math.abs(tip.y)<tip.x*.6;
+      }
+      this.sweepUp=up;
+      this.sweepAxis=scale([dz,0,-dx],(this.neutral[1]<0?-1:1)/distance);
+      return true;
     }
 
     // Components are sines of angles in the local tangent plane. Opposite
@@ -628,7 +723,7 @@
     }
 
     toJSON() {
-      return { neutral: this.neutral, right: this.right, range: this.range, calibrated: this.calibrated };
+      return { neutral: this.neutral, right: this.right, ...(this.sweepAxis ? { sweepAxis:this.sweepAxis, sweepUp:this.sweepUp } : {}), range: this.range, calibrated: this.calibrated };
     }
   }
 
@@ -668,7 +763,7 @@
   }
 
   root.MagicGesture = Object.freeze({
-    WandAim, MotionPose, WandPen, wandInk,
+    WandAim, MotionPose, MotionClock, WandPen, wandInk,
     GUIDES,
     resample,
     recognize,
