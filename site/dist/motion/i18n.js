@@ -22,6 +22,13 @@
   const DICT = {
     "选择空位加入，左右选车，中键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with left/right, then confirm with the middle key. Before Ready, hold each wheel steady for half a second, keys down.",
     "已按握姿回正 · 中键开始比赛": "Centered · Press the middle key to start",
+    "翻转手柄，三键朝下": "Turn the controller so the buttons face down",
+    "保持方向": "Hold steady",
+    "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。": "On-device detection · Hold upright like a racket and swing forward. Check the count and speed.",
+    "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。": "Light swings · Hold upright and still, then swing gently. Check the count and speed.",
+    "中键确认，左 / 右键切换选项。": "Middle to confirm, left / right to select.",
+    "试用轻挥模式": "Try Light Swings",
+    "切回手柄识别": "Use On-device Detection",
     "沿用原中心 · 拿稳后可取消再准备": "Using previous center · Hold still and ready up again to recenter",
     "体感游戏专区 · AI PASSPORT": "Motion Arcade · AI PASSPORT",
     "海湾竞速 · AI PASSPORT 体感游戏": "Bay Run · AI PASSPORT Motion Arcade",
@@ -40,13 +47,15 @@
     "专区里的游戏都能直接玩": "play every game in the arcade",
     "设备首页进入": "Open",
     "「体感手柄」": "\"Gamepad\"",
-    "点右上角": "Click top-right",
+    "仅支持带陀螺仪的 AI PASSPORT Motion 版（标准版 P-10 不支持）。每只手柄连接时拿稳半秒。换游戏不用重新配对，P1 按上/中键切换、下键进入。": "Motion Edition only. Hold each pad still for half a second. Stay paired across games. P1 uses UP and MID to browse, BOT to play.",
+    "手柄位置": "Controller slots",
+    "选择位置": "Choose a slot",
     "「连接手柄」": "\"Connect Gamepad\"",
     "在列表里选择": "Select",
     "【Passport-XXXX】": "\"Passport-XXXX\"",
     "手柄首页没有「体感手柄」？": "No \"Gamepad\" tile?",
-    "安装手柄固件": "Install Gamepad Firmware",
-    "，所有体感游戏共用，装一次就行。": " — shared across all Motion games.",
+    "恢复默认固件": "Restore default firmware",
+    "，重启后再连接。": " and connect after restart.",
     "全部游戏": "All Games",
     "需电脑 Chrome / Edge 打开 · 手柄长按下键 3 秒退出手柄模式": "Use Chrome / Edge on desktop · Hold BOT 3s on device to exit Gamepad mode",
     "海湾竞速": "Bay Run",
@@ -150,7 +159,7 @@
     "第3只手柄": "Pad 3",
     "第4只手柄": "Pad 4",
     "测试挥拍": "Test Swing",
-    "没有「体感手柄」？安装手柄固件": "No \"Gamepad\" tile? Setup Guide",
+    "没有「体感手柄」？恢复默认固件": "No \"Gamepad\" tile? Restore default firmware",
     "音效 开": "Sound On",
     "音效 关": "Sound Off",
     "准备发球": "Ready to serve",
@@ -195,7 +204,7 @@
     "轻挥吊球": "Soft Drop",
     "加速快挥": "Fast Smash",
     "练习完成": "Drill Complete!",
-    "安装手柄固件 · 关闭": "Setup Guide · Close",
+    "恢复默认固件 · 关闭": "Setup Guide · Close",
     "关闭": "Close",
     "去连接手柄": "Connect Pad",
     "当前浏览器不能连接蓝牙手柄，请用电脑 Chrome / Edge 打开。游戏也可以先用键盘或触屏试玩。": "Web Bluetooth requires Chrome or Edge on desktop. You can still preview with keyboard or touch.",
@@ -226,7 +235,7 @@
     "返回专区": "Back to Arcade",
     "跳过这一步": "Skip",
     "知道了": "Got it",
-    "打开网页刷机 →": "Open Web Flasher →",
+    "手柄固件较旧，请升级到最新的 AI PASSPORT 默认固件，方法见下方「恢复默认固件」。": "Controller firmware is outdated. Follow Restore default firmware below.",
     "已配对 · 体感就绪": "Paired · Motion Ready",
     "已配对 · 按键模式": "Paired · Button Mode",
     "已配对 · 请平放手柄": "Paired · Hold Pad Flat",
@@ -367,7 +376,7 @@
       .replace(/体感手柄/g, "Gamepad")
       .replace(/手柄已连接/g, "Pad Ready")
       .replace(/连接手柄/g, "Connect Pad")
-      .replace(/安装手柄固件/g, "Setup Guide")
+      .replace(/恢复默认固件/g, "Restore default firmware")
       .replace(/挥拍练习/g, "Swing Drill")
       .replace(/开始比赛/g, "Start Match")
       .replace(/上拍\s*/g, "Last: ")

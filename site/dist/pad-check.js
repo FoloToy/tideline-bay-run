@@ -36,7 +36,7 @@ window.PadCheck=class PadCheck {
       const signals=pad.signals(),deg=valid?Math.round(signals.steerDegrees):0;
       q('[data-pitch]').textContent=!pad.dual?'单轴手柄 · 自动巡航':!valid?'等待数据':Math.abs(signals.throttle)<.02?'回正 · 巡航':(signals.throttle>0?'前压 · 加速 ':'回拉 · 刹车 ')+Math.abs(Math.round(signals.throttleDegrees))+'°';
       q('[data-feed]').textContent=fresh?'正在接收':'等待输入帧';
-      q('[data-angle]').textContent=valid?(deg>0?'+':'')+deg+'°':fresh?'体感未就绪':'—';
+      q('[data-angle]').textContent=valid?(deg>0?'+':'')+deg+'°':pad.inverted?'翻转手柄，三键朝下':fresh?'体感未就绪':'—';
       q('.angle-rail i').style.left=(50+Math.max(-1,Math.min(1,deg/40))*48)+'%';
       q('[data-zero]').disabled=!valid;
       q('[data-left]').textContent=this.left?'✓ 已左倾':'左倾待测';

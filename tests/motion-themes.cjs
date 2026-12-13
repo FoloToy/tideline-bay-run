@@ -2,6 +2,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const path=require("node:path");
+const checkContrast=require("./controller-ui.cjs");
 const base=process.env.ARCADE_URL || "http://127.0.0.1:8916/";
 assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
 const art=process.env.MAGIC_QA;
@@ -43,6 +44,25 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
       assert.deepEqual(errors,[]);
       console.log(id,"theme, contrast, mobile layout, host switch and system changes OK");
+      for (const lang of ["zh","en"]) {
+        if(lang==="en")await p.goto(url.replace("lang=zh","lang=en"));
+        const link=p.locator(".play-tools .pad-setup-link").first();
+        await link.waitFor({timeout:4500});
+        assert.match(await link.innerText(),lang==="en"?/restore default firmware/i:/恢复默认固件/);
+        await link.click({timeout:4500});
+        const guide=p.locator("dialog.pad-setup");
+        await guide.waitFor({timeout:2000});
+        assert.match(await guide.innerText(),lang==="en"?/QR code[^]*Run full recovery[^]*Motion Pad/:/二维码[^]*执行完整恢复[^]*体感手柄/);
+        for(const colorScheme of ["dark","light"]){
+          await p.emulateMedia({colorScheme});
+          await p.locator("html[data-theme="+colorScheme+"]").waitFor({timeout:2200});
+          const issues=await guide.evaluate(checkContrast);
+          assert.deepEqual(issues,[],JSON.stringify({id,lang,colorScheme,issues}));
+          if(art)await p.screenshot({path:path.join(art,id+"-guide-"+lang+"-"+colorScheme+".jpg")});
+        }
+        await guide.locator(".ps-x").click();
+      }
+      assert.deepEqual(errors,[]);
       await p.close();
     }
   }finally{await b.close();}

@@ -2,18 +2,24 @@
  * and serialized grip per live seat, never callbacks into a retired game. */
 (() => {
   "use strict";
+  if (typeof window==="undefined") return;
   const uuid = n => "97c1000" + n + "-46f9-4b71-b6df-0c6cde4117a0";
-  const T = (zh,en) => window.MotionI18n?.isEn ? en : zh;
+  const T = (zh,en) => (window.MotionI18n?.isEn ?? document.documentElement.lang.startsWith("en")) ? en : zh;
   let zone = null;
   try { if (parent !== window) zone = parent.PassportZone; } catch (_) {}
   const seats = zone ? (zone.seats ||= new parent.Array(4)) : [];
   function channel(slot) {
-    const c = slot ? seats[slot] : zone?.channels;
+    const host=zone || window.PassportZone;
+    const saved=host?.seats || seats;
+    const c = slot ? saved[slot] : host?.channels;
     if (c?.device?.gatt.connected) return c;
-    if (slot) delete seats[slot];
+    if (slot && c) { delete saved[slot]; host?.seatChanged?.(); }
     return null;
   }
-  const device = slot => slot ? channel(slot)?.device : zone?.device?.gatt.connected ? zone.device : null;
+  const device = slot => {
+    const primary=(zone || window.PassportZone)?.device;
+    return slot ? channel(slot)?.device : primary?.gatt.connected ? primary : null;
+  };
   const taken = (slot, id) => [0,1,2,3].some(i => i !== slot && device(i)?.id === id);
   function remember(link) {
     if (!zone || !link.slot || !link.device?.gatt.connected || !link.input || !link.out) return;
@@ -27,6 +33,7 @@
     entry.device = link.device;
     entry.input = link.input;
     entry.output = link.out;
+    zone.seatChanged?.();
   }
   async function calibrate(link,channels,gen) {
     const active=()=>gen===link.generation && !!link.device?.gatt.connected;
@@ -56,7 +63,7 @@
     const {slot, device:d, out} = link;
     if (!d) return;
     const shared = d === device(slot);
-    if (slot && shared && !keep) delete seats[slot];
+    if (slot && shared && !keep) { delete seats[slot]; zone?.seatChanged?.(); }
     if (!d.gatt.connected || taken(slot,d.id)) return;
     if (shared && (!slot || keep)) {
       out?.writeValueWithResponse(Uint8Array.of(1,1,0)).catch(()=>{});
@@ -108,5 +115,5 @@
       }
     }
   }
-  window.MotionPadAccess = {available,choose,known,open,describe,failure,channel,device,taken,remember,calibrate,angularRate,release};
+  globalThis.MotionPadAccess = {available,choose,known,open,describe,failure,channel,device,taken,remember,calibrate,angularRate,release};
 })();

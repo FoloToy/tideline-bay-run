@@ -72,3 +72,54 @@ html[data-theme] :is(#fish-catalog,#locations) :is(button,p,.dialog-top) {
 }
 
 html[data-theme="dark"] body[data-game="fishing"] dialog { color-scheme:dark }
+
+/* The race dialogs share .dialog-actions with the court. Follow the action
+   class instead of its DOM position (the primary action often comes last). */
+html[data-theme] body[data-game="race"] #sheet {
+  --check-ink: var(--mp-accent);
+  --check-active: var(--mp-accent);
+  --check-on: #092113;
+  color:var(--mp-text); background:var(--mp-surface); border-color:var(--mp-line);
+}
+html[data-theme="light"] body[data-game="race"] #sheet {
+  --check-ink: #066943; --check-active:#08774e; --check-on:white;
+}
+#sheet[data-screen] :is(.kicker,.fw-link,.check-head output) { color:var(--check-ink) }
+#sheet[data-screen] .dialog-actions button,
+#sheet .check-panel button {
+  color:var(--mp-text); background:var(--mp-raised); border:1px solid var(--mp-line);
+  border-radius:8px; min-height:36px; line-height:1.3;
+}
+#sheet[data-screen] .dialog-actions button.primary {
+  color:var(--check-on); background:var(--check-active); border-color:transparent;
+}
+#sheet[data-screen] .dialog-actions button:disabled,
+#sheet .check-panel button:disabled {
+  opacity:1; background:var(--mp-raised); color:var(--mp-muted); cursor:default;
+}
+#sheet[data-screen] .dialog-actions button[data-pad-selected=true] {
+  outline-color:var(--check-ink);
+}
+#sheet[data-screen="test"] {
+  width:min(460px,calc(100% - 20px)); padding:clamp(15px,4.3vw,24px); border-radius:16px;
+}
+#sheet[data-screen="test"] h2 {font-size:1.5rem; margin:9px 0 4px}
+#sheet[data-screen="test"] p {font-size:.9rem; line-height:1.5; color:var(--mp-muted); margin:4px 0 12px}
+#sheet .check-panel {color:var(--mp-text)}
+#sheet .check-id, #sheet .check-keys>div {
+  background:var(--mp-raised); color:var(--mp-text); border:1px solid var(--mp-line); border-radius:9px;
+}
+#sheet .check-id {padding:10px 12px; overflow-wrap:anywhere}
+#sheet .check-id b {font:600 .9rem var(--mp-mono)}
+#sheet .check-id span {color:var(--check-ink); flex:none}
+#sheet .check-head {margin:13px 0 7px; flex-wrap:wrap; font-size:.94rem}
+#sheet .check-head output {font:600 .91rem var(--mp-font); font-variant-numeric:tabular-nums}
+#sheet .check-keys {grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+#sheet .check-keys>div {padding:10px 2px}
+#sheet .check-keys .held {background:var(--mp-accent-soft); border-color:var(--check-active)}
+#sheet .check-keys .held :is(span,b) {color:var(--check-ink)}
+#sheet .check-panel :is(.check-head,.check-ends,.check-keys>div:not(.held)) span {color:var(--mp-muted)}
+#sheet[data-screen="test"] .dialog-actions {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:14px}
+#sheet[data-screen="test"] .dialog-actions button {font-size:.87rem; padding:8px 6px}
+#sheet[data-screen="test"] .dialog-actions button.primary {grid-column:1/-1; min-height:42px; font-size:.96rem}
+#sheet[data-screen="test"] .firmware-links {text-align:center}

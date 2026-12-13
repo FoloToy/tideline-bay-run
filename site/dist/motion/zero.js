@@ -13,7 +13,10 @@
       const accel=[1,3,5].map(i=>v.getInt16(i,true));
       const gyro=correct(v);
       const frames=this.frames;
-      if (Math.abs(Math.hypot(...accel)-1000)>95 || Math.hypot(...gyro)>14) {
+      // The firmware already compensates for sensor bias. Only learn a
+      // small residual at rest. Slow yaw about gravity looks stationary to
+      // the accelerometer, as does holding a key midway through a spell.
+      if ((v.getUint8(13)&7) || Math.abs(Math.hypot(...accel)-1000)>95 || Math.hypot(...gyro)>6) {
         frames.length=0;
         return null;
       }

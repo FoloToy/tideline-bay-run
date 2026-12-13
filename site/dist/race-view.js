@@ -28,8 +28,11 @@ window.BayView = (() => {
   }
   // Both renderers get their own PMREM; WebGL render targets belong to one GL context.
   function softboxes(scene,r){
-    if(!r)return;
-    const image=window.BayStudioLight,bytes=atob(image.rgbe);
+    // The stand already has direct and ambient lights. Losing the optional
+    // reflection map must not stop initialization of input and player slots.
+    const image=window.BayStudioLight;
+    if(!r || !image?.rgbe)return;
+    const bytes=atob(image.rgbe);
     const pix=new Uint16Array(image.width*image.height*4);
     for(let i=0;i<pix.length;i+=4){
       const e=bytes.charCodeAt(i+3),scale=e?2**(e-136):0;

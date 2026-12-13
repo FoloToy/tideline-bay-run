@@ -102,6 +102,17 @@
       this.changed("connecting", T("请在蓝牙弹窗里选择你的 AI PASSPORT…", "Pick your AI PASSPORT in the Bluetooth dialog…"));
       try {
         this.step = "choose";
+        const zone=getZone();
+        if(this.slot && zone?.connectSeat){
+          const ok=await zone.connectSeat(this.slot);
+          if(gen!==this.generation)return;
+          const selected=access.device(this.slot);
+          if(!ok || !selected){
+            this.close(zone.seatError?.(this.slot)||T("未选择手柄","No controller selected"));
+            return;
+          }
+          return await this.attach(selected,gen,12000,true);
+        }
         const device = await access.choose();
         if (gen !== this.generation) return;
         if (access.taken(this.slot, device.id) || zoneLinks.some(link => link !== this && link.device?.id === device.id && link.device)) {
@@ -360,10 +371,15 @@
   }
 
   const PassportPad = {
-    joinZone: () => zoneLinks.some(l => l.slot === 0 && l.joinZone()),
-    leaveZone: () => {
-      for (const link of zoneLinks) link.returning = true;
-      for (const link of zoneLinks) if (link.device || link.phase === "connecting") link.close();
+    joinZone: (slot=0) => zoneLinks.some(l => l.slot === slot && l.joinZone()),
+    leaveZone: slot => {
+      const leaving=zoneLinks.filter(l=>slot==null || l.slot===slot);
+      for (const link of leaving) link.returning=true;
+      try {
+        for (const link of leaving) if (link.device || link.phase==="connecting") link.close();
+      } finally {
+        for (const link of leaving) link.returning=false;
+      }
     }
   };
   window.addEventListener("pagehide", () => PassportPad.leaveZone());

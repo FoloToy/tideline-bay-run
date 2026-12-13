@@ -43,18 +43,18 @@
     async pair() {
       if (this.phase==="connecting" || this.phase==="paired") return;
       if (this.joinZone()) return;
-      // P1 uses the same picker and subscription as the zone toolbar. Hold
+      // Every seat uses the same picker and subscription as the zone toolbar. Hold
       // the connecting state so the parent's joinZone callback won't race us.
-      if (this.slot===0 && zone?.connect && !zoneDevice()) {
+      if (zone && (this.slot ? zone.connectSeat : zone.connect) && !access.device(this.slot)) {
         this.stopRetry();
         const gen=++this.generation;
         this.step="choose";
         this.changed("connecting","请在蓝牙列表中选择手柄");
         try {
-          const ok=await zone.connect();
+          const ok=await (this.slot ? zone.connectSeat(this.slot) : zone.connect());
           if(gen!==this.generation)return;
-          const device=zoneDevice();
-          if(!ok || !device) { this.close(zone.lastError || "手柄已断开，请重新连接"); return; }
+          const device=access.device(this.slot);
+          if(!ok || !device) { this.close((this.slot ? zone.seatError?.(this.slot) : zone.lastError) || "手柄已断开，请重新连接"); return; }
           await this.attach(device,gen,12000);
         } catch(e) {
           if(gen===this.generation)this.close(e.message || "手柄已断开，请重新连接");
@@ -306,13 +306,13 @@
   PadLink.SRC_ROLL=0x10; PadLink.SRC_PITCH=0x11;
   // The zone calls these when it switches games (pagehide also leaves) or reconnects.
   PadLink.zone=!!zone;
-  PadLink.leaveZone=()=>{
-    for(const link of links)if(link.device || link.retryDevice || link.phase==="connecting"){
+  PadLink.leaveZone=(slot)=>{
+    for(const link of links)if((slot==null || link.slot===slot) && (link.device || link.retryDevice || link.phase==="connecting")){
       link.returning=true;
       try {link.close("已返回专区");} finally {link.returning=false;}
     }
   };
-  PadLink.joinZone=()=>links.some(link=>link.slot===0 && link.joinZone());
-  if(zone)window.addEventListener("pagehide",PadLink.leaveZone);
+  PadLink.joinZone=(slot=0)=>links.some(link=>link.slot===slot && link.joinZone());
+  if(zone)window.addEventListener("pagehide",()=>PadLink.leaveZone());
   window.PassportPad=PadLink;
 })();

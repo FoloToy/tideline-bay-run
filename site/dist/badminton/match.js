@@ -85,6 +85,12 @@
       if(arch>.01){const base=f.start.y*(1-t)+.07*t;f.lift=low?(1.26-base)/arch:Math.max(lift,(1.65-base)/arch);}
       this.receiver=this.assignReceiver(f);
       const p=this.players[this.receiver];f.chase=Math.hypot(p.x-x,p.z-z);f.errorRoll=this.random();
+      // A short cross-court smash can outrun the automatic footwork after
+      // a drop. Allow the receiving player time to reach racket range. The
+      // shuttle must still meet the racket and an actual swing is required.
+      if(this.duel && p.human && style==="扣杀"){
+        f.duration=Math.max(f.duration,Math.min(.92,.12+f.chase/8));
+      }
       this.phase="flight";this.ready=false;this.hit=1;this.rally++;this.best=Math.max(this.best,this.rally);
       this.players[hitter].swing=1;this.players[hitter].impact={...this.ball,at:this.clock};
       this.emit("stroke",style,hitter);
