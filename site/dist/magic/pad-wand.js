@@ -155,6 +155,8 @@
       this.step = "handshake";
       this.input = channels.input;
       this.out = channels.output;
+      await access.calibrate(this,channels,gen);
+      if (gen !== this.generation) return;
       this.onNotify = e => {
         if (gen === this.generation && root.MotionRuntime?.running !== false) this.handlePacket(e.target.value);
       };
@@ -227,12 +229,19 @@
 
       if (this.phase !== "paired") return;
 
-      if (v.byteLength===15 && v.getUint8(0)===6 && !this.motionFallback && root.MagicGesture?.MotionPose) {
+      if (v.byteLength===15 && v.getUint8(0)===6 && root.MagicGesture?.MotionPose) {
         const now = performance.now();
+        if (this.motionFallback) {
+          // A late first IMU stream can arrive while the other wand is
+          // calibrating. Do not discard it forever or mix it with a live 05.
+          if (now-this.sampleAt < 360 || v.getUint8(14)!==1) return;
+          this.motionFallback=false;
+          this.motionPose=null;
+        }
         this.motionRequested=now;
         this.motionPose ||= new root.MagicGesture.MotionPose();
         const accel=[1,3,5].map(i=>v.getInt16(i,true)/1000);
-        const gyro=[7,9,11].map(i=>v.getInt16(i,true));
+        const gyro=access.angularRate(this,v);
         const pose=v.getUint8(14)===1 && this.motionPose.update(accel,gyro,now);
         this.ingestSample(pose?.roll ?? this.roll,pose?.pitch ?? this.pitch,v.getUint8(13)&7,!!pose,gyro);
         return;

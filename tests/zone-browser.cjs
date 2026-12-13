@@ -1,3 +1,4 @@
+const grip = require("./wand-grip.cjs");
 /* Motion zone: one pairing for every game. The zone holds the link, the pad's keys pick
    a game, the game borrows the link without a chooser, and leaving releases the claim so
    the keys come back to the zone. Served over HTTP: same-origin frames need a real origin. */
@@ -37,12 +38,19 @@ function mockPad(){
         if(bytes[0]!==1)return;
         if(bytes.length===3&&bytes[2]===0){this.slot=0;this.mode=0;return;}
         this.slot=bytes[2];this.mode=bytes[3]||0;
+        if(this.mode===3 && !this.sampled){
+          this.sampled=true;
+          const x=this.name.charCodeAt(9)%8;
+          for(let i=0;i<11;i++)setTimeout(()=>{
+            if(!this.held && this.mode===3)this.notify([6,0,0,232,3,0,0,x,0,0,0,0,0,0,1]);
+          },40+i*55);
+        }
         setTimeout(()=>this.notify([1,1,this.slot,3|8|32|64|128|(this.mode===1||this.mode===2?16:0)]),5);
       }};
       this.gatt={connected:false,
         connect:async()=>{if(this.busy){this.busy=false;throw Error("Connection attempt failed");}if(!this.reachable)throw Error("unreachable");this.gatt.connected=true;
           return {getPrimaryService:async()=>({getCharacteristic:async id=>id===uuid(2)?this.input:this.out})};},
-        disconnect:()=>{if(!this.gatt.connected)return;this.gatt.connected=false;this.subscribed=false;this.slot=0;
+        disconnect:()=>{if(!this.gatt.connected)return;this.gatt.connected=false;this.subscribed=false;this.slot=0;this.sampled=false;
           setTimeout(()=>this.dispatchEvent(new Event("gattserverdisconnected")),0);}};
     }
     notify(bytes){this.input.value=new DataView(Uint8Array.from(bytes).buffer);this.input.dispatchEvent(new Event("characteristicvaluechanged"));}
@@ -84,6 +92,7 @@ async function run(){
     await p.locator('#connect').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>pad.chooser),1);
+    assert.deepEqual(await p.evaluate(()=>JSON.parse(PassportZone.channels.motionZero)),[1,0,0]);
     assert.equal(await p.locator('#connect').textContent(),'断开手柄');
     const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
@@ -174,9 +183,13 @@ async function run(){
       await p.waitForFunction(()=>window.gameChooser || nextPad.slot,null,{timeout:3500});
       assert.equal(await p.evaluate(()=>window.gameChooser||0),0,"secondary pads must never open an iframe picker");
       await p.waitForFunction(i=>others[i-1].slot===i%2+1,i);
+      await game.locator("#slot"+i+".ready").waitFor({timeout:4500});
       await game.locator("#close").click();
     }
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
+    const zeros=()=>p.evaluate(()=>[PassportZone.channels,...PassportZone.seats.slice(1)].map(s=>JSON.parse(s.motionZero)));
+    const before=await zeros();
+    assert.deepEqual(before.map(v=>v[0]),[1,2,3,4]);
     // Keep the exact four subscriptions when switching between games of different sizes.
     const picks=await p.evaluate(()=>pad.chooser);
     await p.route("**/api/session",route=>route.fulfill({json:{csrfToken:"local"}}));
@@ -197,6 +210,9 @@ async function run(){
     await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor({timeout:9000});
     await game.locator("#btn-connect-wand").click();
+    await grip(game,2,-1);
+    await grip(game,1);
+    assert.deepEqual(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
     await game.locator("#duel-scores").waitFor({timeout:10000});
     assert.equal(await game.locator("#p2-controls").isVisible(),false);
     assert.equal(await game.locator("#room-create").count(),0);
@@ -205,7 +221,13 @@ async function run(){
     await switchGame("badminton");
     await game.locator("[data-mode=four][aria-pressed=true]").waitFor({timeout:7500});
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
+    await switchGame("magic");
+    await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor();
+    await game.locator("#btn-connect-wand").click();
+    await game.locator("#duel-scores").waitFor({timeout:6500});
+    assert.deepEqual(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
     assert.equal(await p.evaluate(()=>pad.chooser),picks);
+    assert.deepEqual(await zeros(),before);
     await p.locator("#back").click();
     await p.waitForFunction(()=>[pad,...others].every(d=>d.gatt.connected&&!d.slot),null,{timeout:4000});
     await p.locator("#connect").click();

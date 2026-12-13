@@ -1,0 +1,74 @@
+/* The academy and the fishing hut have their own palettes. Keep the actual
+   scene, cover art, video and in-scene effects independent of the UI theme. */
+html[data-theme] body :is(#garage .build-pane, #lobby .match-desk, #setup .tackle-panel) {
+  color: var(--entry-text);
+  background: var(--entry-panel);
+}
+html[data-theme="light"] #motion-lesson {
+  background: #f6faf9; color: #112333; border-color: #becfce;
+}
+html[data-theme="light"] #motion-lesson #close-lesson { background: #e1eeea; color: #18382c }
+html[data-theme="light"] .lesson-pose { background: radial-gradient(ellipse,#fff,#d6e8ea) }
+html[data-theme="light"] .lesson-pose[data-motion="item"]::after { color:#92511a }
+
+html[data-theme="light"] body[data-game="magic"] {
+  color-scheme: light;
+  --mp-bg: #edf3f8; --mp-surface: #fff; --mp-raised: #f1f4f9; --mp-raised-2: #e7ecf3;
+  --mp-accent: #785417; --mp-on-accent: white; --mp-accent-hover: #573c13; --mp-accent-soft: #fff2d8;
+  --mp-text: #192b44; --mp-muted: #50647c; --mp-faint: #576882; --mp-danger: #a6313a;
+  --mp-line: #d2dce6; --mp-line-strong: #92a8be; --mp-p1: #914018; --mp-p2: #165990;
+  background: radial-gradient(ellipse at 10% 0%, #fdf8ed, transparent 65%),var(--mp-bg);
+}
+html[data-theme="light"] body[data-game="magic"]:has(#step-welcome:not([hidden])) { background:var(--entrance-bg) }
+html[data-theme="light"] body #step-welcome .lobby-grid {
+  --entry-text:#112333; --entry-copy:#506473; --entry-line:#d4dfe3;
+  --entry-button:#087d56; --entry-ink:white; --mp-accent:var(--entry-button);
+}
+html[data-theme="light"] body #step-welcome .academy-desk,
+html[data-theme="light"] body #step-welcome #house-tally,
+html[data-theme="light"] body[data-game="magic"] :is(#house-tally,.lobby-controls,.room-desk .panel) {
+  background:var(--entry-panel); color:var(--entry-text);
+  border-color:var(--entry-line); box-shadow:0 8px 24px #14385609;
+}
+html[data-theme="light"] body #step-welcome .academy-seal { color:#976625 }
+html[data-theme="light"] body #step-welcome .poster { color:#fff9e7 }
+html[data-theme="light"] body #step-welcome .lobby-grid :is(#mode-detail,#bt-status,#wand-help,#tally-note) { color:var(--entry-copy) }
+html[data-theme="light"] body #step-welcome .lobby-controls .mode-options button,
+html[data-theme="light"] body #step-welcome .lobby-grid button.play-secondary:enabled {
+  background:#f5f8fa; color:var(--entry-text); border-color:var(--entry-line);
+}
+html[data-theme="light"] body #step-welcome .lobby-controls .mode-options button[aria-pressed=true] {
+  color:#08694d; background:#e2f6ed; border-color:#3c9778; box-shadow:none;
+}
+html[data-theme="light"] :is(#house-tally h2,#mode-heading,.room-desk h2,#voice-settings h3,.wand-heading,#step-wand-cert #wand-spec) { color:#765423 }
+html[data-theme="light"] #house-tally :is(.tally-name,.tally-count) { color:color-mix(in srgb,var(--house) 42%,#0b162a); text-shadow:none }
+html[data-theme="light"] #game-room .fig-label.gold { fill:#865414 }
+html[data-theme="light"] #game-room .rail-item { background:color-mix(in srgb,var(--spell) 10%,white) }
+html[data-theme="light"] #game-room :is(.rail-item,.spell-item,.quick-spell) :is(.sname,.mini-guide) {
+  color:color-mix(in srgb,var(--spell) 46%,#121e36); filter:none;
+}
+html[data-theme="light"] #game-room .duel-scores { background:linear-gradient(105deg,#e6f5f6,#fff,#fff0e4) }
+html[data-theme="light"] #game-room .fighter :is(span,small,.wand-name,b) { color:var(--mp-text) }
+html[data-theme="light"] #game-room .fighter .bar-wrap { background:#bcc9d4 }
+html[data-theme="light"] #game-room :is(.duel-modes,.duel-modes button) { background:var(--mp-raised); color:var(--mp-text) }
+html[data-theme="light"] #game-room .duel-modes button[aria-pressed=true] { background:#fff1d6; color:#714919; border-color:#ae8334 }
+html[data-theme="light"] #sheet .music-volume { color:var(--mp-muted) }
+html[data-theme="light"] #game-room .duel-banner {
+  --mp-text:#fff9e7; --mp-accent:#ffe2aa; --mp-muted:#d6e2ed; color:#fff9e7;
+}
+html[data-theme="light"] #step-wand-cert .wand-title { color:#73531c }
+
+html[data-theme] #setup .tide-poster:has(#rod-class:not([hidden]))::after { content:none }
+html[data-theme="light"] #setup .tide-poster:has(#rod-class:not([hidden])) { background:#e6f1f3 }
+html[data-theme="light"] #setup #rod-class small { color:#086648 }
+html[data-theme="light"] #setup #rod-class { color:#112e43 }
+html[data-theme="light"] #setup #rod-class p { color:#365169 }
+html[data-theme="light"] #setup #rod-class progress { accent-color:#087d56 }
+html[data-theme="light"] #setup #rod-class[data-stage="strike"] h3 { color:#8d500b }
+html[data-theme] #setup .dialog-bottom { background:var(--entry-panel); color:var(--entry-text) }
+html[data-theme] :is(#fish-catalog,#locations) { background:var(--entry-panel); color:var(--entry-text) }
+html[data-theme] :is(#fish-catalog,#locations) :is(button,p,.dialog-top) {
+  background:var(--entry-panel); color:var(--entry-copy); border-color:var(--entry-line);
+}
+
+html[data-theme="dark"] body[data-game="fishing"] dialog { color-scheme:dark }

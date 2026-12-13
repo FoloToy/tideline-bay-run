@@ -447,7 +447,7 @@ test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect 
     await p.goto(base+"motion/#fishing");
     const rodButton=p.frameLocator("iframe").locator("#connect-rod");
     await rodButton.click();
-    const game=p.frames().find(f=>f.url().includes("/fishing/"));
+    let game=p.frames().find(f=>f.url().includes("/fishing/"));
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.evaluate(()=>{
       window.pitch=0;
@@ -473,6 +473,14 @@ test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect 
     await game.waitForFunction(()=>Lakeside.motion.reel.reelCalibrated);
     await game.waitForSelector("#start:visible");
     assert(await game.evaluate(()=>Lakeside.pads.rod.hosted));
+    await p.evaluate(()=>window.spinning=false);
+    await p.click("#tabs [data-game=badminton]");
+    await p.frameLocator("iframe").locator("#slot1.ready").waitFor();
+    await p.click("#tabs [data-game=fishing]");
+    await p.frameLocator("iframe").locator("#start:visible").waitFor();
+    const resumed=p.frames().find(f=>f.url().includes("/fishing/"));
+    assert(await resumed.evaluate(()=>Lakeside.motion.reel.reelCalibrated && Lakeside.motion.rod.rodCalibrated));
+    game=resumed;
     await p.evaluate(()=>pads[0].gatt.disconnect());
     await game.waitForFunction(()=>Lakeside.pads.rod.phase!=="paired");
     await game.waitForFunction(()=>Lakeside.pads.rod.phase==="paired" && Lakeside.motion.rod.fresh(performance.now()));
@@ -494,5 +502,152 @@ test("lobbies use the same desktop margins",async()=>{
       widths.push(Math.round((await p.locator(sel).boundingBox()).width));
     }
     assert(Math.max(...widths)-Math.min(...widths)<8,JSON.stringify(widths));
+  }finally{await p.close();}
+});
+
+test("fresh enrolment can use a short OK, release, tilt and OK without an uninterrupted middle hold",async()=>{
+  const p=await pageFor("magic",0);
+  try{
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#step-grip");
+    await p.evaluate(()=>{
+      window.pitch=-90; window.mask=0;
+      window.tap=()=>{pads[0].pose(0,pitch,4);pads[0].pose(0,pitch,0);};
+      let tick=0;
+      setInterval(()=>pads[0].pose(0,pitch,mask,++tick%4?1:0),60);
+      tap();
+    });
+    await p.waitForFunction(()=>__magic.state.gripPhase==="flick",null,{timeout:3500});
+    await p.evaluate(()=>{window.pitch=-67;});
+    await p.waitForTimeout(530);
+    await p.evaluate(()=>{window.pitch=-90;});
+    await p.waitForFunction(()=>__magic.state.gripPhase==="check");
+    await p.evaluate(()=>tap());
+    await p.waitForSelector("#step-lesson",{timeout:3500});
+    assert.equal(await p.evaluate(()=>__magic.state.lesson.index),0);
+  }finally{await p.close();}
+});
+
+test("independent raw grips survive a silent start, opposite directions and concurrent packets",async()=>{
+  const p=await pageFor("magic",0);
+  const writes=[];
+  p.on("request",r=>{if(r.url().endsWith("/motion/enrolments"))writes.push(r.postDataJSON().action);});
+  try{
+    await p.evaluate(()=>pads.forEach(pad=>pad.raw=true));
+    await p.click('[data-mode=pvp]');
+    await p.click("#btn-connect-wand");
+    await p.click("#btn-pvp-local");
+    await p.waitForSelector("#step-grip");
+    await p.waitForFunction(()=>pads.every(p=>p.mode===3));
+    await p.evaluate(()=>{
+      window.tilt=[0,0];
+      window.frame06=(i,keys=0,valid=1)=>{
+        const a=tilt[i]*Math.PI/180,y=Math.round(1000*Math.cos(a)),z=Math.round(1000*Math.sin(a));
+        pads[i].send([6,0,0,y,y>>8,z,z>>8,0,0,0,0,0,0,keys,valid]);
+      };
+      frame06(1,4,0);frame06(1,0,0);
+    });
+    await p.locator("#grip-feedback").filter({hasText:"姿态"}).waitFor({timeout:2750});
+    await p.evaluate(()=>setInterval(()=>{frame06(0);frame06(1);},40));
+    for(const i of [1,0]){
+      assert.match(await p.innerText("#grip-heading"),new RegExp("P"+(i+1)));
+      if(i===0)await p.evaluate(()=>{frame06(0,2);frame06(0);});
+      await p.waitForFunction(()=>__magic.state.gripPhase==="flick",null,{timeout:4000});
+      await p.evaluate(i=>tilt[i]=i?-30:30,i);
+      await p.waitForTimeout(650);
+      await p.evaluate(i=>tilt[i]=0,i);
+      await p.waitForFunction(()=>__magic.state.gripPhase==="check",null,{timeout:3600});
+      await p.evaluate(i=>{frame06(i,4,0);frame06(i);},i);
+    }
+    await p.waitForSelector("#duel-scores");
+    assert.deepEqual(await p.evaluate(()=>__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
+    assert(writes.every(a=>a==="open"));
+  }finally{await p.close();}
+});
+
+test("slow six-axis rod samples survive interspersed invalid notifications through level, lift and start",async()=>{
+  const p=await pageFor("fishing");
+  try{
+    await p.evaluate(()=>pads[0].raw=true);
+    await p.click("#connect-rod");
+    await p.waitForFunction(()=>pads[0].mode===3);
+    await p.evaluate(()=>{
+      window.lifting=false;window.flickers=0;
+      let tick=0;
+      setInterval(()=>{
+        const a=lifting?707:0,b=lifting?707:1000;
+        pads[0].send(++tick%2?[6,0,0,a,a>>8,b,b>>8,1,0,1,0,0,0,0,1]:[6,...Array(14).fill(0)]);
+      },52);
+    });
+    await p.click("#rod-neutral");
+    await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral,null,{timeout:4500});
+    await p.evaluate(()=>{window.lifting=true;});
+    await p.waitForSelector("#start:visible",{timeout:4500});
+    await p.evaluate(()=>{
+      const start=document.getElementById("start");
+      new MutationObserver(()=>{if(start.hidden)window.flickers++;}).observe(start,{attributes:true,attributeFilter:["hidden"]});
+    });
+    await p.waitForTimeout(900);
+    assert.equal(await p.evaluate(()=>window.flickers),0);
+    assert(await p.evaluate(()=>Lakeside.motion.rod.rodCalibrated));
+    await p.click("#start");
+    assert.equal(await p.isVisible("#setup"),false);
+  }finally{await p.close();}
+});
+
+test("two court controllers serve and exchange real swing notifications in split screen",async()=>{
+  const p=await pageFor("badminton");
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  try{
+    await p.click("[data-mode=duel]");
+    for(let i=0;i<2;i++){
+      await p.click("#link"+i);
+      await p.waitForSelector("#slot"+i+".ready");
+      await p.click("#close");
+    }
+    await p.click("#play");
+    await p.waitForSelector("#side0-cue:visible",{timeout:4000});
+    for(let i=0;i<4;i++){
+      const side=i%2;
+      if(i)await p.locator("#side"+side+"-cue").filter({hasText:"现在挥拍"}).waitFor({timeout:4500});
+      await p.evaluate(i=>pads[i].send([2,8,1,127]),side);
+      await p.locator("#side"+side+"-cue").filter({hasText:"对手接球"}).waitFor({timeout:2200});
+    }
+    assert.deepEqual(errors,[]);
+  }catch(e){console.log(errors,await p.locator("#court").innerText().catch(()=>""));throw e;}finally{await p.close();}
+});
+
+test("dual raw pads learn idle separately, P1 serves, P2 returns and only the right side responds",async()=>{
+  const p=await pageFor("badminton");
+  const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  try{
+    await p.evaluate(()=>{for(const d of pads)d.raw=true;});
+    await p.click("[data-mode=duel]");
+    for(let i=0;i<2;i++){
+      await p.click("#link"+i);
+      await p.waitForSelector("#slot"+i+".ready");
+      await p.click("#close");
+    }
+    await p.waitForFunction(()=>pads.every(d=>d.mode===3),null,{timeout:2200});
+    await p.evaluate(()=>{
+      pads.forEach(d=>{
+        d.speed=0;
+        d.tick=()=>{const s=d.speed;d.send([6,0,0,232,3,0,0,s,s>>8,1,0,0,0,d.keys||0,1]);};
+        setInterval(d.tick,42);
+      });
+    });
+    await p.waitForTimeout(580);
+    await p.click("#play");
+    await p.waitForFunction(()=>document.getElementById("side0-cue")?.textContent.includes("发球"));
+    for(let i=0;i<4;i++){
+      if(i)await p.waitForFunction(id=>document.getElementById("side"+id+"-cue").textContent.includes("现在挥拍"),i%2,{timeout:5200});
+      await p.evaluate(side=>{
+        const d=pads[side];d.speed=side?-295:295;
+        setTimeout(()=>{d.speed=-d.speed;},115);
+        setTimeout(()=>{d.speed=0;},210);
+      },i%2);
+      await p.waitForFunction(id=>document.getElementById("side"+id+"-cue").textContent.includes("对手接球"),i%2,{timeout:2400});
+    }
+    assert.deepEqual(errors,[]);
   }finally{await p.close();}
 });

@@ -124,6 +124,8 @@
         return;
       }
       this.out=channels.output; this.input=channels.input;
+      await access.calibrate(this,channels,gen);
+      if(gen!==this.generation)return;
       this.received=e=>{if(gen===this.generation && window.MotionRuntime?.running!==false)this.packet(e.target.value);};
       this.input.addEventListener("characteristicvaluechanged",this.received);
       this.step="handshake";

@@ -1,3 +1,4 @@
+const grip = require("./wand-grip.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
@@ -68,6 +69,8 @@ async function run() {
     await page.waitForFunction(() => document.querySelector("#room-message").textContent.includes("已经连接"));
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-pvp-local");
+    await grip(page,2);
+    await grip(page,1);
     await page.waitForFunction(() => window.__magic.state.duel?.dual);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
     const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));
@@ -99,6 +102,7 @@ async function run() {
     await page.click("#btn-connect-wand");
     await page.click("#combat-live");
     await page.click("#btn-pvp-local");
+    await grip(page,2);
     await page.waitForFunction(() => window.__magic.state.duel?.dual && window.__magic.state.duel.combat);
     await page.waitForFunction(() => wands.every(p=>p.mode===3));
     await page.evaluate(() => {

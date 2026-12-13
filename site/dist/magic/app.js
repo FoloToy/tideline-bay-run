@@ -105,9 +105,7 @@
   let identityRevision = 0;
 
   function persist() {
-    if (record && record.sn === padSN()) {
-      try { localStorage.setItem(GRIP_KEY + record.sn, JSON.stringify(state.calibration.toJSON())); } catch (_) {}
-    }
+    if (pad1.connected) saveGrip(pad1,state.calibration);
   }
 
   function clearPadProfile() {
@@ -212,7 +210,21 @@
   // ---------- Pad ----------
   const aim = new window.MagicGesture.WandAim();
   const wandDot = $("wand-dot");
-  let hovered = null, lockedHouse = null, menuPress = false, calibratingFromLobby = false;
+  let hovered = null, lockedHouse = null, menuPress = false;
+  // A calibration belongs to one physical wand. Only its frames may progress it.
+  let gripSession = null, secondGrip = null;
+  function gripId(link) { return padSN(link) || link.deviceId; }
+  function saveGrip(link, calibration) {
+    const id = gripId(link);
+    if (!id) return;
+    const json = JSON.stringify(calibration.toJSON());
+    // Retain a confirmed P2 grip only for the lifetime of this Bluetooth seat.
+    if (link === partner && calibration.calibrated) {
+      const shared = window.MotionPadAccess?.channel(link.slot);
+      if (shared && shared.device === link.device) shared.wandGrip = json;
+    }
+    try { localStorage.setItem(GRIP_KEY + id, json); } catch (_) {}
+  }
   let stalePointer = 0;
 
   function highlight(target) {
@@ -320,6 +332,11 @@
 
   function onPadSample(s) {
     lastSample = s;
+    if (gripSession && !$("sheet").open) {
+      prevKeys = s.keys & 7;
+      if (gripSession.link === pad1) receiveGrip(s);
+      return;
+    }
     if (state.duel?.dual) {
       prevKeys = s.keys & 7;
       if (!wandDot.hidden) hideWand();
@@ -340,7 +357,6 @@
     if (window.MotionLessons?.open) return;
     const lobby = $("game-room").hidden;
     if (!lobby && !usePad) return;
-    const grip = !lobby && state.view === "ceremony" && state.step === "grip";
     const house = !lobby && state.view === "ceremony" && state.step === "house";
     if ($("lab-sheet").open) {
       lab.sample(trigger, state.calibration.tilt(s), s);
@@ -359,7 +375,7 @@
       sampleDirection(s);
       return;
     }
-    if (recenter && !grip && !trigger && !state.stroke) {
+    if (recenter && !trigger && !state.stroke) {
       if (state.calibration.setCenter(s)) persist();
       aim.reset();
       if (!lobby) setHud(T("已重新居中（上键）", "Centered with the top key"));
@@ -371,8 +387,7 @@
     // tap from a spell that happens to start over a control.
     let tapTarget = null;
     const ending = state.duel?.match.status === "finished" && !state.duel.finished;
-    if (!ending && click && target && !state.stroke && !target.matches(".house-banner") &&
-        (!grip || state.gripPhase === "check" || $("sheet").open)) {
+    if (!ending && click && target && !state.stroke && !target.matches(".house-banner")) {
       if (canCast() && state.step !== "choosing") tapTarget = target;
       else {
         menuPress = true;
@@ -381,10 +396,6 @@
     }
     if (menuPress || lobby || $("sheet").open) return;
     if (okDown) setHud(T("施法和确认都用中间键，长按最下面的键会退出手柄模式", "Use the middle key to cast and confirm. Holding the bottom key exits Gamepad."));
-    if (grip) {
-      gripSample(s, trigger, aim.tilt);
-      return;
-    }
     if (house) {
       if (click && target?.matches(".house-banner")) lockedHouse = target;
       if (lockedHouse && !state.houseBusy && holdKey(trigger, s)) {
@@ -636,11 +647,12 @@
       : record && record.stage < 10 ? T("继续首次入学", "Continue enrolment") : modes[mode][2] : busy ? connecting : connect;
     $("btn-mouse-start").textContent = screenPlay;
     $("wand-help").hidden = $("wand-calibrate").hidden = !link.connected;
+    $("wand-calibrate-p2").hidden = !link.connected || !partner.connected;
     $("wand-lab").hidden = $("wand-test").hidden = !DEBUG || !link.connected;
     $("btn-view-cert").hidden = !(state.wand && state.houseChosen);
     $("mode-detail").textContent = mode === "pvp" && link.connected
       ? "P1 · " + link.name + "   /   P2 · " + (partner.connected ? partner.name : T("待连接", "Not connected"))
-        + T("　按住中键画咒，松开施法。新手柄也能直接对战。", "  Hold the middle button, draw and release. No enrolment needed.")
+        + T("　新连接的 P2 先校准握杖方向，无需入学。", "  Calibrate a new P2 grip first. No enrolment needed.")
       : modes[mode][1];
     document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
   }
@@ -753,10 +765,22 @@
     usePad = true;
     startGrip(true);
   };
-  function startGrip(fromLobby = false) {
-    calibratingFromLobby = fromLobby;
-    $("btn-grip-next").textContent = fromLobby ? T("返回大厅", "Back to lobby") : T("开始学手势", "Start lessons");
+  $("wand-calibrate-p2").onclick = () => {
+    if (!partner.connected || !enterRoom()) return;
+    usePad = true;
+    startGrip(true,partner);
+  };
+  function startGrip(fromLobby = false, link = pad1, next = null) {
     switchView("ceremony", true);
+    const side = link === partner ? "P2" : "P1";
+    gripSession = {link, side, fromLobby, next, lastKeys: link.keys || 0,
+      calibration: new WandCalibration(), samples: [], capturing:false};
+    aim.reset();
+    $("grip-heading").textContent = side + " · " + T("竖握魔杖", "Hold upright");
+    $("room-title").textContent = side;
+    $("btn-grip-next").textContent = next ? (link === partner && !state.calibration.calibrated
+      ? T("下一步 · 校准 P1","Next · Calibrate P1") : T("开始双人 PK","Start local duel")) :
+      fromLobby ? T("返回大厅", "Back to lobby") : T("开始学手势", "Start lessons");
     state.step = "grip";
     state.gripPhase = "hold";
     state.flickPeak = state.rightHold = null;
@@ -766,25 +790,29 @@
     showStep("step-grip");
     world.setCameraMode("calibrate");
     renderGrip();
-    setHud(T("竖握魔杖，按住中键 1 秒记录中心，松开后向右倾再回正", "Hold upright and press the middle key for 1 second. Release, lean right, then return."));
+    setHud($("grip-text").textContent);
     AudioFX.speak("grip");
   }
 
   function renderGrip() {
-    const phase = pad1.connected ? state.gripPhase : "mouse";
+    const link = gripSession?.link;
+    const phase = link?.connected ? state.gripPhase : "mouse";
+    $("btn-grip-center").classList.toggle("hidden",phase !== "hold");
+    $("room-title").textContent = (gripSession?.side || "P1") + " · " + (link?.name || T("握杖校准","Calibrate"));
+    const lcd = (zh,en) => link?.displayLines(isEn ? en : zh);
     const steps = [
       T("① 竖握拿稳", "① Hold upright"),
-      T("② 按住中间键 1 秒", "② Hold the middle key 1 s"),
+      T("② 记录中心", "② Center"),
       phase === "left" ? T("③ 向左倾，再回正", "③ Tilt left and return") : T("③ 向右倾，再回正", "③ Tilt right and return")
     ];
     const current = { hold: [0, 1], flick: [2], left: [2], check: [2], mouse: [] }[phase];
     const doneBefore = current.length ? Math.min(...current) : 0;
     $("grip-steps").innerHTML = steps.map((t, i) => `<span class="cal-pill${current.includes(i) ? " active" : i < doneBefore ? " done" : ""}">${t}</span>`).join("");
     const text = {
-      hold: T("照图竖着拿：杖尖朝上、稍微朝屏幕倾斜，三个键朝着自己。大拇指放在中间那颗键上，拿稳后按住 1 秒，等圆环走满。不用按最下面的 OK 键。", "Hold it as shown: tip up and leaning slightly toward the screen, keys facing you. Rest your thumb on the middle key, keep still and hold it for 1 second until the ring fills. You don't need the bottom OK key."),
+      hold: T("三个键朝自己。按中键或短按 OK，拿稳约 1 秒。也可以点下方「记录中心」。","Face the keys toward you. Press the middle key, tap OK or click Record center. Hold still for a second."),
       flick: T("松开中键。杖尖慢慢向右倾斜一点，再回到刚才的位置。手腕不用拧。", "Release the middle key. Lean the tip to your right, then return to center without twisting."),
       left: T("刚才的方向有些斜。现在向左轻倾，停一下再回正，不用按键。", "That tilt was diagonal. Without pressing a key, lean left, pause and return."),
-      check: T("左右倾斜控制横向。往自己这边收，光点上移。往屏幕方向压，光点下移。试好后按住中键 1 秒继续。", "Lean left or right to move sideways. Pull the tip toward you to move up, push away to move down. Hold the middle key for 1 second to continue."),
+      check: T("试试左右倾斜。收向自己，光点上移。压向屏幕，光点下移。按中键或短按 OK 继续。","Try leaning left and right. Pull back to move up, push away to move down. Press the middle key or tap OK to continue."),
       mouse: T("手柄已断开。可以返回大厅重新连接，或继续在屏幕上练习。", "Pad disconnected. Reconnect from the lobby or practise on screen.")
     }[phase];
     $("grip-text").textContent = text;
@@ -796,13 +824,13 @@
     document.querySelector(".grip-figure").classList.toggle("pulse-ok", phase === "hold" || phase === "check");
     document.querySelectorAll("#tilt-pad [data-dir]").forEach(el => el.classList.remove("seen", "on"));
     world.updatePassportLCD(
-      { hold: T("按住中间键", "HOLD MIDDLE KEY"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), mouse: T("等待连接", "CONNECT") }[phase],
-      T("竖握 · 拇指按住中间键", "Upright · thumb on middle key")
+      { hold: T("按中键或点OK", "TAP MID OR OK"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), mouse: T("等待连接", "CONNECT") }[phase],
+      T("竖握 · 按中键或短按 OK", "Upright · tap middle or OK")
     );
-    if (phase === "hold") lcd(["握杖校准", "竖握拿稳", "按住中键1秒"], ["CALIBRATE", "HOLD UPRIGHT", "HOLD MIDDLE KEY"]);
+    if (phase === "hold") lcd([gripSession.side + " 校准", "竖握拿稳", "按中键或点OK"], ["CALIBRATE", "HOLD UPRIGHT", "TAP MID OR OK"]);
     else if (phase === "flick") lcd(["方向校正", "杖尖向右倾", "再回正"], ["CALIBRATE", "TILT RIGHT", "THEN RETURN"]);
     else if (phase === "left") lcd(["方向校正","杖尖向左倾","再回正"],["CALIBRATE","TILT LEFT","THEN RETURN"]);
-    else if (phase === "check") lcd(["校准完成", "晃晃看箭头", "按住中键继续"], ["CALIBRATED", "WAVE TO TEST", "HOLD MID: NEXT"]);
+    else if (phase === "check") lcd(["校准完成", "晃晃看箭头", "按中键继续"], ["CALIBRATED", "WAVE TO TEST", "MID: NEXT"]);
   }
 
   function showTiltArrows(tilt) {
@@ -814,44 +842,83 @@
         state.gripSeen.add(el.dataset.dir);
         el.classList.add("seen");
         AudioFX.playChime(520 + state.gripSeen.size * 90, 0.16, "sine", 0.05);
-        if (state.gripSeen.size === 4) $("grip-feedback").textContent = T("四个方向都对！按住中间键 1 秒继续。", "All four directions work! Hold the middle key for 1 second to continue.");
+        if (state.gripSeen.size === 4) $("grip-feedback").textContent = T("四个方向都对！按中键继续。", "All four directions work! Press the middle key to continue.");
       }
     });
   }
 
-  function gripSample(s, trigger, tilt) {
-    showTiltArrows(tilt);
+  function requestCenter() {
+    if (!gripSession || state.gripPhase !== "hold") return;
+    gripSession.capturing = true;
+    gripSession.lastValidAt = performance.now();
+    gripSession.waiting = false;
+    $("grip-feedback").textContent = T("拿稳，正在记录中心…","Hold still while we record your center…");
+  }
+  $("btn-grip-center").onclick = requestCenter;
+
+  function receiveGrip(s) {
+    const g = gripSession;
+    if (!g || document.hidden || window.MotionLessons?.open || $("sheet").open) return;
+    const keys = s.keys & (KEY_MIDDLE | KEY_OK);
+    const pressed = keys && !(g.lastKeys & (KEY_MIDDLE | KEY_OK));
+    g.lastKeys = s.keys;
+    if (state.gripPhase === "hold" && pressed) requestCenter();
+    // A confirmation only consumes a button edge. Its pose may be invalid.
+    if (state.gripPhase === "check" && pressed) { void completeGrip(); return; }
+    if (!s.valid || !Number.isFinite(s.roll) || !Number.isFinite(s.pitch)) return;
+    g.lastValidAt = performance.now();
+    if (g.waiting) {
+      g.waiting = false;
+      $("grip-feedback").textContent = state.gripPhase === "hold" ?
+        T("姿态已恢复，竖握拿稳。","Signal restored. Hold upright and still.") : "";
+    }
+    pointWand(s, !!keys, g.calibration);
+    showTiltArrows(aim.tilt);
     if (state.gripPhase === "hold") {
-      // Average a stable hold, then learn the horizontal axis from the actual grip.
-      const still = s.shakeEnergy <= 7;
-      if (trigger && !still) $("grip-feedback").textContent = T("先拿稳别晃，再按住中间键", "Keep still, then hold the middle key");
-      const samples = holdKey(trigger, s, still);
-      if (!samples) return;
-      if (!state.calibration.setCenter(samples)) {
-        $("grip-feedback").textContent = T("握姿还在变，松开后再按住中键。", "Your grip moved. Release and hold again.");
+      if (!g.capturing) return;
+      // A tap arms the capture. Only fresh, genuinely stable poses earn time.
+      const samples = g.samples, at = s.at;
+      if (Math.abs(Math.sin(s.pitch*Math.PI/180)*Math.cos(s.roll*Math.PI/180)) < .45) {
+        samples.length = 0;
+        setHold(0);
+        $("grip-feedback").textContent = T("请竖起魔杖，三个键朝自己。","Hold upright with all three keys facing you.");
+        return;
+      }
+      if (at - samples.at(-1)?.at > 240) samples.length = 0;
+      samples.push(s);
+      while (samples.length > 1 && (at-samples[0].at > 1200 || samples.length>80)) samples.shift();
+      const k = Math.min(1,(at-samples[0].at)/750,samples.length/4);
+      setHold(k);
+      if (k < 1) return;
+      if (!g.calibration.setCenter(samples)) {
+        samples.splice(0, Math.ceil(samples.length/2));
+        $("grip-feedback").textContent = T("握姿还在变。拿稳就会自动记录。","Steady the wand. Recording continues automatically.");
         return;
       }
       aim.reset();
       state.gripPhase = "flick";
       state.flickPeak = null;
       AudioFX.playChime(660, .18);
+      AudioFX.stopVoice();
+      resetHold(false);
       renderGrip();
       setHud($("grip-text").textContent);
       return;
     }
+    const trigger = !!keys;
     if ((state.gripPhase === "flick" || state.gripPhase === "left") && !trigger) {
       // Learn a sustained direction, not the farthest noisy frame.
-      const off = state.calibration.offsetDegrees(s);
-      if (off >= 10 && off < 88) {
+      const off = g.calibration.offsetDegrees(s);
+      if (off >= 10 && off <= 94) {
         const path = state.flickPeak ||= [];
         path.push(s);
         if (path.length > 72) path.shift();
         if (path.length >= 3) $("grip-feedback").textContent = T("很好，慢慢回正。", "Now return to center.");
-      } else if (off < 6 && state.flickPeak) {
+      } else if (off < 9 && state.flickPeak) {
         const path = state.flickPeak;
         state.flickPeak = null;
         const left = state.gripPhase === "left";
-        const result = left ? state.calibration.learnHorizontal(state.rightHold,path) : state.calibration.learnHorizontal(path);
+        const result = left ? g.calibration.learnHorizontal(state.rightHold,path) : g.calibration.learnHorizontal(path);
         if (!result.ok) {
           state.rightHold = result.needsLeft ? path : null;
           state.gripPhase = result.needsLeft ? "left" : "flick";
@@ -862,7 +929,7 @@
         }
         state.rightHold = null;
         aim.reset();
-        persist();
+        if (g.link === pad1) state.calibration = g.calibration;
         state.gripPhase = "check";
         state.gripSeen = new Set();
         AudioFX.playChime(784, 0.35);
@@ -871,16 +938,23 @@
       }
       return;
     }
-    if (state.gripPhase === "check" && holdKey(trigger, s)) completeGrip();
   }
 
   async function completeGrip() {
-    if (calibratingFromLobby) { toLobby(); return; }
+    const g = gripSession;
+    if (!g || state.gripPhase !== "check" || !g.link.connected || stageWrite) return;
+    saveGrip(g.link,g.calibration);
+    if (g.link === partner) secondGrip = g.calibration;
+    if (g.next) { g.next(); return; }
+    if (g.fromLobby) { toLobby(); return; }
     if (await advance(0)) startLessons();
+    else if (gripSession === g) $("grip-feedback").textContent = $("hud-text").textContent;
   }
   $("btn-grip-next").addEventListener("click", completeGrip);
   $("btn-grip-redo").addEventListener("click", () => {
-    state.calibration = new WandCalibration();
+    if (!gripSession) return;
+    Object.assign(gripSession,{calibration:new WandCalibration(), samples:[], capturing:false});
+    state.flickPeak = state.rightHold = null;
     state.gripPhase = "hold";
     resetHold(false);
     aim.reset();
@@ -1351,6 +1425,11 @@
   }
 
   function switchView(next, keepStep = false) {
+    if (gripSession) {
+      gripSession = null;
+      aim.reset();
+      resetHold(false);
+    }
     if (state.view === "ceremony" && state.step === "choosing") world?.resetTrials();
     cancelStep();
     AudioFX.stopVoice();
@@ -1613,7 +1692,7 @@
       : T("同屏试玩 · 双人点选", "Same screen · Tap to play");
     $("local-hint").hidden = !multiplayer;
     $("local-hint").textContent = usePad ? partner.connected
-      ? T("两支魔杖已就绪。上键回正，按住中键画咒，松开施法。","Both wands ready. Top to centre, hold middle to draw, release to cast.")
+      ? T("两支魔杖已连接。按提示校准握杖方向后开战。","Both wands connected. Follow the grip check to start.")
       : T("1 号已连接。在同一台电脑上连接第 2 支魔杖，无需先入学。", "Player 1 is ready. Connect a second wand on this computer. No enrolment needed.")
       : T("想用两支魔杖？回到大厅，先连接 1 号魔杖。", "For two wands, connect wand 1 in the lobby first.");
     $("room-message").textContent = message;
@@ -1624,10 +1703,21 @@
     onState(link) {
       refreshLauncher();
       if (link.connected) {
+        const shared = window.MotionPadAccess?.channel(link.slot);
+        if (shared && shared.device === link.device && shared.wandGrip) {
+          try {
+            const grip = JSON.parse(shared.wandGrip);
+            if (grip?.calibrated) secondGrip = new WandCalibration(grip);
+          } catch (_) { delete shared.wandGrip; }
+        }
         if (mode === "pvp" && usePad && state.view === "duel" && !state.duel) void startPair();
         return;
       }
-      if (state.duel?.dual && state.duel.finished) {
+      secondGrip = null;
+      if (gripSession?.next || gripSession?.link === partner) {
+        toLobby();
+        $("bt-status").textContent = T("P2 已断开，请重新连接。","P2 disconnected. Reconnect to continue.");
+      } else if (state.duel?.dual && state.duel.finished) {
         $("btn-rematch").hidden = true;
       } else if (state.duel?.dual) {
         toLobby();
@@ -1637,7 +1727,10 @@
         $("btn-pvp-local").disabled = link.phase === "connecting";
       }
     },
-    onSample(sample) { dualSample(2, sample); }
+    onSample(sample) {
+      if (gripSession?.link === partner) receiveGrip(sample);
+      else dualSample(2, sample);
+    }
   });
 
   function cancelDual() {
@@ -1676,7 +1769,7 @@
     if (!canDraw(duel, side)) return;
     if ((sample.keys & KEY_TOP) && !(sample.prevKeys & KEY_TOP) && !held) {
       input.calibration.setCenter(sample);
-      try { localStorage.setItem(GRIP_KEY + padSN(link), JSON.stringify(input.calibration.toJSON())); } catch (_) {}
+      saveGrip(link,input.calibration);
       link.displayLines(T(["已居中", "中键画咒", ""], ["CENTERED", "HOLD MID + CAST", ""]));
     }
     const status = $("p" + side + "-status");
@@ -1751,7 +1844,7 @@
     }
     pairLoading = true;
     const generation = partner.generation, firstGen = pad1.generation, view = stepRevision;
-    renderEntry(T("两支魔杖已就绪，正在准备对决…", "Both wands ready. Preparing your duel…"));
+    renderEntry(T("正在检查两支魔杖的握姿…", "Checking both wand grips…"));
     try {
       // A slow or unreachable school service must not block local play.
       const lookup = Promise.all([
@@ -1764,10 +1857,17 @@
       const first = state.wand || chooseWand({}, firstSN || "guest-1");
       const wand = data?.stage >= 9 ? chooseWand(buildProfile(data.lessons), sn, data.legacySeed)
         : chooseWand({}, sn || "guest-2");
-      let grip;
-      try { grip = JSON.parse(localStorage.getItem(GRIP_KEY + sn)); } catch (_) {}
-      startDuel({ ...localFriend, houseId: data?.stage === 10 ? data.house : localFriend.houseId,
-        calibration: new WandCalibration(grip?.calibrated ? grip : null), first, wand }, "local");
+      // P2 learns its own axis once per connection. Returning P1 keeps a
+      // known grip. Neither guest calibration ever advances school records.
+      function ready() {
+        if (!partner.connected || generation !== partner.generation || !pad1.connected || firstGen !== pad1.generation) return;
+        if (!secondGrip) return startGrip(false,partner,ready);
+        if (!state.calibration.calibrated) return startGrip(false,pad1,ready);
+        if (state.view !== "duel") switchView("duel");
+        startDuel({ ...localFriend, houseId: data?.stage === 10 ? data.house : localFriend.houseId,
+          calibration: secondGrip, first, wand }, "local");
+      }
+      ready();
     } finally {
       pairLoading = false;
       $("btn-pvp-local").disabled = false;
@@ -1836,8 +1936,8 @@
     if (combat) match = combat.match;
     const seen = match.last?.round || 0;
     const dual = kind === "local" && !!rival.calibration;
-    const inputs = dual ? [state.calibration, rival.calibration].map(calibration =>
-      ({ calibration, points: [], held: false, start: 0, release: null, energy: 0 })) : [];
+    const inputs = dual ? [state.calibration, rival.calibration].map((calibration, i) =>
+      ({ calibration, blocked: !!((i ? partner : pad1).keys & KEY_MIDDLE), points: [], held: false, start: 0, release: null, energy: 0 })) : [];
     const d = { kind, rival, seat, match, dual, inputs, combat, buffered: [null, null], finished: false, choices: [null, null], sending: false,
       revealedRound: seen, resolvedRound: seen, anim: null, clashLive: null, hpShown: [...match.hp] };
     state.duel = d;
@@ -2542,6 +2642,14 @@
     if (!world || $("game-room").hidden || document.hidden) return;
     const dt = Math.max(0, Math.min(0.05, (now - prevTime) / 1000));
     prevTime = now;
+    const g = gripSession;
+    if (g?.capturing && !g.waiting && state.gripPhase !== "check" && performance.now()-g.lastValidAt > 1300) {
+      g.waiting = true;
+      g.samples.length = 0;
+      state.flickPeak = null;
+      setHold(0);
+      $("grip-feedback").textContent = T("没有收到有效姿态。请平放一秒，信号恢复后再竖握。","No motion signal. Rest the pad flat for a second, then hold it upright when the signal returns.");
+    }
     if (state.view === "duel" && state.duel) stepDuel(dt);
     if (DEBUG) renderDebug(null, null);
     world.step(state.duel?.combatView?.frozen() ? 0 : dt);

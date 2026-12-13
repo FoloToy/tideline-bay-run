@@ -1,0 +1,46 @@
+const assert=require("node:assert/strict");
+const {test}=require("node:test");
+const {Stillness,prime,correct}=require("../site/dist/motion/zero.js");
+function raw(x,y,z,valid=1,load=1000) {
+  return new DataView(Uint8Array.from([6,0,0,load,load>>8,0,0,x,x>>8,y,y>>8,z,z>>8,0,valid]).buffer);
+}
+test("medians come from a continuous span of still, valid samples only",()=>{
+  const s=new Stillness();
+  for(let i=0;i<20;i++)assert(!s.add(raw(3,4,-1),0));
+  assert(!s.add(raw(3,4,-1),510)); // fresh window, no credit for a gap
+  for(let i=1;i<=45;i++){
+    assert(!s.add(raw(120,0,0),510+i*32));
+    assert(!s.add(raw(0,0,0,0),510+i*32));
+    assert(!s.add(raw(0,2,1,1,1410),510+i*32));
+  }
+  for(let i=0;i<6;i++){
+    assert(!s.add(raw(3,-4,1),2000+i*80));
+    assert(!s.add(raw(0,0,0,0),2040+i*80));
+  }
+  assert.deepEqual(s.add(raw(4,-3,2),2480),[3,-4,1]);
+});
+test("one calibration per Bluetooth channel, never shared across slots, new link recalibrates",async()=>{
+  const mock=(slot,bias,flags=131)=>{
+    const input=new EventTarget(),claims=[],device={gatt:{connected:true}};
+    const send=v=>{input.value=v;input.dispatchEvent(new Event("characteristicvaluechanged"));};
+    const output={async writeValueWithResponse(b){
+      claims.push([...b]);
+      send(new DataView(Uint8Array.of(1,1,slot%2+1,flags).buffer));
+      if(b[3]===3)for(let i=0;i<10;i++)setTimeout(()=>send(raw(bias,-1,2)),i*66);
+    }};
+    return {device,input,output,claims};
+  };
+  await Promise.all([0,1,2,3].map(async i=>{
+    const c=mock(i,i+1);
+    const offset=await prime(c,i,()=>true);
+    assert.deepEqual(offset,[i+1,-1,2]);
+    assert.deepEqual(correct(raw(21,4,0),offset),[20-i,5,-2]);
+    const n=c.claims.length;
+    assert.deepEqual(await prime(c,i,()=>true),offset);
+    assert.equal(c.claims.length,n);
+    assert.deepEqual(await prime(mock(i,-5),i,()=>true),[-5,-1,2]);
+    const old=mock(i,5,35);
+    assert.equal(await prime(old,i,()=>true),null);
+    assert(old.claims.every(c=>c.length===3));
+  }));
+});
