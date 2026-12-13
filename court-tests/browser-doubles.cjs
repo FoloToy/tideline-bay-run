@@ -33,7 +33,9 @@ const verifyLCD=require('./lcd.cjs');
       if(i+1<count){
         await page.evaluate(name=>{rig.selected=name;rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);},device(i+1));
       }else{
-        await page.evaluate(()=>{rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,2]);rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);});
+        // When everyone is connected the default action is Play.
+        assert.equal(await page.locator('#sheet-content [aria-current=true]').getAttribute('data-lcd'),'play');
+        await page.evaluate(()=>rig.devices.A001.notify([3,1]));
       }
     }
     await page.locator('#court').waitFor({state:'visible'});
@@ -45,12 +47,18 @@ const verifyLCD=require('./lcd.cjs');
       const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);const colors=[];
       for(const fx of [.25,.75])for(const fy of [.25,.75]){
-        const block=ctx.getImageData(Math.floor(fx*image.width)-8,Math.floor(fy*image.height)-8,16,16).data;
-        colors.push(block.some((v,i)=>i%4!==3&&v>16));
+        // A three-player game leaves one solid quadrant, paper in light
+        // mode and near-black in dark mode. Test for a rendered scene.
+        const block=ctx.getImageData(Math.floor(fx*image.width)-60,Math.floor(fy*image.height)-50,120,100).data;
+        let textured=0;
+        for(let i=4;i<block.length;i+=4){
+          if(Math.abs(block[i]-block[0])+Math.abs(block[i+1]-block[1])+Math.abs(block[i+2]-block[2])>40)textured++;
+        }
+        colors.push(textured>120);
       }
       return colors;
     },frames.toString('base64'));
-    assert.deepEqual(colours,[true,true,true,count===4],'three active views and an empty black quadrant, or four rendered views');
+    assert.deepEqual(colours,[true,true,true,count===4],'three active views and one solid empty quadrant, or four rendered views');
     await page.evaluate(()=>{
       const devices=Object.values(rig.devices),shotCounts=[0,0];window.returners=[];
       const timer=setInterval(()=>{

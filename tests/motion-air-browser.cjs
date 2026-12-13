@@ -67,9 +67,15 @@ async function aim(p,selector,hold=0,hoverOnly=false) {
   await p.locator(selector+".wand-hover").waitFor();
   await p.waitForTimeout(115);
   if(hoverOnly)return;
-  await p.evaluate(()=>{window.keys=2;});
-  await p.waitForTimeout(hold || 130);
-  await p.evaluate(()=>{window.keys=0;});
+  await p.evaluate(async ms=>{
+    const {roll,pitch}=window.hoverAngles;
+    // Deliver both edges on the same clock as the 32 ms notifications.
+    window.keys=2;
+    pads[0].pose(roll,pitch,2);
+    await new Promise(resolve=>setTimeout(resolve,ms));
+    window.keys=0;
+    pads[0].pose(roll,pitch,0);
+  },hold || 130);
 }
 test("local wand check waits for a middle press and samples BLE frames without changing grip",async()=>{
   const p=await browser.newPage({viewport:{width:1440,height:840}});
@@ -132,20 +138,30 @@ test("AI live combat takes consecutive raw strokes, reports misses, pauses on re
     await p.waitForFunction(()=>pads[0].mode===3);
     await p.click("#rival-list button");
     assert.equal(await p.textContent("#duel-round"),"连击对决");
-    await p.evaluate(()=>{
+    // Send the follow-up as soon as the page frames show the first cast.
+    // The Node process may be descheduled longer than a whole combo.
+    const impact=await p.evaluate(async()=>{
       window.sweepRaw = x=>{
         const send=(x,keys)=>pads[0].send([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,keys,1]);
         send(0,0);
         for(let i=0;i<16;i++) send(x,2);
         send(0,0);
       };
+      const hero=__magic.state.duel.combat.fighters[0];
+      const until=async check=>{
+        const deadline=performance.now()+12000;
+        while(!check()){
+          if(performance.now()>deadline)throw Error("timed out waiting for a live hit");
+          await new Promise(requestAnimationFrame);
+        }
+      };
       sweepRaw(-110);
+      await until(()=>hero.last==="metal");
+      sweepRaw(-110);
+      await until(()=>hero.hits===2);
+      return [document.querySelector("#chain-1 strong").textContent,document.querySelector("#p2-hp-text").textContent];
     });
-    await p.waitForFunction(()=>__magic.state.duel.combat.fighters[0].last==="metal");
-    await p.evaluate(()=>sweepRaw(-110));
-    await p.waitForFunction(()=>__magic.state.duel.combat.fighters[0].hits===2);
-    assert.equal(await p.textContent("#chain-1 strong"),"2");
-    assert.equal(await p.textContent("#p2-hp-text"),"27 / 30");
+    assert.deepEqual(impact,["2","27 / 30"]);
     await p.evaluate(()=>sweepRaw(0));
     await p.waitForFunction(()=>document.querySelector("#p1-status").textContent.includes("太小"));
     await p.click("#room-back");
@@ -238,7 +254,7 @@ test("a wand spell starts on the guide even from the edge and doesn't leave a st
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.click("#btn-connect-wand");
     await p.waitForSelector("#step-lesson");
-    await p.evaluate(()=>{
+    const {pts,dotVisible}=await p.evaluate(()=>{
       window.drawPose=([x,y],key=2)=>{
         const sinX=Math.sin(x*Math.PI/180),sinY=Math.sin(y*Math.PI/180),n=Math.sqrt(1-sinX*sinX-sinY*sinY);
         const l=Math.PI/18;
@@ -248,20 +264,22 @@ test("a wand spell starts on the guide even from the edge and doesn't leave a st
       drawPose([-6,21],0);
       for(let i=0;i<6;i++)drawPose([-6,21]);
       for(let x=0;x<24;x+=3)drawPose([x,21]);
+      const pts=__magic.state.stroke.screen.slice();
+      const dotVisible=document.querySelector("#wand-dot").checkVisibility();
+      drawPose([21,21],0);
+      return {pts,dotVisible};
     });
-    const pts=await p.evaluate(()=>__magic.state.stroke.screen);
     assert(pts.length>=3 && pts.every(p=>p.x>0 && p.x<1 && p.y>0 && p.y<1));
     assert(pts[0].x<.5 && pts[0].y<.5);
-    assert(!await p.isVisible("#wand-dot"));
-    await p.evaluate(()=>drawPose([21,21],0));
+    assert(!dotVisible);
     await p.waitForFunction(()=>__magic.strokeLog.length===1);
     assert.doesNotMatch(await p.innerText("#hud-text"),/正在画|%/);
     assert(!await p.evaluate(()=>__magic.state.lesson.results.expelliarmus));
     // Two live pad strokes ran into the old 2.4 second cut-off while still drawing.
-    await p.evaluate(()=>{window.drawing=setInterval(()=>drawPose([-6,21]),40);});
-    await p.waitForTimeout(2570);
-    await p.evaluate(()=>{
-      clearInterval(window.drawing);
+    await p.evaluate(async()=>{
+      const drawing=setInterval(()=>drawPose([-6,21]),40);
+      await new Promise(resolve=>setTimeout(resolve,2570));
+      clearInterval(drawing);
       const path=[[-6,21],[-8,21],[3,25],[18,28],[23,33],[16,46],[14,50],[22,52],[26,56],[34,49],[35,46],[32,45],[31,44]];
       for(const point of path)drawPose(point);
       drawPose(path.at(-1),0);
@@ -417,14 +435,29 @@ test("P1 first, swing cast, short dropout, real lift, display write failure and 
       }
     });
     await p.waitForFunction(()=>Lakeside.game.phase!=="ready");
-    await p.evaluate(()=>{window.skip=true;pads[0].pose(0,0,0,0);});
-    await p.waitForTimeout(540);
-    assert.equal(await p.evaluate(()=>Lakeside.game.paused),false);
-    await p.evaluate(()=>{window.skip=false;});
-    await p.waitForSelector("#bite:not([hidden])",{timeout:35000});
-    assert(await p.evaluate(()=>Lakeside.mixer.events.some(e=>e.name==="bite-chime")));
-    if (process.env.MAGIC_QA) await p.screenshot({path:process.env.MAGIC_QA+"/bite.jpg"});
-    await p.evaluate(()=>{window.pitch=-30;});
+    // Observe the actual prompt and respond in the same browser, without
+    // spending the bite window on a round trip to a busy test process.
+    const bite=await p.evaluate(async capture=>{
+      window.skip=true;
+      pads[0].pose(0,0,0,0);
+      await new Promise(resolve=>setTimeout(resolve,540));
+      const paused=Lakeside.game.paused;
+      window.skip=false;
+      const deadline=performance.now()+35000;
+      const cue=document.querySelector("#bite");
+      while(cue.hidden || !cue.checkVisibility() || !cue.getBoundingClientRect().height){
+        if(performance.now()>deadline)throw Error("No visible bite cue in "+Lakeside.game.phase);
+        await new Promise(requestAnimationFrame);
+      }
+      const chime=Lakeside.mixer.events.some(e=>e.name==="bite-chime");
+      if(!capture)window.pitch=-30;
+      return {paused,chime,phase:Lakeside.game.phase};
+    },!!process.env.MAGIC_QA);
+    assert.deepEqual(bite,{paused:false,chime:true,phase:"bite"});
+    if (process.env.MAGIC_QA) {
+      await p.screenshot({path:process.env.MAGIC_QA+"/bite.jpg"});
+      await p.evaluate(()=>{window.pitch=-30;});
+    }
     await p.waitForFunction(()=>Lakeside.game.phase==="fight");
     await p.waitForFunction(()=>Lakeside.game.turns>.1 && Lakeside.game.reelRate>0,null,{timeout:4500});
     assert.match(await p.textContent("#reel-state"),/自动/);
@@ -468,6 +501,9 @@ test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect 
     });
     assert(!await game.isVisible("#start"));
     await game.click("#reel-start");
+    await game.waitForFunction(()=>!document.getElementById("class-hint").textContent.includes("点校准 P2"),null,{timeout:1400});
+    await game.waitForTimeout(400);
+    assert.equal(await game.locator("#class-progress").evaluate(el=>el.value),0,"idle frames aren't winding progress");
     await game.waitForSelector('#rod-demo[data-clip="reel"] .lesson-pose');
     await p.evaluate(()=>{window.spinning=true;});
     await game.waitForFunction(()=>Lakeside.motion.reel.reelCalibrated);
@@ -644,6 +680,40 @@ test("slow six-axis rod samples survive interspersed invalid notifications throu
   }finally{await p.close();}
 });
 
+// Read both split-screen cues and send the BLE event on the same frame.
+// Separate driver round trips can outlast the whole receive window on software GL.
+async function playCourtRally(page,raw){
+  await page.evaluate(async raw=>{
+    const cue=side=>document.getElementById("side"+side+"-cue");
+    async function wait(side,label,ms){
+      const end=performance.now()+ms;
+      for(;;){
+        const el=cue(side);
+        if(el?.getClientRects().length && getComputedStyle(el).visibility==="visible" &&
+          el.textContent.includes(label))return el;
+        if(performance.now()>end)throw Error("P"+(1+side)+" expected "+label+", got "+el?.textContent);
+        await new Promise(requestAnimationFrame);
+      }
+    }
+    await wait(0,"轻挥发球",4000);
+    for(let i=0;i<4;i++){
+      const side=i%2;
+      if(i){
+        const active=await wait(side,"现在挥拍",raw?5200:4500);
+        if(active.dataset.swing!=="now" || cue(1-side).dataset.swing==="now")
+          throw Error("Wrong receiver highlight on stroke "+(i+1));
+      }
+      const d=pads[side];
+      if(raw){
+        d.speed=side?-295:295;
+        setTimeout(()=>{d.speed=-d.speed;},115);
+        setTimeout(()=>{d.speed=0;},210);
+      }else d.send([2,8,1,127]);
+      await wait(side,"对手接球",raw?2400:2200);
+    }
+  },raw);
+}
+
 test("two court controllers serve and exchange real swing notifications in split screen",async()=>{
   const p=await pageFor("badminton");
   const errors=[];p.on("pageerror",e=>errors.push(e.message));
@@ -659,14 +729,11 @@ test("two court controllers serve and exchange real swing notifications in split
     }
     await p.waitForTimeout(180);
     assert.deepEqual(await p.evaluate(()=>pads.map(d=>d.mode??0)),[0,0]);
+    // A pickup key on another court must not silently change the lobby to solo.
+    await p.evaluate(()=>pads[1].send([3,2]));
+    assert.equal(await p.getAttribute('[data-mode=duel]','aria-pressed'),'true');
     await p.click("#play");
-    await p.waitForSelector("#side0-cue:visible",{timeout:4000});
-    for(let i=0;i<4;i++){
-      const side=i%2;
-      if(i)await p.locator("#side"+side+"-cue").filter({hasText:"现在挥拍"}).waitFor({timeout:4500});
-      await p.evaluate(i=>pads[i].send([2,8,1,127]),side);
-      await p.locator("#side"+side+"-cue").filter({hasText:"对手接球"}).waitFor({timeout:2200});
-    }
+    await playCourtRally(p,false);
     assert.deepEqual(errors,[]);
   }catch(e){console.log(errors,await p.locator("#court").innerText().catch(()=>""));throw e;}finally{await p.close();}
 });
@@ -696,16 +763,7 @@ test("dual raw pads learn idle separately, P1 serves, P2 returns and only the ri
     });
     await p.waitForTimeout(580);
     await p.click("#play");
-    await p.waitForFunction(()=>document.getElementById("side0-cue")?.textContent.includes("发球"));
-    for(let i=0;i<4;i++){
-      if(i)await p.waitForFunction(id=>document.getElementById("side"+id+"-cue").textContent.includes("现在挥拍"),i%2,{timeout:5200});
-      await p.evaluate(side=>{
-        const d=pads[side];d.speed=side?-295:295;
-        setTimeout(()=>{d.speed=-d.speed;},115);
-        setTimeout(()=>{d.speed=0;},210);
-      },i%2);
-      await p.waitForFunction(id=>document.getElementById("side"+id+"-cue").textContent.includes("对手接球"),i%2,{timeout:2400});
-    }
+    await playCourtRally(p,true);
     assert.deepEqual(errors,[]);
   }finally{await p.close();}
 });

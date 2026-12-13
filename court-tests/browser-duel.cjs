@@ -81,7 +81,7 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector("#paddle-1").textContent.includes("另一位玩家"));
     await page.evaluate(()=>rig.selected="B002");await page.getByRole("button",{name:"连接 P2 手柄"}).click();
     await page.getByRole("heading",{name:"P2 已准备"}).waitFor();
-    await page.getByRole("button",{name:"跳过测试，开始比赛"}).click();
+    await page.locator("#sheet-content").getByRole("button",{name:"开始比赛",exact:true}).click();
     await page.waitForFunction(()=>rig.devices.B002.frames.at(-1)?.[2]==="等待对手发球");
     assert.ok(await page.locator("#split-hud").isVisible());
     await page.evaluate(()=>rig.devices.B002.swing(500));assert.equal(await page.locator("#cue").textContent(),"P1发球");
@@ -138,7 +138,8 @@ async function run() {
     await court.waitForFunction(()=>document.querySelector("#input-status").textContent==="4 只手柄已就绪");
     await host.evaluate(()=>rig.devices.D004.notify([3,1]));
     await court.getByRole("heading",{name:"P4 已准备"}).waitFor();
-    await host.evaluate(()=>{rig.devices.D004.notify([3,0]);rig.devices.D004.notify([3,1]);});
+    await court.locator('#sheet-content [data-lcd=play][aria-current=true]').waitFor();
+    await host.evaluate(()=>rig.devices.D004.notify([3,1]));
     await court.locator("#court").waitFor({state:"visible"});
     assert.equal(await court.locator("#split-hud>div").count(),4);
     await host.waitForFunction(()=>Object.values(rig.devices).every((d,i)=>d.frames.at(-1)?.[0]==="P"+(i+1)+" 潮汐羽球"));

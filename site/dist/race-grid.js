@@ -135,7 +135,7 @@ window.BayStartingGrid=class BayStartingGrid {
     if(action==='practice'){this.train(s);return;}
     if(action==='undo'){s.ready=false;s.cursor='ready';s.edit=null;}
     if(action==='ready'){
-      s.centered=!s.keyboard && s.pad.centerAtRest();
+      s.centered=!s.keyboard && (s.pad.centerAtRest() || s.pad.gripCentered);
       s.ready=true;s.edit=null;s.cursor='undo';
       if(this.canLaunch())for(const t of this.seats)if(t.ready)t.cursor='launch';
     }
@@ -149,6 +149,9 @@ window.BayStartingGrid=class BayStartingGrid {
   }
   input(link,edge){
     const s=this.seats[link.slot];if(!this.active||!this.occupied(s))return;
+    if(s.ready && link.dual && s.centered!==link.gripCentered){
+      s.centered=link.gripCentered;this.render(s);
+    }
     if(s.practice){
       const sample=link.signals();
       if(link.dual && s.practice.step.id==='grip' && link.rest.read()){
@@ -218,7 +221,7 @@ window.BayStartingGrid=class BayStartingGrid {
     else if(state==='ready')message=s.cursor==='launch'?'中键开始比赛':s.cursor.startsWith('add')?'中键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':'左右切换发车或添加手柄';
     else if(state==='editing')message=s.edit?'左右换'+this.names[s.edit]+' · 中键确定':s.cursor.startsWith('add')?'中键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.trained&&s.cursor==='ready'?'练习完成 · 中键准备':'左右选项目 · 中键'+(this.names[s.cursor]||'确定');
     if(s.ready && s.cursor==='launch' && s.pad.dual && !s.keyboard){
-      message=s.centered?'已按握姿回正 · 中键开始比赛':'沿用原中心 · 拿稳后可取消再准备';
+      message=s.centered?'已按握姿回正 · 中键开始比赛':'横握拿稳半秒，自动回正';
     }
     if(s.picker){
       const {devices,index}=s.picker;

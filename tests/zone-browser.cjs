@@ -220,6 +220,7 @@ async function run(){
     await p.waitForFunction(()=>others[0].slot===2&&!others[1].slot&&!others[2].slot,null,{timeout:5000});
     await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor({timeout:9000});
+    assert.match(await game.locator("#mode-detail").innerText(),/校准.*P2|P2.*校准/);
     await game.locator("#btn-connect-wand").click();
     await grip(game,2,-1);
     await grip(game,1);
@@ -234,6 +235,7 @@ async function run(){
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
     await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor();
+    await game.locator("#mode-detail").filter({hasText:/两支魔杖已校准/}).waitFor({timeout:4000});
     await game.locator("#btn-connect-wand").click();
     await game.locator("#duel-scores").waitFor({timeout:6500});
     assert.deepEqual(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);

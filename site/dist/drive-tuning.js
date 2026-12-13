@@ -155,14 +155,16 @@
     const sorted=[...list].sort((a,b)=>a-b),i=sorted.length>>1;
     return sorted.length%2 ? sorted[i] : (sorted[i-1]+sorted[i])/2;
   }
-  function measure(frames,dual) {
+  function measure(frames,dual,automatic=false) {
     const ref=frames[0],d=frames.map(s=>offset(s,ref,dual));
     const midR=median(d.map(v=>v.roll)),midP=median(d.map(v=>v.pitch));
     const residual=d.map(v=>({roll:v.roll-midR,pitch:v.pitch-midP}));
     const spread=residual.map(length), rms=Math.sqrt(spread.reduce((a,b)=>a+b*b,0)/spread.length);
     const k=Math.max(2,Math.floor(frames.length/3));
     const drift=Math.hypot(...['roll','pitch'].map(axis=>median(d.slice(0,k).map(v=>v[axis]))-median(d.slice(-k).map(v=>v[axis]))));
-    if (Math.max(...spread)>3.2 || rms>1.30 || drift>1.65) return null;
+    // The first hands-on rest can contain a little tremor. Reject a trend
+    // in either case, and retain the stricter limits for explicit calibration.
+    if (Math.max(...spread)>(automatic?4.5:3.2) || rms>(automatic?2.15:1.30) || drift>1.65) return null;
     return {center:{roll:ref.roll+midR,pitch:dual ? angleDiff(ref.pitch+midP,0) : 0},residual};
   }
   function noiseFloor(p,residual) {
@@ -186,9 +188,13 @@
       frames.push(sample);
       while(frames.length>64 || sample.at-frames[0].at>660)frames.shift();
     }
-    function read(now=nowTime()) {
-      if(frames.length<4 || now-frames.at(-1).at>200 || frames.at(-1).at-frames[0].at<400)return null;
-      return measure(frames,true)?.center || null;
+    function read(now=nowTime(),automatic=false) {
+      const last=frames.at(-1);
+      if(frames.length<4 || now-last.at>200 || last.at-frames[0].at<400)return null;
+      // Ignore the tail of the pickup once there is a full quiet window.
+      let start=0;
+      if(automatic)while(start<frames.length-4 && last.at-frames[start+1].at>=400)start++;
+      return measure(start?frames.slice(start):frames,true,automatic)?.center || null;
     }
     return {add,read};
   }

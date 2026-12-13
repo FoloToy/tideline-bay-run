@@ -1,5 +1,17 @@
 const assert=require("node:assert/strict");
 const Match=require("../site/dist/badminton/match.js");
+// A physical pad reported a swing 616 ms after the split-screen cue.
+// Give both receivers time to react; never rewind a point after landing.
+for(const id of [0,1]) {
+  const serve=new Match("shore",()=>.5,2);
+  serve.server=serve.serverId=1-id;
+  serve.serve();
+  while(serve.phase==="flight" && !serve.cue(id))serve.step(1/120);
+  assert.equal(serve.phase,"flight");
+  for(let n=0;n<75;n++)serve.step(1/120);
+  assert(serve.swing(.57,.2,id),"P"+(id+1)+" can still reach the serve 625 ms after the prompt");
+  assert.equal(serve.hits,1);
+}
 const m=new Match("shore",()=>.5,2);
 m.swing(.55,0,0);
 for(let i=0;i<8;i++){

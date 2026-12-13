@@ -7,6 +7,13 @@
   const prefix = new URL("lessons/", document.currentScript.src || document.baseURI);
   const file = name => new URL(name,prefix).href;
   const game = document.body.dataset.game;
+  function lessonAsset(name, id) {
+    const src = file(name);
+    // These media URLs are created after the HTML build. Keep the
+    // embedded offline files intact, and refresh each game's web cache.
+    const version = MotionGames.byId(id)?.updatedAt;
+    return version && /^https?:/.test(src) ? src + "?v=" + version : src;
+  }
   const dialog = document.createElement("dialog");
   dialog.id="motion-lesson";
   dialog.setAttribute("aria-labelledby","motion-lesson-title");
@@ -29,7 +36,7 @@
     dialog.querySelector("strong").textContent=T("观看教学视频","Watch tutorial")+"  /  "+MotionGames.byId(id).title;
     status.hidden=true;
     status.textContent=T("视频暂时无法播放。关闭后可以直接进入动作练习。","Video unavailable. Close to try the interactive practice.");
-    video.src=file(id+(isEn?"-en":"")+".mp4");
+    video.src=lessonAsset(id+(isEn?"-en":"")+".mp4",id);
     dialog.showModal();
     video.play().catch(()=>{ /* native controls remain available */ });
   }
@@ -52,7 +59,7 @@
     art.dataset.motion=name;
     art.setAttribute("role","img");art.setAttribute("aria-label",label);
     const actor=document.createElement("span");
-    actor.style.backgroundImage='url("'+file(name+".webp")+'")';
+    actor.style.backgroundImage='url("'+lessonAsset(name+".webp",game)+'")';
     actor.style.backgroundSize="400% "+Math.ceil(n/4)*100+"%";
     art.append(actor);
     host.replaceChildren(art);

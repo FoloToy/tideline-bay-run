@@ -40,13 +40,14 @@
     serviceBall(){const p=this.players[this.serverId],s=sign(p.side);return {x:p.x+s*.28,y:1.2,z:p.z-s*.48};}
     emit(type,detail,player){this.events.push({type,detail,player});}
     receiverName(i){return this.players[i].human?'P'+(i+1):'电脑';}
-    // Prompt before contact so players have time to react and swing.
+    // Allow for a human reaction, the loading stroke and BLE delivery.
+    // A serve used to leave ~575 ms after the cue; aim for ~665 ms.
     // A buffered shot still needs a real, reachable shuttle to be returned.
     cue(i){
       if(this.canHit(i))return true;
       const f=this.flight;
       return this.duel && this.phase==="flight" && i===this.receiver &&
-        !f.reached.has(i) && f.t<=.80 && (.78-f.t)*f.duration<=.32;
+        !f.reached.has(i) && f.t<=.80 && (.78-f.t)*f.duration<=.41;
     }
     canHit(i){
       const f=this.flight,p=this.players[i];if(!p||!f||p.side===f.side||this.phase!=="flight")return false;

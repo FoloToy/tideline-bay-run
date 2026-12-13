@@ -47,7 +47,7 @@ async function run(){
      }
      await p.setViewportSize({width:640,height:420});await p.getByRole('button',{name:'人机',exact:true}).click();
    }else await p.setViewportSize({width:640,height:420});
-   await p.locator('#link0').click();await p.getByRole('button',{name:'跳过测试，开始比赛'}).click();
+   await p.locator('#link0').click();await p.locator('#sheet-content').getByRole('button',{name:'开始比赛',exact:true}).click();
    await p.waitForFunction(()=>window.played);
    const shots=await p.evaluate(async()=>{
      const m=window.played,rows=[];

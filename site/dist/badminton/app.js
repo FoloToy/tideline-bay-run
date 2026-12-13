@@ -270,7 +270,13 @@
   function menuKey(key,side){
     if(MotionLessons.open)return;
     if(key===undefined)return;
-    if(!sheet.open){if(key===1)showReady(side);else if(key===0||key===2)setCount((count-1+(key===2?3:1))%4+1);return;}
+    if(!sheet.open){
+      // The lobby belongs to P1. Picking up a second racket must not
+      // send both players back to solo. Each pad can still open its setup.
+      if(key===1)showReady(side);
+      else if(side===0 && (key===0||key===2))setCount((count-1+(key===2?3:1))%4+1);
+      return;
+    }
     const buttons=menuButtons();if(!buttons.length)return;
     if(key===1){buttons[menuIndex]?.click();return;}
     menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
@@ -549,7 +555,13 @@
     if(duel)for(const side of slots.slice(0,count)){
       drawFeedback(side);
       const scoring=match.phase==="point" || match.phase==="over";
-      updateText("side"+side+"-cue",scoring ? (match.server===side%2?"你得分":"对手得分") : receiveCue(side));
+      const cueId="side"+side+"-cue", prompt=$(cueId);
+      const swingNow=match.phase==="flight" && match.cue(side);
+      if(swingNow!==(prompt.dataset.swing==="now")){
+        if(swingNow)prompt.dataset.swing="now";
+        else delete prompt.dataset.swing;
+      }
+      updateText(cueId,scoring ? (match.server===side%2?"你得分":"对手得分") : receiveCue(side));
       updateText("side"+side+"-power",scoring ? match.reason : stats[side].speed ? "上拍 "+stats[side].speed+" °/s" : "");
     }
     syncScreens();

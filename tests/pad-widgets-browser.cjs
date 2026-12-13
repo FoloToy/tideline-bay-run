@@ -21,7 +21,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
     const keys=()=>p.evaluate(()=>rig.layout?.widgets.find(w=>w.type===5)?.label);
     const waitKeys=label=>p.waitForFunction(l=>rig.layout?.widgets.find(w=>w.type===5)?.label===l,label);
 
-    await p.evaluate(()=>{rig.dual=true;rig.widgets=true;rig.angle=90;rig.pitch=0;});
+    await p.evaluate(()=>{rig.dual=true;rig.widgets=true;rig.angle=76;rig.pitch=-5;});
     await p.locator('#connect').click();await p.getByRole('button',{name:'配对手柄',exact:true}).click();
     await p.waitForFunction(()=>rig.mode===2&&rig.frames.includes('已连接'));
     await p.evaluate(()=>{rig.drive();window.t=setInterval(rig.drive,40);});
@@ -36,6 +36,22 @@ const gamepadMock=require('./race-pad-mock.cjs');
     // The display compares abs(value) to the range. Raw +90 is perfectly
     // upright, +15 can be a full turn, -90 is the wrong way up.
     await p.waitForFunction(()=>rig.values.length===4);
+    assert.equal(await p.evaluate(()=>rig.values[1]),0,"no acceleration spike while picking up the pad");
+    await p.waitForTimeout(960);
+    assert.deepEqual(await p.evaluate(()=>rig.values.slice(0,2)),[0,0],
+      "garage must learn a stable natural grip before Ready");
+    await p.evaluate(()=>{rig.angle=8;rig.pitch=3;});
+    await p.waitForTimeout(900);
+    assert((await p.evaluate(()=>rig.values[1]))>90,"a deep push is not a parked pad");
+    await p.evaluate(()=>{rig.angle=73;rig.pitch=175;});
+    await p.waitForTimeout(850);
+    assert((await p.evaluate(()=>rig.values[1]))< -90,"a held brake must not be learned as center");
+    await p.evaluate(()=>{rig.angle=76;rig.pitch=-5;});
+    await p.waitForFunction(()=>rig.values[0]===0 && rig.values[1]===0);
+    await p.evaluate(()=>{rig.angle=53;rig.pitch=-67;});
+    await p.waitForFunction(()=>rig.values[0] < -80);
+    await p.waitForTimeout(700);
+    assert(await p.evaluate(()=>rig.values[0]<-80),"a long turn is not a new center");
     const guard=()=>p.evaluate(()=>Math.abs(rig.values[rig.layout.widgets[3].src])>rig.layout.widgets[3].range);
     assert.equal(await guard(),false);
     await p.evaluate(()=>{rig.angle=15;rig.pitch=90;});

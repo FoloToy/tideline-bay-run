@@ -153,6 +153,7 @@ html[data-theme="light"] .passport-ui .site-header :is(.mobile-nav,.mobile-menu-
   background:var(--passport-surface)
 }
 html[data-theme="light"] .passport-ui .site-header .brand-accent {color:var(--passport-green)}
+html[data-theme="light"] body.is-playing .zone-bar {background:var(--passport-bg)}
 html[data-theme="light"] .passport-ui .chip[data-state=error] {color:#9e361d}
 @media(min-width:1181px) {
   html[data-theme="light"] .passport-ui .site-header:not(.site-header-module).is-scrolled {background:transparent;border-color:transparent}

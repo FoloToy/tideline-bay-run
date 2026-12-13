@@ -149,10 +149,10 @@
       this.build={model:model.id,paint:model.paint,kit:'stock'};
     }
     resetLink(){this.clearDrive();this.claim=0;}
-    clearDrive(){this.badGripAt=null;this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
+    clearDrive(){this.badGripAt=this.flatAt=this.uprightAt=null;this.gripCentered=false;this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
     get ready(){return this.phase==='paired'&&!!(this.flags&16)&&!(this.flags&4);}
     get inverted(){
-      return this.ready && this.badGripAt!==null && this.sampleAt-this.badGripAt>=260 &&
+      return this.ready && this.badGripAt!==null && this.sampleAt-this.badGripAt>=400 &&
         performance.now()-this.sampleAt<250;
     }
     get sample(){return {roll:this.angle,pitch:this.dual?this.pitch:null,valid:this.valid,at:this.sampleAt};}
@@ -160,21 +160,34 @@
     recall(){
       this.savedProfile=this.ready?DriveTuning.profile(BayDrivers.control(this).profile):null;
       this.baseProfile=this.savedProfile||null;this.center=null;
+      this.gripCentered=false;this.flatAt=this.uprightAt=null;
+      this.rest=DriveTuning.restingGrip();
     }
-    centerAtRest(){
-      const rest=this.ready && this.dual && this.rest.read();
+    centerAtRest(automatic=false){
+      if(!automatic && this.flatAt!=null && this.sampleAt-this.flatAt>=500){
+        // Ready was pressed with the pad on the table. The next upright
+        // grip, even if it arrives during the countdown, sets the zero.
+        this.gripCentered=false;
+        this.uprightAt=null;
+        this.rest=DriveTuning.restingGrip();
+        return false;
+      }
+      const rest=this.ready && this.dual && this.rest.read(performance.now(),automatic);
       if(!rest)return false;
+      // Auto-center only near a natural upright grip. A held steering or
+      // pedal command must never gradually become a new zero.
+      if(automatic && (Math.abs(rest.roll)>12 || Math.abs(rest.pitch)>21))return false;
       // A session offset is temporary. Keep the driver's saved steering
       // axes and pedal ranges intact, even if players swap seats.
       this.baseProfile=DriveTuning.recenter(this.savedProfile || DriveTuning.baseline(true),rest.roll,rest.pitch);
-      this.center=rest.roll;
+      this.gripCentered=true;this.center=rest.roll;
       return true;
     }
     recenter(){
       if(!this.valid||performance.now()-this.sampleAt>320)return false;
       const moved=this.savedProfile?DriveTuning.recenter(this.savedProfile,this.angle,this.pitch):DriveTuning.baseline(this.dual,this.angle,this.pitch);
       if(!moved)return false;
-      this.baseProfile=moved;this.center=this.angle;
+      this.gripCentered=true;this.baseProfile=moved;this.center=this.angle;
       if(this.savedProfile){this.savedProfile=moved;BayDrivers.control(this).profile=moved;BayDrivers.save();}
       return true;
     }
@@ -204,18 +217,30 @@
       // The pad's guard compares absolute source values. Portrait roll is
       // +90° at wheel neutral. Only warn for a sustained *inverted* grip,
       // never for full steering, a single noisy sample or a stalled link.
-      if(dual && measured && wireRoll>=-90 && wireRoll < -12) {
+      // Passing through the table plane while picking up the pad can
+      // briefly read -20°. Require a clearly reversed top edge (-0.5 g).
+      if(dual && measured && wireRoll>=-90 && wireRoll <= -30) {
         if(this.badGripAt===null || this.sampleAt-previousAt>250)this.badGripAt=this.sampleAt;
       }else this.badGripAt=null;
       this.valid=measured && !!pose && Math.abs(pose.roll)<=90;
+      const learning=dual && (!race || race.phase==='countdown');
+      // A deep push and a parked wheel can both be nearly flat. Never
+      // erase a learned grip mid-gesture, or learn a held brake on return.
+      if(learning && measured && Math.abs(wireRoll)<16 && Math.abs(Math.cos(v.getInt16(3,true)*Math.PI/18000))>.96){
+        if(this.flatAt==null || this.sampleAt-previousAt>250)this.flatAt=this.sampleAt;
+      }else this.flatAt=null;
       if(this.valid){
         this.angle=pose.roll;this.pitch=pose.pitch;
         this.lastPose=this.sample;
-        if(dual && !race && !this.held)this.rest.add(this.lastPose);
+        if(learning && !this.held){
+          if(Math.abs(this.pitch)<=28)this.uprightAt??=this.sampleAt;
+          this.rest.add(this.lastPose);
+          if(!this.gripCentered && sheetKind!=='school')this.centerAtRest(true);
+        }
       }
       if(this.valid&&this.center===null){
         // Pairing can finish while the driver is lifting the controller off the desk.
-        // Only a deliberate recenter or calibration changes the upright wheel neutral.
+        // Use the stored ranges while waiting for the first resting grip.
         this.baseProfile=this.savedProfile||(dual?DriveTuning.baseline(true):DriveTuning.baseline(false,this.angle));
         this.center=this.baseProfile.center.roll;
       }
@@ -259,7 +284,21 @@
       // timestamp. A stalled or disconnected wheel always coasts.
       const now=performance.now();
       if(!this.ready || !this.baseProfile || !this.lastPose || (!this.valid && now-this.lastPose.at>140))return neutral;
+      if(!race && this.flatAt!=null && this.sampleAt-this.flatAt>1350)return neutral;
       const s=DriveTuning.map(this.baseProfile,this.lastPose,BayDrivers.current().settings,now);
+      // The garage should not show a pedal press as the wheel is lifted.
+      // Keep steering live for someone who goes straight into a turn.
+      if(this.dual && !this.gripCentered && (!race || race.phase==='countdown') &&
+         (this.uprightAt==null || this.sampleAt-this.uprightAt<1200) &&
+         (!sheetKind || sheetKind==='grid' || sheetKind==='pad' || sheetKind==='keycheck')){
+        s.throttle=s.throttleDegrees=0;
+      }
+      // Near a flat screen, bank is almost unobservable. Preserve a deep
+      // forward push without turning a few degrees of noise into full lock.
+      if(this.dual && Math.abs(this.lastPose.pitch)>55){
+        const weight=Math.max(0,(75-Math.abs(this.lastPose.pitch))/20);
+        s.steer*=weight;s.steerDegrees*=weight;
+      }
       if(!this.dual&&config.reverse&&!this.savedProfile){s.steer=-s.steer;s.steerDegrees=-s.steerDegrees;}
       return s;
     }
@@ -329,7 +368,7 @@
     back:()=>{if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();},
     setProfile:profile=>{
       const valid=DriveTuning.profile(profile);if(!valid)return;
-      const link=school.ui.pad;BayDrivers.control(link).profile=valid;BayDrivers.save();link.savedProfile=link.baseProfile=valid;link.center=link.angle;
+      const link=school.ui.pad;BayDrivers.control(link).profile=valid;BayDrivers.save();link.savedProfile=link.baseProfile=valid;link.center=link.angle;link.gripCentered=true;
     }
   });
   function driverList(){
