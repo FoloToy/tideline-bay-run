@@ -29,7 +29,7 @@
     "中键确认，左 / 右键切换选项。": "Middle to confirm, left / right to select.",
     "试用轻挥模式": "Try Light Swings",
     "切回手柄识别": "Use On-device Detection",
-    "沿用原中心 · 拿稳后可取消再准备": "Using previous center · Hold still and ready up again to recenter",
+    "横握拿稳半秒，自动回正": "Hold the wheel steady for half a second to center",
     "体感游戏专区 · AI PASSPORT": "Motion Arcade · AI PASSPORT",
     "海湾竞速 · AI PASSPORT 体感游戏": "Bay Run · AI PASSPORT Motion Arcade",
     "潮汐羽球 · AI PASSPORT 体感游戏": "Tideline Badminton · AI PASSPORT Motion Arcade",

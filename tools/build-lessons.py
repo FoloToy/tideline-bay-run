@@ -121,10 +121,7 @@ def scene(key,t,index,count,game,en):
             d.line((706,157,x,157),fill=gold,width=6)
             d.ellipse((x-10,147,x+10,167),fill=white)
         if key=='reel':
-            a=2*math.pi*t*3
-            d.ellipse((625,175,747,297),outline=teal,width=3)
-            x,y=686+61*math.cos(a),236+61*math.sin(a)
-            d.ellipse((x-10,y-10,x+10,y+10),fill=gold)
+            text(d,(598,151),'P2   /   LEFT HAND' if en else 'P2   /   左手',23,teal,True)
         if key in ('strike','lift'):arrow(d,(655,364),(694,190),gold)
         if key=='strike' and t*2%1>.26:
             d.rounded_rectangle((749,110,1030,164),radius=22,fill=gold)

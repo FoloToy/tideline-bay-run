@@ -70,12 +70,19 @@
         const accel = [1,3,5].map(i => v.getInt16(i,true)/1000);
         const gyro = MotionPadAccess.angularRate(this,v);
         this.pose ||= new root.MagicGesture.MotionPose();
-        const p = v.getUint8(14)===1 && this.pose.update(accel,gyro,now);
+        const sensorValid = v.getUint8(14)===1;
+        const p = sensorValid && this.pose.update(accel,gyro,now);
         this.axes=true;
         const frame=this.synth.push(p?.roll||0,p?.pitch||0,v.getUint8(13)&7,!!p,now);
         // P2 needs real angular velocity (including spin around gravity)
         // and the raw acceleration of a hand cranking at a fixed tilt.
-        if (this.slot===1 && p) frame.time=Math.round(this.pose.at)&0xffff;
+        // A wrist circle can exceed 1 g for several consecutive packets.
+        // A missing gravity estimate invalidates the rod angle, not a
+        // hardware-valid measurement of the reel's angular velocity.
+        if (this.slot===1 && sensorValid) {
+          frame.time=Math.round(this.pose.at)&0xffff;
+          frame.valid=frame.calibrated=true;
+        }
         this.onFrame(this.slot,{...frame,gyro,rawAccel:accel});
         return;
       }

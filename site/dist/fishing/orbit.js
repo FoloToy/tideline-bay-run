@@ -17,8 +17,8 @@
   return [0,1,2].map(i=>({value:a[i][i],axis:v.map(r=>r[i])})).sort((a,b)=>b.value-a.value);
  }
  class CircleReel{
-  constructor(){this.q=[0,0,0,1];this.rate=0;this.elapsed=0;this.samples=[];this.recent=[];this.capturing=false;this.calibrated=false;this.history=[];this.previousPhase=null;this.confidence=0;this.lastFitTime=-Infinity;}
-  begin(){this.q=[0,0,0,1];this.samples=[];this.recent=[];this.lastFitTime=-Infinity;this.refit=false;this.delta=0;this.capturing=true;this.calibrated=false;this.rate=0;this.elapsed=0;this.history=[];this.previousPhase=null;}
+  constructor(){this.q=[0,0,0,1];this.rate=0;this.elapsed=0;this.samples=[];this.recent=[];this.capturing=false;this.calibrated=false;this.history=[];this.previousPhase=null;this.confidence=0;this.lastFitTime=this.lastMotion=-Infinity;}
+  begin(){this.q=[0,0,0,1];this.samples=[];this.recent=[];this.lastFitTime=this.lastMotion=-Infinity;this.refit=false;this.delta=0;this.capturing=true;this.calibrated=false;this.rate=0;this.elapsed=0;this.history=[];this.previousPhase=null;}
   world(accel,gyro,dt){
    if(this.kind==='cone')return gyro.map(x=>x/120);
    if(this.kind==='cone-gravity'||this.kind==='crank')return accel;
@@ -45,7 +45,8 @@
   }
   ingest(accel,gyro,dt){
    this.delta=0;this.refit=false;
-   if(!(dt>0&&dt<.16)){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   const maxGap = this.kind==='cone' || this.kind==='crank' ? .25 : .16;
+   if(!(dt>0&&dt<maxGap)){this.rate=0;this.history=[];this.previousPhase=null;return;}
    this.elapsed+=dt;const vector=this.world(accel,gyro,dt);
    this.recent??=[];this.recent.push({v:vector,t:this.elapsed});while(this.recent.length>1&&this.elapsed-this.recent[0].t>4.5)this.recent.shift();
    if(this.capturing){this.samples.push({v:vector,t:this.elapsed});if(this.samples.length>1200)this.samples.shift();}
@@ -68,14 +69,34 @@
    // Cone vectors are gyro/120: 2.5 meant only 300 dps and discarded
    // normal fast wrist circles. Bound in the feature's own sensor units.
    const ceiling=this.kind==='cone'?32:this.kind==='cone-gravity'?12:8;
-   const stopped=(this.kind==='cone'&&Math.hypot(...gyro)<8)||(this.kind==='crank'&&this.crankStill(vector));
+   // Small near-centre twitches have a large apparent phase. Use a
+   // noise floor proportional to the learned wrist motion so small
+   // deliberate circles remain possible.
+   if (this.eitherDirection && this.kind==='cone') {
+    // When a player changes the wrist plane between setup and play,
+    // the angular-velocity loop may reverse. Follow a coherent arc on
+    // either side. Don't integrate every back-and-forth sensor wobble.
+    const radius=Math.hypot(x/this.scale[0],y/this.scale[1]);
+    const moving=Math.hypot(...gyro)>Math.min(30,this.scale[1]*24) && radius>.27;
+    this.followWrist(phase, moving, dt);
+    return;
+   }
+   const quiet=Math.max(8,Math.min(22,this.scale[1]*24));
+   const stopped=(this.kind==='cone'&&Math.hypot(...gyro)<quiet)||(this.kind==='crank'&&this.crankStill(vector));
    if(stopped||magnitude<.018||magnitude>ceiling){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   if(this.eitherDirection){
+    this.followWrist(phase,true,dt);
+    return;
+   }
+   let stepTurns=0;
    if(this.previousPhase===null){this.previousPhase=phase;this.arc=0;}
    else{
     const step=wrap(phase-this.previousPhase);this.previousPhase=phase;
-    if(Math.abs(step)>Math.min(2.8,dt*Math.PI*16+.12)){this.rate=0;this.history=[];this.previousPhase=null;return;}
+    const limit=this.kind==='cone'?Math.min(2.95,dt*Math.PI*16+.45):Math.min(2.8,dt*Math.PI*16+.12);
+    if(Math.abs(step)>limit){this.rate=0;this.history=[];this.previousPhase=null;return;}
     this.arc+=step*this.sign;
-    this.delta=Math.max(0,Math.min(dt*6,step*this.sign/(2*Math.PI)));
+    stepTurns=step*this.sign/(2*Math.PI);
+    this.delta=Math.max(0,Math.min(dt*6,stepTurns));
    }
    this.history.push({t:this.elapsed,arc:this.arc});
    while(this.history.length>2 && this.elapsed-this.history[0].t>.132)this.history.shift();
@@ -83,6 +104,38 @@
    const first=this.history[0],span=this.elapsed-first.t,travel=this.arc-first.arc;
    const target=span>=.034&&travel>.065?Math.max(0,Math.min(6,travel/(span*Math.PI*2))):0;
    this.rate+=(target-this.rate)*(1-Math.exp(-dt*(target===0?52:31)));
+   if(this.rate<.04)this.rate=0;
+  }
+  followWrist(phase,moving,dt){
+   if(!moving){
+    if(this.elapsed-this.lastMotion>.115){this.rate=0;this.history=[];this.previousPhase=null;}
+    return;
+   }
+   const gap=this.elapsed-this.lastMotion;
+   this.lastMotion=this.elapsed;
+   if(this.previousPhase===null || gap>=.25){
+    this.previousPhase=phase;
+    this.direction=0;this.pending=0;this.history=[];
+    if(!this.refit)this.rate=0;
+    return;
+   }
+   const step=wrap(phase-this.previousPhase)*this.sign/(2*Math.PI);
+   this.previousPhase=phase;
+   if(Math.abs(step)>.44){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   // A small backwards arc is not a new winding direction. First pay
+   // back that arc before crediting new travel in the original direction.
+   this.pending+=step;
+   if(this.pending*this.direction>0 || Math.abs(this.pending)>.13){
+    this.direction=Math.sign(this.pending);
+    this.delta=Math.abs(this.pending);
+    this.pending=0;
+   }
+   this.history.push({t:this.elapsed,d:this.delta,dt:gap});
+   while(this.history.length>1 && this.elapsed-this.history[0].t>.14)this.history.shift();
+   const distance=this.history.reduce((s,p)=>s+p.d,0);
+   const span=this.history.reduce((s,p)=>s+p.dt,0);
+   const target=Math.min(6,distance/span);
+   this.rate+=(target-this.rate)*(1-Math.exp(-dt*28));
    if(this.rate<.04)this.rate=0;
   }
   fit(samples,adapt=false){

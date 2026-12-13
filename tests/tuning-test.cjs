@@ -50,6 +50,22 @@ function project(p,d,s,now=1000) {return D.map(p,d,s,now);}
   assert.equal(project(p,packet(NaN,-22,at),{},at).valid,false);
   assert.equal(project(p,packet(0,undefined,at),{},at).valid,false);
 }
+// A new wheel can settle at a slight tilt. Accept hand tremor in a short
+// automatic window, while deliberate calibration still requires a quiet pose.
+{
+  const window=D.restingGrip();
+  const jitters=[[1,13],[-1,15],[-2,16],[-3,14],[-1,13],[-.3,13],[-3,15],[-4,16],[-2,14],[-1,15],[-1,14]];
+  jitters.forEach(([r,p],i)=>window.add(packet(r,p,i*44)));
+  assert.equal(window.read(440),null);
+  const auto=window.read(440,true);
+  assert.ok(auto && Math.abs(auto.pitch-14)<1.1 && Math.abs(auto.roll+1)<1.1);
+  assert.equal(window.read(730,true),null,'a stale window must not set the wheel zero');
+  const turning=D.restingGrip();
+  for(let i=0;i<12;i++)turning.add(packet(i*.6,14,i*42));
+  assert.equal(turning.read(462,true),null,'a slow turn is not the first resting grip');
+  turning.add(packet(0,14,980));
+  assert.equal(turning.read(980,true),null,'never bridge an interrupted BLE stream');
+}
 const run=fixture();
 for(const dir of ['center','left','right','up','down']) {
   const at=run.feed(pose(dir));

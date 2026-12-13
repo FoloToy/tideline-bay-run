@@ -634,6 +634,14 @@
   };
   const enrolUnavailable = () => T("暂时无法读取这台设备的入学记录。请联网后重试。", "Couldn't load this pad's enrolment. Check the connection and try again.");
 
+  function pairStatus() {
+    if (!partner.connected) return T("连接 P2 后校准握杖方向，无需入学。", "Connect and calibrate wand 2. No enrolment needed.");
+    if (!secondGrip?.calibrated) return T("开始后先校准 P2 握杖方向，无需入学。", "Start to calibrate P2. No enrolment needed.");
+    return state.calibration.calibrated
+      ? T("两支魔杖已校准，可以直接对决。", "Both wands calibrated. Ready to duel.")
+      : T("P2 已校准。开始后校准 P1。", "P2 is ready. Start to calibrate P1.");
+  }
+
   function refreshLauncher(link = pad1) {
     const busy = pairing || link.phase === "connecting";
     const connect = T("连接手柄", "Connect pad");
@@ -652,7 +660,7 @@
     $("btn-view-cert").hidden = !(state.wand && state.houseChosen);
     $("mode-detail").textContent = mode === "pvp" && link.connected
       ? "P1 · " + link.name + "   /   P2 · " + (partner.connected ? partner.name : T("待连接", "Not connected"))
-        + T("　新连接的 P2 先校准握杖方向，无需入学。", "  Calibrate a new P2 grip first. No enrolment needed.")
+        + "　" + pairStatus()
       : modes[mode][1];
     document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
   }
@@ -1723,7 +1731,7 @@
       : T("同屏试玩 · 双人点选", "Same screen · Tap to play");
     $("local-hint").hidden = !multiplayer;
     $("local-hint").textContent = usePad ? partner.connected
-      ? T("两支魔杖已连接。按提示校准握杖方向后开战。","Both wands connected. Follow the grip check to start.")
+      ? pairStatus()
       : T("1 号已连接。在同一台电脑上连接第 2 支魔杖，无需先入学。", "Player 1 is ready. Connect a second wand on this computer. No enrolment needed.")
       : T("想用两支魔杖？回到大厅，先连接 1 号魔杖。", "For two wands, connect wand 1 in the lobby first.");
     $("room-message").textContent = message;
@@ -1732,7 +1740,6 @@
   let pairLoading = false;
   const partner = new window.MagicWandPad(1, {
     onState(link) {
-      refreshLauncher();
       if (link.connected) {
         const shared = window.MotionPadAccess?.channel(link.slot);
         if (shared && shared.device === link.device && shared.wandGrip) {
@@ -1741,10 +1748,12 @@
             if (grip?.calibrated) secondGrip = new WandCalibration(grip);
           } catch (_) { delete shared.wandGrip; }
         }
+        refreshLauncher();
         if (mode === "pvp" && usePad && state.view === "duel" && !state.duel) void startPair();
         return;
       }
       secondGrip = null;
+      refreshLauncher();
       if (gripSession?.next || gripSession?.link === partner) {
         toLobby();
         $("bt-status").textContent = T("P2 已断开，请重新连接。","P2 disconnected. Reconnect to continue.");

@@ -127,6 +127,11 @@
       const pace = this.dragActive ? .22 : this.jump > .1 ? .45 : 1.55;
       return pace * clamp((.86 - this.tension) / .18,0,1);
     }
+    syncRod(height) {
+      // Restoring a high rod after a gap is a starting pose, not a rising
+      // edge in either the direct strike input or the simulated line.
+      this.lift=this.lastInputLift=clamp(height,0,1);
+    }
     hook() {
       if (this.phase !== 'bite') return false;
       this.hasHooked = true; this.phase = 'fight'; this.phaseTime = 0;return true;
@@ -437,19 +442,32 @@
   }
 
   class MotionInput {
-    constructor() { this.reset(); }
+    constructor({eitherDirection=false}={}) {
+      this.eitherDirection=eitherDirection;
+      this.reset();
+    }
     reset() {
       this.last = null; this.seq = null; this.time = null; this.received = this.lastGood = -Infinity;
       this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
       this.lift = 0; this.rate = 0; this.buttons = 0; this.ready = false;
       this.reelCalibrated = false; this.rodCalibrated = false;
       this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];this.lastVector=null;
-      this.rawLift=0;this.liftVelocity=0;this.strikeSerial=0;this.lastStrikeTime=-Infinity;this.sensorClock=0;
+      this.rawLift=0;this.displayLift=0;this.strikeSerial=0;
+      this.clearLiftWindow();
       this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';
       this.crank=new CircleReel();this.crank.kind='crank';
+      this.orbit.eitherDirection=this.crank.eitherDirection=this.orbitFallback.eitherDirection=this.eitherDirection;
       this.spinHistory=[];this.spinAxis=null;this.reelTurns=0;this.reelClock=null;
       this.reelSource=null;this.reelSensor=null;this.previewRate=0;
       this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
+    }
+    clearLiftWindow() {
+      this.rawHistory=[];
+      this.rebased=false;
+      this.strikePeak=null;
+      this.liftVelocity=0;
+      this.lastStrikeTime=this.rodAt=-Infinity;
+      this.sensorClock=0;
     }
     ingest(frame, now) {
       if (!frame || !Number.isFinite(now) || !Number.isInteger(frame.seq) ||
@@ -462,6 +480,7 @@
       if (gap < 0) return false;
       const millis = this.time === null ? 0 : (frame.time - this.time + 65536) % 65536;
       const dt = gap < 250 && millis > 0 && millis < 100 ? millis / 1000 : 0;
+      this.rebased=false;
       this.last = frame; this.seq = frame.seq; this.time = frame.time; this.received = now;
       this.ready = !!(frame.valid && frame.calibrated);
       this.buttons = this.ready ? frame.buttons : 0;
@@ -479,7 +498,10 @@
       if(this.reelGesture==='cone') {
         const elapsed=this.reelClock==null?0:(frame.time-this.reelClock+65536)%65536;
         this.reelClock=frame.time;
-        this.trackReel(frame,gap<250 && elapsed<160 ? elapsed/1000 : 0);
+        // Phase is measured, not extrapolated. The 06 clock may catch up
+        // a burst in one step, even when the radio gap was much shorter.
+        const limit = frame.rawAccel ? 250 : 160;
+        this.trackReel(frame,gap<250 && elapsed<limit ? elapsed/1000 : 0);
         return true;
       }
       if(this.reelGesture==='orbit'){
@@ -505,13 +527,46 @@
         while(this.poseSamples.length && (now-this.poseSamples[0].time>580 || this.poseSamples.length>80))this.poseSamples.shift();
         const along = vector.reduce((s, v, i) => s + v * this.rodTangent[i], 0);
         const target = clamp(Math.asin(clamp(along,-1,1)) / this.rodSpan, 0, 1);
-        const previousRaw=this.rawLift??this.lift;
-        this.liftVelocity=dt>0?this.liftVelocity+((target-previousRaw)/dt-this.liftVelocity)*(1-Math.exp(-dt*18)):0;
-        this.rawLift=target;this.sensorClock=(this.sensorClock||0)+dt;
-        this.rawHistory??=[];this.rawHistory.push({t:this.sensorClock,v:target});while(this.rawHistory.length>1&&this.sensorClock-this.rawHistory[0].t>.22)this.rawHistory.shift();
+        // A pose received after an interruption is a new starting point,
+        // not evidence that the player hooked a fish while offline.
+        // A measured pose is useful at 8–10 Hz even when a packet is too
+        // far apart to integrate its gyro safely. Keep the lift clock running.
+        const continued=now-this.rodAt<250 && millis<250;
+        const poseDt=continued?(millis || now-this.rodAt)/1000:0;
+        if(!continued){
+          this.clearLiftWindow();
+          this.rebased=true;
+          this.lift=target;
+        }
+        this.rodAt=now;
+        const previousRaw=continued?this.rawLift:target;
+        this.liftVelocity=poseDt>0?this.liftVelocity+((target-previousRaw)/poseDt-this.liftVelocity)*(1-Math.exp(-poseDt*18)):0;
+        this.rawLift=target;
+        this.sensorClock+=poseDt;
+        this.rawHistory.push({t:this.sensorClock,v:target});
+        while(this.rawHistory.length>64 || this.sensorClock-this.rawHistory[0].t>.22)this.rawHistory.shift();
         const rise=target-Math.min(...this.rawHistory.map(p=>p.v));
-        if(this.rodCalibrated&&target>.13&&target>previousRaw+.002&&(rise>.06||target>.24&&previousRaw<=.24)&&this.sensorClock-(this.lastStrikeTime??-Infinity)>.35){this.strikeSerial=(this.strikeSerial||0)+1;this.lastStrikeTime=this.sensorClock;this.rawHistory=[];}
-        this.lift += (target - this.lift) * (1 - Math.exp(-Math.max(dt, .01) * 18));
+        // A sustained lift is one strike. A real downswing rearms even
+        // above neutral so a second tug needn't start at the bottom.
+        if (this.strikePeak != null) {
+          this.strikePeak = Math.max(this.strikePeak, target);
+          if (target < .08 || this.strikePeak - target >= .11) this.strikePeak = null;
+        }
+        if (this.rodCalibrated && this.strikePeak == null && target > .13 &&
+            target > previousRaw + .002 && (rise > .06 || target > .24 && previousRaw <= .24) &&
+            this.sensorClock - this.lastStrikeTime > .35) {
+          this.strikeSerial++;
+          this.lastStrikeTime = this.sensorClock;
+          this.strikePeak = target;
+          this.rawHistory = [];
+        }
+        // Display the current pose, independent of the slower line/tension
+        // simulation. Ease into the calibrated top and damp only hand tremor.
+        const view = target + .72 * target * (1 - target);
+        const delta = view - this.displayLift;
+        const response = !poseDt || Math.abs(delta) >= .045 ? 1 : 1 - Math.exp(-poseDt * 22);
+        this.displayLift += delta * response;
+        this.lift += (target - this.lift) * (1 - Math.exp(-Math.max(poseDt, .01) * 18));
       }else this.liftVelocity=0;
       const speed = frame.gyro[this.axis] * this.sign;
       this.rate = this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
@@ -535,7 +590,10 @@
         this.crank.ingest(frame.rawAccel,frame.gyro,dt);
         if(this.crank.calibrated)this.reelSource='crank';
       }
-      if(!this.reelSource || this.reelSource==='tilt'){
+      // Gravity-only tracking is for legacy 05 pads. On 06 a hand
+      // picking up the pad can draw a loop in estimated gravity before
+      // the player ever turns the reel, locking it to the wrong plane.
+      if(!raw && (!this.reelSource || this.reelSource==='tilt')){
         this.orbitFallback.ingest(frame.accel,frame.gyro,dt);
         if(this.orbitFallback.calibrated)this.reelSource='tilt';
       }
@@ -558,12 +616,13 @@
       this.reelCalibrated=!!this.reelSource;
       if(this.reelSource==='spin'){
         const forward=frame.gyro.reduce((sum,v,i)=>sum+v*this.spinAxis[i],0);
-        this.rate=dt && forward>15 && forward>speed*.68 ? clamp(forward/360,0,6) : 0;
+        const turn = this.eitherDirection ? Math.abs(forward) : forward;
+        this.rate=dt && turn>15 && turn>speed*.68 ? clamp(turn/360,0,6) : 0;
         this.reelTurns+=this.rate*dt;
       }else{
         const source=this.reelSource==='crank'?this.crank:this.reelSource==='tilt'?this.orbitFallback:this.orbit;
         this.rate=source.rate;
-        if(this.rate>.04)this.reelTurns+=source.delta||0;
+        if(this.eitherDirection || this.rate>.04)this.reelTurns+=source.delta||0;
       }
     }
     // UI stays in its current step through a bad packet. A bad packet
@@ -588,7 +647,6 @@
         const length=Math.hypot(...vector);vector=vector.map(x=>x/length);
         if(poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)))throw Error('姿势还在变化，请拿稳后重试');
       }
-      this.liftVelocity=0;
       if (raised) {
         if(!this.rodNeutralCaptured)throw Error('请先平握并记录起点，再记录扬竿终点');
         const neutral=this.pendingRodNeutral||this.neutral;
@@ -596,8 +654,9 @@
         const span = Math.acos(dot);
         if (span < Math.PI / 9 || span > Math.PI * 8 / 9) throw new Error('当前两姿势相差'+Math.round(span*180/Math.PI)+'°，需在20°到160°之间；请抬高工卡前端后重试');
         this.rodTangent = vector.map((v, i) => (v - dot * neutral[i]) / Math.sin(span));this.neutral=neutral;this.pendingRodNeutral=null;
-        this.rodSpan = span; this.rodCalibrated = true;this.rawLift=1;this.lift=1;
-      } else {this.pendingRodNeutral=vector;this.rodNeutralCaptured=true;if(!this.rodCalibrated){this.neutral=vector;this.rawLift=0;this.lift=0;}}
+        this.rodSpan = span; this.rodCalibrated = true;this.rawLift=1;this.lift=1;this.displayLift=1;
+      } else {this.pendingRodNeutral=vector;this.rodNeutralCaptured=true;if(!this.rodCalibrated){this.neutral=vector;this.rawLift=0;this.lift=0;this.displayLift=0;}}
+      this.clearLiftWindow();
     }
     beginReelCalibration(gesture='gyro') {
       this.reelGesture=gesture;this.angles=[0,0,0];this.rate=0;
@@ -605,6 +664,15 @@
       this.orbitFallback.begin();this.crank.begin();
       this.spinHistory=[];this.spinAxis=null;this.reelSource=null;this.reelClock=null;
       this.reelCalibrated=false;
+    }
+    reelProgress() {
+      if (this.reelCalibrated) return 1;
+      // Idle BLE notifications are not calibration progress. A fixed-tilt
+      // crank moves in raw acceleration even without angular velocity.
+      const moving = this.orbit.recent.filter(p => Math.hypot(...p.v) > 16/120).length;
+      const linear = this.crank.recent.filter(({v},i,list) =>
+        i && Math.hypot(...v.map((x,j) => x-list[i-1].v[j])) > .012).length;
+      return Math.min(.92,Math.max(moving,linear)/36);
     }
     finishReelCalibration() {
       if(this.reelGesture==='cone' && this.reelSource){

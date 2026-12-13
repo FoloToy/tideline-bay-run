@@ -49,6 +49,8 @@ body #setup .tackle-panel .dialog-bottom:has(#watch-lesson) { display:grid; grid
 #setup #rod-class p {font-size:.96em; line-height:1.5; color:#d4edff; min-height:3em; margin:0}
 #setup #rod-class[data-stage="strike"] h3 { color:#ffcf7a }
 #setup #rod-demo {width:min(100%,36vh);margin:auto}
+#setup #rod-class:is([data-stage="wind"],[data-stage="circle"],[data-stage="reel"]) {width:100%;max-width:560px}
+#setup #rod-demo:has([data-motion="reel"]) {width:min(100%,54vh)}
 #setup #fish-drill { width:100%;margin:.55em 0;color:var(--entry-button);border:1px solid var(--entry-line) }
 @media(max-width:800px),(max-height:520px) {
  #setup #rod-class:not([hidden]) {width:100%;padding:.85em;display:grid;grid-template-columns:40% 1fr;gap:.25em .8em;text-align:left;align-items:center}

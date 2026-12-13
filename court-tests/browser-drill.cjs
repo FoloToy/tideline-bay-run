@@ -10,14 +10,13 @@ async function run(){
   p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(mockBluetooth);
   await p.goto(pathToFileURL(file).href);
   await p.locator('#court-drill').click();await p.getByRole('heading',{name:'连接 P1 手柄'}).waitFor();
-  assert(await p.locator('.pair-tools').getByRole('link',{name:'安装手柄固件'}).isVisible());
-  await p.locator('#sheet-content').getByRole('link',{name:/安装手柄固件/}).click();
+  assert(await p.locator('.pair-tools').getByRole('link',{name:'恢复默认固件'}).isVisible());
+  await p.locator('#sheet-content').getByRole('link',{name:/恢复默认固件/}).click();
   const guide=p.locator('dialog.pad-setup');await guide.waitFor();
   assert.match(await guide.locator('.ps-lead').textContent(),/潮汐羽球/);
   if(process.env.COURT_QA)await p.screenshot({path:path.join(process.env.COURT_QA,'badminton-setup.png')});
   await guide.getByRole('button',{name:'去连接手柄'}).click();
-  await p.getByRole('heading',{name:'P1 已准备'}).waitFor();
-  await p.locator('#sheet-content').getByRole('button',{name:'挥拍练习'}).click();
+  // With practice requested before pairing, enter the drill directly.
   await p.getByRole('heading',{name:'P1 挥拍练习'}).waitFor();
   const live=p.locator('#drill-live'),now=p.locator('.drill-steps li[data-state=now] b');
   const swing=async(speed,aim)=>{await p.evaluate(([s,a])=>rig.devices.A001.swing(s,a),[speed,aim]);await p.waitForTimeout(30);};

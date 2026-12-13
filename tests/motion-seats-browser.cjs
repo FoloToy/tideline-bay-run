@@ -2,6 +2,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const path=require("node:path");
+const checkContrast=require("./controller-ui.cjs");
 const {serve,mockPad}=require("./zone-browser.cjs");
 (async()=>{
   const server=await serve(),base="http://127.0.0.1:"+server.address().port;
@@ -35,6 +36,16 @@ const {serve,mockPad}=require("./zone-browser.cjs");
     await p.locator(".card[data-game=badminton]").click();
     const game=p.frameLocator("iframe");
     await game.locator("#slot3.ready").waitFor();
+    for(const theme of ["light","dark","light"]){
+      await p.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      const bar=p.locator(".zone-bar");
+      await bar.evaluate(async el=>{
+        getComputedStyle(el).backgroundColor;
+        await Promise.all(el.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{})));
+      });
+      const issues=await bar.evaluate(checkContrast);
+      assert.deepEqual(issues,[],JSON.stringify({theme,issues}));
+    }
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.mode,d.subscriptions])),[[0,1],[0,1],[0,1],[0,1]]);
     await p.click("#connect");
     await action(4).click();

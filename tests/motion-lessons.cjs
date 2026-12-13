@@ -28,7 +28,18 @@ assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
         await t.click();
         await p.waitForFunction(()=>document.querySelector("#lesson-movie").currentTime>.18);
         const [seconds,file]=await p.evaluate(()=>{const v=document.querySelector("#lesson-movie");return [v.duration,v.currentSrc]});
-        assert(seconds>20&&file.endsWith("/"+id+(lang==="en"?"-en":"")+".mp4"));
+        const url=new URL(file);
+        assert(seconds>20&&url.pathname.endsWith("/"+id+(lang==="en"?"-en":"")+".mp4"));
+        const version=await p.evaluate(id=>String(MotionGames.byId(id).updatedAt),id);
+        assert.equal(url.searchParams.get("v"),version,"bypass last release's cached lesson");
+        if(id==="fishing"){
+          const reel=await p.evaluate(()=>{
+            const host=document.createElement("div");
+            MotionLessons.mount(host,"reel","test")(.25);
+            return host.querySelector("span").style.backgroundImage;
+          });
+          assert(reel.includes("reel.webp?v="+version),reel);
+        }
         await p.click("#close-lesson");
         await p.waitForFunction(()=>document.querySelector("#lesson-movie").paused);
         assert(await t.isVisible());

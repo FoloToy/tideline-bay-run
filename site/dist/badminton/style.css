@@ -141,3 +141,9 @@
   .spread .pairing { grid-template-columns: 1fr; padding: 10px; }
   .spread .pair-slots { order: -1; }
 }
+/* Keep the prompt in place. Only the receiver(s) in range get the accent. */
+#split-hud span[data-swing="now"] {
+  background:var(--mp-accent,#20e47c); color:var(--mp-on-accent,#092113);
+  border-color:currentColor; font-weight:800;
+  box-shadow:0 0 0 3px var(--mp-glass,#0c0c0dc4),0 4px 14px #08171145;
+}
