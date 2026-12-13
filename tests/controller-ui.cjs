@@ -67,6 +67,36 @@ if(require.main===module)(async()=>{
         await p.waitForSelector('[data-zero]:enabled');
       }
     }
+    await p.setViewportSize({width:360,height:800});
+    for(const dual of [true,false]){
+      await p.goto(pathToFileURL(resolve('site/dist/index.html')).href+'?lang=en');
+      await p.evaluate(dual=>{
+        Object.assign(rig,{dual,widgets:dual,angle:dual?90:0});
+        setInterval(()=>{if(rig.mode)rig.drive();},40);
+      },dual);
+      const english=async()=>{
+        assert.doesNotMatch(await p.innerText('#sheet'),/[\u4e00-\u9fff]/);
+        assert.deepEqual(await p.locator('#sheet').evaluate(checkContrast),[]);
+      };
+      await p.click('#test-pad');
+      await english();
+      await p.locator('#sheet button').filter({hasText:/^pair/i}).first().click();
+      await p.waitForSelector('[data-zero]:enabled');
+      await english();
+      await p.evaluate(()=>{rig.mask=4;rig.pitch=20;});
+      await p.waitForSelector('.check-keys .held');
+      await english();
+      if(dual && process.env.MAGIC_QA)await p.screenshot({path:resolve(process.env.MAGIC_QA,'controller-en-360.jpg')});
+      await p.evaluate(()=>{rig.mask=0;});
+      await p.waitForSelector('.check-keys .held',{state:'detached'});
+      assert.match(await p.innerText('.check-keys'),/Released.*1/);
+      await p.click('[data-lcd]');
+      assert.match(await p.innerText('[data-code]'),/\d{4}/);
+      await english();
+      await p.evaluate(()=>{rig.valid=0;});
+      await p.waitForSelector('[data-zero]:disabled');
+      await english();
+    }
     assert.deepEqual(faults,[]);
     console.log('Controller sheet legible in light and dark mode at 360, 700 and 1280 px.');
   }finally{await b.close();}

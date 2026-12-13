@@ -32,6 +32,17 @@
    const tx=2*(y*az-z*ay),ty=2*(z*ax-x*az),tz=2*(x*ay-y*ax);
    return [ax+w*tx+y*tz-z*ty,ay+w*ty+z*tx-x*tz,az+w*tz+x*ty-y*tx];
   }
+  crankStill(vector){
+   // A stationary hand need not be at the fitted circle's centre. Near
+   // that centre even a few mg of noise can look like a rotating phase.
+   // Require a short, quiet window so a slow turn still has time to move.
+   for(let i=this.recent.length-2;i>=0;i--){
+    const {t,v}=this.recent[i],age=this.elapsed-t;
+    if(age>.18||Math.hypot(vector[0]-v[0],vector[1]-v[1],vector[2]-v[2])>.009)return false;
+    if(age>=.095)return true;
+   }
+   return false;
+  }
   ingest(accel,gyro,dt){
    this.delta=0;this.refit=false;
    if(!(dt>0&&dt<.16)){this.rate=0;this.history=[];this.previousPhase=null;return;}
@@ -57,7 +68,8 @@
    // Cone vectors are gyro/120: 2.5 meant only 300 dps and discarded
    // normal fast wrist circles. Bound in the feature's own sensor units.
    const ceiling=this.kind==='cone'?32:this.kind==='cone-gravity'?12:8;
-   if((this.kind==='cone'&&Math.hypot(...gyro)<8)||magnitude<.018||magnitude>ceiling){this.rate=0;this.history=[];this.previousPhase=null;return;}
+   const stopped=(this.kind==='cone'&&Math.hypot(...gyro)<8)||(this.kind==='crank'&&this.crankStill(vector));
+   if(stopped||magnitude<.018||magnitude>ceiling){this.rate=0;this.history=[];this.previousPhase=null;return;}
    if(this.previousPhase===null){this.previousPhase=phase;this.arc=0;}
    else{
     const step=wrap(phase-this.previousPhase);this.previousPhase=phase;

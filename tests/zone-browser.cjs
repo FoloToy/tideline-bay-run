@@ -94,7 +94,8 @@ async function run(){
     assert.equal(await p.evaluate(()=>pad.chooser),0);
     await p.locator("#most-played").click();
     await p.locator(".card[data-game=race] strong").waitFor();
-    assert.deepEqual(await order(),["race","badminton","magic","fishing"]);
+    const popularity=["race","badminton",...byUpdate.filter(id=>id==="fishing"||id==="magic")];
+    assert.deepEqual(await order(),popularity);
     await p.locator('#connect').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>pad.chooser),1);
@@ -142,9 +143,11 @@ async function run(){
     assert.equal(await p.evaluate(()=>window.gameChooser||0),0);
     await p.evaluate(()=>history.back());
     await p.waitForFunction(()=>document.querySelector('#stage').hidden&&pad.slot===0);
-    /* Magic Academy also borrows the same link without a chooser. */
-    await p.evaluate(()=>pad.key(0));assert.equal(await current(),3);
-    await p.evaluate(()=>pad.key(0));assert.equal(await current(),2);
+    /* Counts are tied for the last two. Follow the updated card order. */
+    const academy=popularity.indexOf("magic");
+    for(let i=3;i>=academy;i--){
+      await p.evaluate(()=>pad.key(0));assert.equal(await current(),i);
+    }
     await p.evaluate(()=>pad.key(2));
     await p.waitForFunction(()=>!document.querySelector('#stage').hidden&&pad.slot===1,null,{timeout:20000});
     assert.equal(await p.locator('#playing').textContent(),'Folo 魔法学院');
