@@ -101,3 +101,98 @@ test('two lifts still register on a slow shared BLE connection', () => {
   assert.equal(m.strikeSerial,2);
   assert(m.rawHistory.length<=3);
 });
+
+function gripSession() {
+  const {RodCalibration}=require('../site/dist/fishing/model.js');
+  const rod=new MotionInput(), grip=new RodCalibration();
+  let seq=0,now=0;
+  function pose(up,count=1,options={}){
+    let result;
+    for(let i=0;i<count;i++){
+      now+=options.ms||40;
+      const valid=options.valid!==false;
+      rod.ingest({time:now&65535,seq:++seq,valid,calibrated:valid,buttons:0,
+        accel:up,gyro:options.gyro||[0,0,0]},now);
+      result=grip.update(rod,now);
+    }
+    return result;
+  }
+  return {rod,grip,pose,confirm:()=>grip.confirm(rod,now)};
+}
+
+test('P1 learns a side grip only on two separate confirmations, with no idle deadline',()=>{
+  const {rod,grip,pose,confirm}=gripSession();
+  const level=[.99,.07,.11],raised=[.75,.66,0];
+  pose(level,450);
+  assert.equal(rod.pendingRodNeutral,null);
+  assert.equal(grip.cue(rod),'confirm');
+  assert.equal(confirm(),'level');
+  assert.ok(rod.pendingRodNeutral);
+  pose(raised,450);
+  assert.equal(rod.rodCalibrated,false);
+  assert.equal(confirm(),'done');
+  assert.ok(rod.rodCalibrated);
+  assert.ok(Math.abs(rod.rodSpan*180/Math.PI-38)<2);
+  pose(level,6);assert.ok(rod.rawLift<.02);
+  pose(raised,6);assert.ok(rod.rawLift>.98);
+});
+
+test('P1 shows how to correct a face-up, inverted, already raised, twisted or lowered grip',()=>{
+  const {rod,grip,pose,confirm}=gripSession();
+  for(const [v,cue] of [[[0,0,1],'edge'],[[-1,0,0],'edge'],[[.65,.76,0],'level']]){
+    pose(v,15);assert.equal(grip.cue(rod),cue);confirm();assert.equal(rod.pendingRodNeutral,null);
+  }
+  pose([1,0,0],15);confirm();
+  const start=rod.pendingRodNeutral;
+  for(const v of [[1,0,0],[.85,-.53,0],[.7,.03,.71],[0,.62,.78]]){
+    pose(v,15);confirm();assert.equal(rod.rodCalibrated,false);
+    assert.equal(rod.pendingRodNeutral,start);
+  }
+  pose([.81,.58,.08],20);
+  assert.equal(rod.rodCalibrated,false,'an early second tap cannot arm a future lift');
+  assert.equal(confirm(),'done');
+});
+
+test('a brief button bump can settle, but a stale or interrupted tap cannot confirm later',()=>{
+  const {rod,grip,pose,confirm}=gripSession();
+  const level=[1,0,0],raised=[.7,.71,0];
+  pose(level,6);
+  pose(level,1,{gyro:[0,0,53]});confirm();
+  assert.equal(grip.cue(rod),'record');
+  pose(level,12);
+  assert.ok(rod.pendingRodNeutral);
+  pose(raised,1);confirm();
+  pose(raised,1,{ms:500});
+  pose(raised,20);assert.equal(rod.rodCalibrated,false);
+  pose(raised,1,{valid:false});confirm();
+  pose(raised,20);assert.equal(rod.rodCalibrated,false);
+  assert.equal(confirm(),'done');
+});
+
+test('pressing P1 can wait for low-rate 06 data, without losing a confirmed level to a dropout',()=>{
+  const {rod,grip,pose,confirm}=gripSession();
+  const level=[.96,-.1,.21], raised=[.74,.64,.2];
+  pose(level);confirm();
+  for(let i=0;i<5;i++){
+    pose(level,1,{valid:false,ms:65});pose(level,1,{ms:65});
+  }
+  assert.ok(grip.raised);
+  pose(level,12,{valid:false,ms:90});
+  assert.equal(rod.rodCalibrated,false);
+  pose(raised,5,{ms:120});assert.equal(confirm(),'done');
+});
+
+test('P1 restores a matching side grip and rejects old face-up or backwards recordings',()=>{
+  const {RodCalibration}=require('../site/dist/fishing/model.js');
+  const old={rodCalibrated:true,neutral:[.988,.076,.137],rodTangent:[-.065,.995,-.08],rodSpan:.94};
+  assert.equal(RodCalibration.reusable(old),true);
+  for(const entry of [null,{}, {...old,rodSpan:Infinity}, {...old,rodTangent:[0,-1,0]},
+    {...old,neutral:[0,0,1],rodTangent:[1,0,0]}, {...old,neutral:[1,0,0],rodTangent:[0,0,1]},
+    {...old,rodSpan:2.15}, {...old,rodTangent:[1,1,1]}, {...old,rodCalibrated:false}]){
+    assert.equal(RodCalibration.reusable(entry),false);
+  }
+  const {rod,pose,confirm}=gripSession();
+  pose([.99,.07,.11],14);confirm();
+  pose([.75,.66,0],14);confirm();
+  assert.equal(RodCalibration.reusable(rod),true);
+});

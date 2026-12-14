@@ -7,7 +7,7 @@ two mentor renditions of lesson-lines.json (<key>-zh.mp3 and <key>-en-GB.mp3).
 from pathlib import Path
 from functools import lru_cache
 import subprocess as sp
-import sys, math, wave, json
+import sys, math, wave, json, re
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
@@ -20,7 +20,7 @@ chapters={
  'fishing':('听潮 · 深蓝之约','TIDE CALL','rod lift cast strike reel'),
  'badminton':('潮汐羽球','TIDELINE CLUB','forehand backhand drop fast'),
  'magic':('Folo 魔法学院','FOLO ACADEMY','wand aim spell duo')}
-poses={'home':10,'flat':12,'grip':12,'left':15,'right':15,'down':16,'up':16,'item':8,'rod':21,'reel':30,'forehand':16,'backhand':16,'drop':12,'fast':16,'wand':7,'spell':17}
+poses={'rod-side':21,'home':10,'flat':12,'grip':12,'left':15,'right':15,'down':16,'up':16,'item':8,'rod':21,'reel':30,'forehand':16,'backhand':16,'drop':12,'fast':16,'wand':7,'spell':17}
 pick={'lift':'rod','strike':'rod','cast':'rod','pair':'home','aim':'spell','duo':'wand'}
 fps=20
 teal='#71f4ce'
@@ -64,6 +64,7 @@ def position(key,u):
     if key in ('home','pair','flat','wand','duo'):return smooth(u*2)
     if key=='reel':return (u*3)%1
     if key=='rod':return 0
+    if key=='lift':return smooth((u-.09)/.32)
     q=u*2%1
     if key=='cast':return smooth((q-.05)/.41)-smooth((q-.51)/.16)
     if key=='strike':return smooth((q-.3)/.14)-smooth((q-.75)/.25)
@@ -86,8 +87,17 @@ def scene(key,t,index,count,game,en):
     while font(size,True).getlength(title)>484:size-=1
     text(d,(53,264),title,size,white,True)
     copy=scripts[key][2+int(en)]
-    for j,line in enumerate(wrap(copy,29,455)):
-        text(d,(56,353+j*48),line,29,'#d8e5ec')
+    lines=wrap(copy,29,455)
+    if not en and key in ('rod','lift'):
+        # Break the two actions at clause boundaries, using the voice
+        # script as the single source of truth for the subtitles.
+        lines=['']
+        for part in re.findall(r'[^，。！？]+[，。！？]?',copy):
+            if lines[-1] and font(29).getlength(lines[-1]+part)>455:lines.append('')
+            lines[-1]+=part
+    spacing=min(48,220//max(1,len(lines)-1))
+    for j,line in enumerate(lines):
+        text(d,(56,353+j*spacing),line,29,'#d8e5ec')
     if key=='pair':
         d.rounded_rectangle((586,162,1184,530),radius=26,fill='#0a202e',outline='#47707b',width=2)
         text(d,(629,217),'BLUETOOTH',24,teal,True)
@@ -122,7 +132,27 @@ def scene(key,t,index,count,game,en):
             d.ellipse((x-10,147,x+10,167),fill=white)
         if key=='reel':
             text(d,(598,151),'P2   /   LEFT HAND' if en else 'P2   /   左手',23,teal,True)
-        if key in ('strike','lift'):arrow(d,(655,364),(694,190),gold)
+        if key in ('rod','lift'):
+            # The button edge looks upright in both first-person poses.
+            # The second camera shows exactly how far the tip travels.
+            d.rounded_rectangle((990,133,1232,353),22,fill='#0c2431',outline='#40636e',width=2)
+            text(d,(1111,161),'SIDE VIEW' if en else '侧面看',22,teal,True,'mm')
+            side=model('rod-side',i).resize((232,168),Image.Resampling.LANCZOS)
+            pic.paste(side,(995,179),side)
+            if key=='lift' and t<.4:arrow(d,(682,441),(682,274))
+            # The thumb covers the middle button. Point at the key in
+            # the two end poses, once the movement has settled.
+            if key=='rod' or t>=.41:
+                x,y=(864,259) if key=='rod' else (874,263)
+                d.rounded_rectangle((566,y-33,739,y+33),16,fill='#08212b',outline=gold,width=2)
+                for n in range(3):
+                    a=582+n*21
+                    d.rounded_rectangle((a,y-8,a+16,y+8),6,fill=gold if n==1 else '#567077')
+                text(d,(682,y),'MID' if en else '中键',25,gold,True,'mm')
+                d.line((739,y,x-25,y),fill=gold,width=3)
+                radius=24+round(4*math.sin(8*math.pi*t))
+                d.ellipse((x-radius,y-radius,x+radius,y+radius),outline=gold,width=4)
+        if key=='strike':arrow(d,(655,364),(694,190),gold)
         if key=='strike' and t*2%1>.26:
             d.rounded_rectangle((749,110,1030,164),radius=22,fill=gold)
             text(d,(888,137),'STRIKE!' if en else '咬钩了！',30,'#101c26',True,'mm')
@@ -145,7 +175,10 @@ def strip(name):
     img.save(out/(name+'.webp'),quality=82,method=4)
 def film(game,en):
     lang='en-GB' if en else 'zh'
-    keys=('home pair flat '+chapters[game][2]).split()
+    # The rod is calibrated on its edge. A face-up example immediately
+    # before the first confirmation teaches the wrong starting pose.
+    intro='home pair ' if game=='fishing' else 'home pair flat '
+    keys=(intro+chapters[game][2]).split()
     target=out/(game+('-en' if en else '')+'.mp4')
     lengths=[];audio=bytearray()
     for key in keys:
@@ -168,4 +201,5 @@ if __name__=='__main__':
     for game in sys.argv[2:] or chapters:
         for name in dict.fromkeys(pick.get(k,k) for k in chapters[game][2].split()):
             if name not in ('home','spell','wand'):strip(name)
+        if game=='fishing':strip('rod-side')
         for english in [False,True]: film(game,english)

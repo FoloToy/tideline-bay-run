@@ -441,6 +441,85 @@
     }
   }
 
+  // Device +X is the rail with three keys, +Y the tip of the rod. The
+  // screen faces sideways in the player's hand. An angle between two
+  // arbitrary vectors alone would accept turning the screen face-up.
+  class RodCalibration {
+    constructor() {
+      this.raised=false;
+      this.pending=null;
+      this.retry=false;
+    }
+    static reusable(grip) {
+      if (!grip?.rodCalibrated) return false;
+      const {neutral,rodTangent,rodSpan}=grip;
+      const unit=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite) &&
+        Math.abs(Math.hypot(...v)-1)<.1;
+      if (!unit(neutral) || !unit(rodTangent) || !Number.isFinite(rodSpan) ||
+          rodSpan<.3 || rodSpan>Math.PI*.54 ||
+          Math.abs(neutral.reduce((s,x,i)=>s+x*rodTangent[i],0))>=.15) return false;
+      // Older saves accepted an arbitrary second pose, including a wrist
+      // roll. Rebuild both endpoints and check them against today's cues.
+      const lifted=neutral.map((v,i)=>v*Math.cos(rodSpan)+rodTangent[i]*Math.sin(rodSpan));
+      return !RodCalibration.correction(neutral) && !RodCalibration.correction(lifted,neutral);
+    }
+    static correction(vector,neutral) {
+      if (!vector) return 'wait';
+      const [x,y,z]=vector;
+      const elevation=Math.asin(clamp(y,-1,1))*180/Math.PI;
+      if (!neutral && Math.abs(elevation)>24) return 'level';
+      // Leave room for a relaxed wrist and for a nearly vertical tip.
+      const width=Math.hypot(x,z);
+      if (width>.22 && x<.56*width) return 'edge';
+      if (neutral) {
+        if (vector.reduce((s,v,i)=>s+v*neutral[i],0)<-.09) return 'high';
+        const initial=Math.asin(clamp(neutral[1],-1,1))*180/Math.PI;
+        if (elevation<18 || elevation-initial<22-1e-5) return 'lift';
+      }
+      return '';
+    }
+    cue(rod) {
+      return RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral) ||
+        (this.pending ? 'record' : this.retry ? 'retry' : 'confirm');
+    }
+    confirm(rod,now) {
+      if (!rod.fresh(now) || RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral)) return;
+      this.pending={start:now,last:now,vector:rod.lastVector};
+      this.retry=false;
+      return this.update(rod,now);
+    }
+    update(rod,now) {
+      const tap=this.pending;
+      if (!tap) return;
+      // A press may briefly disturb the grip. It may settle at the same
+      // pose, but never carry approval over to a different pose or link.
+      if (now-tap.last>=350 || now-tap.start>1450) {
+        this.pending=null;
+        this.retry=true;
+        return;
+      }
+      if (!rod.fresh(now)) return;
+      tap.last=now;
+      const moved=rod.lastVector.reduce((sum,x,i)=>sum+x*tap.vector[i],0)<Math.cos(14*Math.PI/180);
+      if (moved || RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral)) {
+        this.pending=null;
+        this.retry=true;
+        return;
+      }
+      const poses=rod.poseSamples.filter(p=>now-p.time<=350);
+      if (poses.length<3 || poses.at(-1).time!==rod.received ||
+          poses.at(-1).time-poses[0].time<125) return;
+      const vector=rod.averagePose(poses);
+      if (!vector || RodCalibration.correction(vector,rod.pendingRodNeutral)) return;
+      rod.setRodPose(this.raised,vector);
+      this.pending=null;
+      if (this.raised) return 'done';
+      this.raised=true;
+      rod.poseSamples=[];
+      return 'level';
+    }
+  }
+
   class MotionInput {
     constructor({eitherDirection=false}={}) {
       this.eitherDirection=eitherDirection;
@@ -633,6 +712,13 @@
       if (!poses.length) return 0;
       return Math.min(1, (poses.at(-1).time-poses[0].time)/320,poses.length/3);
     }
+    averagePose(poses) {
+      const mean=[0,1,2].map(i=>poses.reduce((sum,p)=>sum+p.vector[i],0)/poses.length);
+      const length=Math.hypot(...mean);
+      if (length<.8) return null;
+      const vector=mean.map(x=>x/length);
+      return poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)) ? null : vector;
+    }
     captureRod(raised = false, averaged = false) {
       if (!this.last) throw new Error('请先连接鱼竿手柄');
       if (!this.ready) throw new Error('已收到数据，但静止校准尚未完成；请将工卡放桌面静置两秒');
@@ -643,10 +729,12 @@
       if(averaged){
         const poses=this.poseSamples;
         if(this.steadyProgress()<1 || poses.at(-1).time!==this.received)throw Error('请拿稳手柄约半秒');
-        vector=[0,1,2].map(i=>poses.reduce((sum,p)=>sum+p.vector[i],0)/poses.length);
-        const length=Math.hypot(...vector);vector=vector.map(x=>x/length);
-        if(poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)))throw Error('姿势还在变化，请拿稳后重试');
+        vector=this.averagePose(poses);
+        if (!vector) throw Error('姿势还在变化，请拿稳后重试');
       }
+      this.setRodPose(raised,vector);
+    }
+    setRodPose(raised,vector) {
       if (raised) {
         if(!this.rodNeutralCaptured)throw Error('请先平握并记录起点，再记录扬竿终点');
         const neutral=this.pendingRodNeutral||this.neutral;
@@ -690,7 +778,7 @@
       return this.ready && now-this.received<350;
     }
   }
-  const api = { CastSwing, FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
+  const api = { CastSwing, RodCalibration, FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tide = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

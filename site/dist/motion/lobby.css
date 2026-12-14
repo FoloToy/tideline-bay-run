@@ -180,7 +180,7 @@ dialog#setup::backdrop { background: var(--entrance-bg); backdrop-filter: none }
 #setup .tackle-panel h3 { margin: 0; font: 750 1.6em/1.35 var(--mp-font); color: var(--entry-text) }
 #setup .tackle-panel p { margin: .6em 0 1.25em; font: 500 .98em/1.7 var(--mp-font); color: var(--entry-copy) }
 #setup .tackle-panel :is(#rod-device,#reel-device) { margin: .6em 0; font: 600 .84em var(--mp-mono); color: var(--entry-button) }
-#setup .tackle-panel p:empty, #setup .dialog-bottom:has(#setup-message:empty):has(#start[hidden]) { display: none }
+#setup .tackle-panel p:empty, #setup #tuning:not([hidden]) ~ .dialog-bottom:has(#setup-message:empty):has(#start[hidden]) { display: none }
 #setup .tackle-panel :is(.fine,#lure-guide,.audio-check span) { font-size: .81em; color: var(--entry-copy) }
 #setup .tackle-panel kbd { background: var(--entry-line); color: var(--entry-text); padding: .14em .4em; border: none; border-radius: .35em }
 #setup .tackle-panel :is(#connect-rod,#rod-neutral.play-primary,#start) { width: 100% }
