@@ -27,6 +27,10 @@ function controllers(){
       },disconnect:()=>{this.gatt.connected=false;this.dispatchEvent(new Event("gattserverdisconnected"));}};
     }
     send(bytes){this.input.value=new DataView(Uint8Array.from(bytes).buffer);this.input.dispatchEvent(new Event("characteristicvaluechanged"));}
+    // Side grip. +X is the key rail under the thumb, +Y the forward end.
+    rod(elevation,keys=0,valid=1){
+      this.pose(-90+Math.abs(elevation),elevation<0?90:-90,keys,valid);
+    }
     pose(roll,pitch,keys=0,valid=1){
       const a=Math.round(roll*100),b=Math.round(pitch*100);
       this.send([5,a,a>>8,b,b>>8,keys,valid]);
@@ -404,11 +408,14 @@ test("P1 first, swing cast, short dropout, real lift, display write failure and 
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.evaluate(()=>{
       window.pitch=0;
-      window.stream=setInterval(()=>{if(!window.skip)pads[0].pose(0,pitch);},35);
+      window.stream=setInterval(()=>{if(!window.skip)pads[0].rod(-pitch);},35);
     });
-    await p.click("#rod-neutral");
+    await p.waitForSelector('#rod-class[data-stage="level"]');
+    await p.evaluate(()=>{pads[0].rod(0,2);pads[0].rod(0);});
     await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
     await p.evaluate(()=>{window.pitch=-54;});
+    await p.waitForFunction(()=>Lakeside.motion.rod.steadyProgress()===1);
+    await p.evaluate(()=>{pads[0].rod(54,2);pads[0].rod(54);});
     await p.waitForFunction(()=>Lakeside.motion.rod.rodCalibrated);
     assert(await p.isVisible("#add-reel"));
     await p.click("#fish-drill");
@@ -484,11 +491,13 @@ test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect 
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.evaluate(()=>{
       window.pitch=0;
-      window.stream=setInterval(()=>pads[0].pose(0,pitch),38);
+      window.stream=setInterval(()=>pads[0].rod(-pitch),38);
     });
     await game.click("#rod-neutral");
     await game.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
     await p.evaluate(()=>{window.pitch=-46;});
+    await game.waitForFunction(()=>Lakeside.motion.rod.lastVector[1]>.65);
+    await game.click("#rod-neutral");
     await game.waitForFunction(()=>Lakeside.motion.rod.rodCalibrated);
     await game.click("#add-reel");
     await p.waitForFunction(()=>pads[1].mode===2);
@@ -510,6 +519,19 @@ test("borrow P1 from the arcade, calibrate P2, recover a hosted GATT disconnect 
     await game.waitForSelector("#start:visible");
     assert(await game.evaluate(()=>Lakeside.pads.rod.hosted));
     await p.evaluate(()=>window.spinning=false);
+    // P1 is still adjustable after P2 has been paired. P2 must not be
+    // allowed to confirm P1 or lose its reel fit on a cancelled retry.
+    await game.click("#recalibrate-rod");
+    await p.evaluate(()=>{window.pitch=0;});
+    await game.waitForFunction(()=>Lakeside.motion.rod.lastVector[0]>.95);
+    await p.evaluate(()=>{pads[1].pose(0,0,2);pads[1].pose(0,0);});
+    await game.waitForTimeout(450);
+    assert.equal(await game.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
+    await p.evaluate(()=>{pads[0].rod(0,2);pads[0].rod(0);});
+    await game.waitForSelector('#rod-class[data-stage="lift"]');
+    await game.click("#cancel-cal");
+    await game.waitForSelector("#start:visible");
+    assert(await game.evaluate(()=>Lakeside.motion.reel.reelCalibrated));
     await p.click("#tabs [data-game=badminton]");
     await p.frameLocator("iframe").locator("#slot1.ready").waitFor();
     await p.click("#tabs [data-game=fishing]");
@@ -657,17 +679,22 @@ test("slow six-axis rod samples survive interspersed invalid notifications throu
     await p.click("#connect-rod");
     await p.waitForFunction(()=>pads[0].mode===3);
     await p.evaluate(()=>{
-      window.lifting=false;window.flickers=0;
+      window.lifting=false;window.flickers=0;window.middle=0;
       let tick=0;
       setInterval(()=>{
         const a=lifting?707:0,b=lifting?707:1000;
-        pads[0].send(++tick%2?[6,0,0,a,a>>8,b,b>>8,1,0,1,0,0,0,0,1]:[6,...Array(14).fill(0)]);
+        pads[0].send(++tick%2?[6,b,b>>8,a,a>>8,0,0,1,0,1,0,0,0,middle,1]:[6,...Array(14).fill(0)]);
       },52);
     });
-    await p.click("#rod-neutral");
+    await p.waitForFunction(()=>Lakeside.motion.rod.ready);
+    await p.evaluate(()=>window.middle=2);
     await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral,null,{timeout:4500});
+    await p.evaluate(()=>window.middle=0);
     await p.evaluate(()=>{window.lifting=true;});
+    await p.waitForFunction(()=>Lakeside.motion.rod.lastVector[1]>.58);
+    await p.evaluate(()=>window.middle=2);
     await p.waitForSelector("#start:visible",{timeout:4500});
+    await p.evaluate(()=>window.middle=0);
     await p.evaluate(()=>{
       const start=document.getElementById("start");
       new MutationObserver(()=>{if(start.hidden)window.flickers++;}).observe(start,{attributes:true,attributeFilter:["hidden"]});
@@ -780,7 +807,7 @@ test("P2 uses six-axis motion and its visible handle follows a left-hand circle 
         pads[i].send([...bytes,0,1]);
       };
       setInterval(()=>{
-        if(pads[0].mode===3)emit(0,[0,1000*Math.sin(lean),1000*Math.cos(lean)],[0,0,0]);
+        if(pads[0].mode===3)emit(0,[1000*Math.cos(lean),1000*Math.sin(lean),0],[0,0,0]);
         if(pads[1].mode!==3)return;
         angle-=speed*Math.PI*2*.04;
         emit(1,[0,1000,0],[speed*100*Math.cos(angle),0,speed*96*Math.sin(angle)]);
@@ -790,6 +817,8 @@ test("P2 uses six-axis motion and its visible handle follows a left-hand circle 
     await p.click("#rod-neutral");
     await p.waitForFunction(()=>Lakeside.motion.rod.pendingRodNeutral);
     await p.evaluate(()=>window.lean=.81);
+    await p.waitForFunction(()=>Lakeside.motion.rod.lastVector[1]>.6);
+    await p.click("#rod-neutral");
     await p.click("#add-reel");
     await p.waitForFunction(()=>pads[1].mode===3);
     await p.click("#reel-start");
@@ -810,5 +839,151 @@ test("P2 uses six-axis motion and its visible handle follows a left-hand circle 
     await p.waitForTimeout(325);
     assert(Math.abs((await read())[1]-end[1])<.025);
     assert(await p.evaluate(()=>Lakeside.motion.reel.rate===0 && Lakeside.motion.rod.rodCalibrated));
+  }finally{await p.close();}
+});
+
+test("P1 side grip needs two distinct middle taps, never triggers a cast, and can be retried safely",async()=>{
+  const p=await pageFor("fishing");
+  try{
+    await p.click("#connect-rod");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{
+      window.angle=0;window.key=0;window.flat=true;
+      window.sendRod=()=>flat?pads[0].pose(0,0,key):pads[0].rod(angle,key);
+      window.tapRod=k=>{key=k;sendRod();key=0;sendRod();};
+      window.stream=setInterval(sendRod,40);
+    });
+    await p.waitForSelector('#rod-class[data-stage="level"]');
+    await p.waitForTimeout(900);
+    await p.evaluate(()=>tapRod(2));
+    await p.waitForTimeout(450);
+    assert.match(await p.textContent("#rod-cal-status"),/侧握|侧面/);
+    const wrongGrip=await p.evaluate(()=>Lakeside.padLines('rod',performance.now()));
+    assert.match(wrongGrip.join(''),/侧握|侧面/);
+    assert(!wrongGrip.join('').includes('确认'));
+    assert(wrongGrip.every(line=>Buffer.byteLength(line)<=18));
+    assert.equal(await p.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
+    await p.evaluate(()=>{flat=false;tapRod(1);tapRod(4);});
+    await p.waitForTimeout(1000);
+    assert.equal(await p.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
+    assert(await p.isVisible("#watch-lesson"));
+    await p.click("#watch-lesson");
+    await p.waitForSelector("#motion-lesson[open]");
+    await p.evaluate(()=>tapRod(2));
+    await p.click("#close-lesson");
+    await p.waitForTimeout(430);
+    assert.equal(await p.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
+    const lcd=()=>p.evaluate(()=>Lakeside.padLines('rod',performance.now()));
+    assert.match((await lcd()).join(""),/按中键确认/);
+    if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/p1-level.jpg"});
+    await p.evaluate(()=>{key=2;sendRod();});
+    await p.waitForSelector('#rod-class[data-stage="lift"]');
+    await p.evaluate(()=>{pads[0].rod(0,0,0);angle=41;});
+    await p.waitForTimeout(1150);
+    assert(!await p.isVisible("#start"),"holding the first tap cannot confirm the lift");
+    await p.evaluate(()=>{key=0;angle=2;sendRod();tapRod(2);});
+    await p.waitForTimeout(500);
+    assert.match((await lcd()).join(""),/抬起前端/);
+    await p.evaluate(()=>{angle=41;});
+    await p.waitForTimeout(900);
+    assert(!await p.isVisible("#start"),"an early tap cannot confirm the next movement");
+    assert.match((await lcd()).join(""),/中键/);
+    if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/p1-lift.jpg"});
+    await p.evaluate(()=>tapRod(2));
+    await p.waitForSelector("#start:visible");
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"ready");
+    assert(await p.isVisible("#setup"));
+    const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem("passport-fishing-bindings-v1")).rod);
+    const grip=await saved();
+    assert(Math.abs(grip.rodSpan*180/Math.PI-41)<2);
+    await p.click("#rod-neutral");
+    await p.evaluate(()=>{angle=4;});
+    await p.waitForTimeout(620);
+    await p.evaluate(()=>tapRod(2));
+    await p.waitForSelector('#rod-class[data-stage="lift"]');
+    await p.click("#cancel-cal");
+    await p.waitForSelector("#start:visible");
+    assert.deepEqual(await saved(),grip);
+    await p.evaluate(()=>tapRod(2));
+    await p.waitForSelector("#setup",{state:"hidden"});
+    await p.waitForTimeout(350);
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"ready","the start press cannot double as a cast");
+  }finally{await p.close();}
+});
+
+test("P1 side grip accepts an immediate tap and keeps the level when settings are opened",async()=>{
+  const p=await pageFor("fishing");
+  try {
+    await p.click("#connect-rod");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{
+      window.angle=0;
+      pads[0].rod(0,2);
+      pads[0].rod(0);
+      window.stream=setInterval(()=>pads[0].rod(angle),48);
+    });
+    await p.waitForSelector('#rod-class[data-stage="lift"]');
+    await p.click("#more-settings");
+    await p.waitForSelector("#tuning:visible");
+    await p.evaluate(()=>{angle=43;});
+    await p.waitForTimeout(500);
+    await p.evaluate(()=>{pads[0].rod(43,2);pads[0].rod(43);});
+    await p.click("#more-settings");
+    await p.waitForTimeout(950);
+    assert.equal(await p.getAttribute("#rod-class","data-stage"),"lift");
+    assert.equal(await p.isVisible("#start"),false);
+    const views=await p.locator('#rod-demo .lesson-pose > span').evaluateAll(nodes=>
+      nodes.map(n=>[n.style.backgroundImage,n.style.backgroundPosition]));
+    assert.equal(views.length,2);
+    assert.match(views[0][0],/rod\.webp\?v=/);
+    assert.match(views[1][0],/rod-side\.webp\?v=/);
+    assert.equal(views[0][1],views[1][1]);
+    assert.notEqual(views[1][1],'0% 0%');
+    for(const [width,height] of [[390,844],[320,568],[568,320]]){
+      await p.setViewportSize({width,height});
+      for(const selector of ['#rod-demo .rod-side','#rod-neutral','#watch-lesson']){
+        const bounds=await p.locator(selector).boundingBox();
+        assert(bounds && bounds.x>=0 && bounds.x+bounds.width<=width+1 &&
+          bounds.y>=0 && bounds.y+bounds.height<=height+1,selector+' must be on screen at '+width);
+      }
+    }
+    await p.click("#rod-neutral");
+    await p.waitForSelector("#start:visible");
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"ready");
+  }finally{await p.close();}
+});
+
+test("P1 side grip replaces a bad old pose only after both taps, then reconnects ready",async()=>{
+  const p=await pageFor("fishing");
+  const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('passport-fishing-bindings-v1')).rod);
+  const connect=async()=>{
+    await p.reload();
+    await p.click('#connect-rod');
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{window.angle=0;window.stream=setInterval(()=>pads[0].rod(angle),42);});
+    await p.waitForFunction(()=>Lakeside.motion.rod.steadyProgress()===1);
+  };
+  try{
+    const original=await p.evaluate(()=>{
+      const rod={id:pads[0].id,name:pads[0].name,neutral:[0,0,1],rodTangent:[0,1,0],
+        rodSpan:.7,rodCalibrated:true};
+      localStorage.setItem('passport-fishing-bindings-v1',JSON.stringify({rod,mode:'single'}));
+      return rod;
+    });
+    await connect();
+    assert(!await p.isVisible('#start'));
+    await p.click('#rod-neutral');
+    await p.waitForSelector('#rod-class[data-stage="lift"]');
+    assert.deepEqual(await saved(),original);
+    await p.evaluate(()=>{angle=42;});
+    await p.waitForFunction(()=>Lakeside.motion.rod.lastVector[1]>.6 && Lakeside.motion.rod.steadyProgress()===1);
+    await p.click('#rod-neutral');
+    await p.waitForSelector('#start:visible');
+    const grip=await saved();
+    assert(grip.neutral[0]>.98 && grip.rodTangent[1]>.98);
+    await connect();
+    assert(await p.isVisible('#start'));
+    assert(!await p.isVisible('#rod-steps'));
+    assert.deepEqual(await saved(),grip);
   }finally{await p.close();}
 });

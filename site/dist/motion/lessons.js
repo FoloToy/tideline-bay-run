@@ -49,7 +49,7 @@
     return b;
   }
   if(game && document.getElementById("watch-lesson"))button(game,document.getElementById("watch-lesson"));
-  const frames={grip:12,left:15,right:15,down:16,up:16,item:8,rod:21,reel:30,forehand:16,backhand:16,drop:12,fast:16};
+  const frames={grip:12,left:15,right:15,down:16,up:16,item:8,rod:21,"rod-side":21,reel:30,forehand:16,backhand:16,drop:12,fast:16};
   function mount(host,key,label) {
     const name=key==="center"?"grip":key;
     const n=frames[name];

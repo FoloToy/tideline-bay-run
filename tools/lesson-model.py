@@ -159,11 +159,12 @@ def reel_tip(t):
     a=t*2*pi
     return (-8+26*cos(a)-12*sin(a),15+39*sin(a))
 rod_reference=new('Right hand • steady rod')
+rod_hand=new('Rod • right side grip')
 reel_grip=new('Left hand • edge grip')
 reel_arm=new('Left forearm')
 wrist=Vector((-69,-74,32))
 reach=141
-if not sys.argv[3:] or 'reel' in sys.argv[3:]:
+if not sys.argv[3:] or {'rod','reel'}.intersection(sys.argv[3:]):
     # The rod stays still at camera right. Only P2 circles at its side.
     for part in device.children:
         copy=part.copy()
@@ -303,11 +304,45 @@ if not sys.argv[3:] or 'reel' in sys.argv[3:]:
         x,y=reel_tip(i/30)
         pill(reel_path,(x,y,-148),(x,y,-147),1.1 if i%5 else 1.6,guide)
     marker=pill(reel_path,(0,0,51),(0,0,53),3.6,light)
-def pose(name,t):
+# The rod is held on its narrow edge. In grip coordinates the device
+# spans x = ±3, z = ±30, long axis +Y. The far end rises about the wrist.
+if not sys.argv[3:] or 'rod' in sys.argv[3:]:
+    rail=material('Orange side keys',(1,.155,.014),.12,.38,.38)
+    mid=material('Middle key',(1,.34,.035),.14,.32,1.18)
+    right=[
+        form(rod_hand,'Rod • palm',[
+            (20,-76,-4,18,16),(21,-61,-4,21,18),(19,-51,-3,20,22),
+            (17,-36,-2,17,28),(17,-19,-4,15,28),(16,-6,-6,13,24),
+            (15,6,-8,10,19),(14,12,-9,6,12)]),
+        form(rod_hand,'Rod • thenar',[
+            (20,-62,0,20,16),(19,-42,8,18,20),(18,-29,13,16,17),
+            (16,-22,16,14,16),(12,-9,18,10,11)]),
+        form(rod_hand,'Rod • thumb',[
+            (21,-45,6,16,18),(20,-30,16,13,13),(18,-19,22,12,12),
+            (14,-14,29,11,10),(9,-8,35,10.1,9.4),(4,-3,38,9.6,8.8),
+            (3,3,39,9.6,8.3),(2,8,38,8.6,7.3),(1,12,36.4,6.1,5.6),
+            (1,15,34.7,2.4,2.4)])]
+    for j,(y,r,tip) in enumerate([(14,7.6,3),(-7,8.2,1),(-24,7.65,-3),(-39,6.7,-8)]):
+        reach=(7,3,1,0)[j]
+        right.append(form(rod_hand,'Rod • curled finger '+str(j),[
+            (20,y-18,-7,12,14),(20,y-10,-17,r+3,r+2),
+            (16,y-6,-29,r+1,r+2),(11,y-4,-36,r,r+1),
+            (3,y-2,-39,r,r),(-7,y,-39,r,r),(-13,y+1,-35,r*.98,r),
+            (-15,y+2,-27,r*.97,r*.97),(-14-reach*.65,y+2,-19,r*.97,r*.96),
+            (-12-reach,y+2,tip-6,r*.85,r*.87),(-10-reach,y+1,tip,r*.82,r*.8),
+            (-10-reach,y,tip+4,r*.48,r*.48),(-10-reach,y,tip+5,2,2)],across=(0,1,0)))
+    palm=fuse(right)
+    bpy.context.view_layer.update()
+    stitch(rod_hand,palm,[(31,-48),(30,-34),(26,-20),(21,-9),(19,-4)],.64,panel)
+    stitch(rod_hand,palm,[(11,-3),(8,-5),(5,-6),(-2,-9)],.55,panel)
+    sleeve(rod_hand,move(18,-51,-3)@Rz(22)@Rx(4))
+
+def pose(name,t,side=False):
     for group in (reel_path,rod_reference,reel_grip,reel_arm):
         for ob in group.children: ob.hide_render=name!='reel'
+    for ob in rod_hand.children: ob.hide_render=name!='rod'
     dual=name in ('grip','left','right','down','up','item')
-    for group,visible in [(pair,dual),(one,not dual and name not in ('home','flat','reel'))]:
+    for group,visible in [(pair,dual),(one,not dual and name not in ('home','flat','reel','rod'))]:
         for ob in group.children_recursive: ob.hide_render=not visible
     for ob in finger.children:ob.hide_render=name!='item'
     finger.location.y=-6*(1-t)
@@ -336,7 +371,20 @@ def pose(name,t):
         if name=='wand':matrix=arc(3,-17,-61)
         if name=='spell':matrix=arc(26-52*t,-17,-51)
         if name=='rod':
-            matrix=move(21,-19)@Ry(60)@Rx(-82+49*t)@move(0,28)
+            # Keep the two cameras on the same grip and wrist pivot. The
+            # first looks down the button rail, the other shows elevation.
+            if side:
+                camera.data.ortho_scale=220
+                view=Matrix(((0,-1,0,0),(0,0,1,0),(-1,0,0,0),(0,0,0,1)))
+                camera_pose=move(38,-22,0)@Rx(12)@view
+            else:
+                camera.data.ortho_scale=211
+                camera_pose=move(11,-42,0)@Ry(3)@Rx(-47)
+            pivot=camera_pose@Rx(46*t)@move(-17,52,0)
+            rod_hand.matrix_world=pivot
+            matrix=pivot@Ry(-90)
+            for j,k in enumerate(keys):
+                k.data.materials[0]=mid if j==1 else rail
         if name=='reel':
             camera.data.ortho_scale=291
             x,y=reel_tip(t)
@@ -359,10 +407,11 @@ out.mkdir(exist_ok=True,parents=True)
 for name in sys.argv[3:] or list(poses):
     n=poses[name]
     for i in range(n):
-        path=out/f'{name}-{i:02}.png'
-        if path.exists():continue
-        pose(name,i/(n if name=='reel' else n-1))
-        if name=='grip' and i==0: bpy.ops.wm.save_as_mainfile(filepath=str(out.parent/'motion.blend'))
-        sc.render.filepath=str(path)
-        bpy.ops.render.render(write_still=True)
-        print('rendered',path.name,flush=True)
+        for view_name in (('rod','rod-side') if name=='rod' else (name,)):
+            path=out/f'{view_name}-{i:02}.png'
+            if path.exists():continue
+            pose(name,i/(n if name=='reel' else n-1),view_name=='rod-side')
+            if name=='grip' and i==0: bpy.ops.wm.save_as_mainfile(filepath=str(out.parent/'motion.blend'))
+            sc.render.filepath=str(path)
+            bpy.ops.render.render(write_still=True)
+            print('rendered',path.name,flush=True)

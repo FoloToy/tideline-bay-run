@@ -14,7 +14,8 @@
   const swing = new Tide.CastSwing(), practiceSwing = new Tide.CastSwing();
   let practice = null, preferSingle = false;
   let renderReelPose=null, previewStart=0, previewStop=-Infinity, previewBase=0;
-  let demoSince=0;
+  let demoSince=0, drawRodPose=null, drawRodSide=null, liftDemoAt=0;
+  let deferredClick=0;
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function demoTurns(now) { return reducedMotion?0:(now-demoSince)/1200; }
   function drawReelPreview(now) {
@@ -58,6 +59,30 @@
       if(p.held>=700){p.serial=rod.strikeSerial;next('strike');}
     } else if(p.stage==='strike' && rod.strikeSerial!==p.serial && rod.rawLift>.24)next('reel');
   }
+  // The two poses are endpoints of the same side-on grip. Lift once
+  // and stay up until the player confirms, instead of looping a cast.
+  function gripDemo(host,raised,label,now) {
+    const clip=raised?'grip-lift':'grip-level';
+    if (host.dataset.clip!==clip) {
+      host.dataset.clip=clip;
+      drawRodPose=MotionLessons.mount(host,'rod',label);
+      liftDemoAt=now;
+      const mark=document.createElement('i');
+      mark.className='rod-key';
+      mark.setAttribute('aria-hidden','true');
+      mark.textContent=T('中键','MID');
+      const side=document.createElement('div');
+      side.className='rod-side';
+      side.dataset.label=T('侧面看','SIDE VIEW');
+      drawRodSide=MotionLessons.mount(side,'rod-side',side.dataset.label);
+      host.firstChild.append(mark,side);
+    }
+    const t=raised?(reducedMotion?1:clamp((now-liftDemoAt)/780,0,1)):0;
+    const pose=t*t*(3-2*t);
+    drawRodPose(pose);
+    drawRodSide(pose);
+    host.classList.toggle('raising',t>0 && t<1);
+  }
   function showClass(now,ready) {
     const box=$('rod-class'), button=$('fish-drill'), rod=motion.rod, reel=motion.reel;
     const visible=motionMode() && linked('rod') && $('tuning').hidden;
@@ -73,8 +98,11 @@
       for(const [id,text] of [['class-step',step],['class-action',action],['class-hint',hint]]){
         if($(id).textContent!==text)$(id).textContent=text;
       }
+      const grip=stage==='level'||stage==='lift';
+      $('class-progress').hidden=grip;
       $('class-progress').value=clamp(value,0,1);
       const demo=$('rod-demo');
+      if(grip)return gripDemo(demo,stage==='lift',action,now);
       if(stage==='wind'){
         if(demo.dataset.clip!=='wind'){
           demo.dataset.clip='wind';
@@ -115,21 +143,13 @@
         T('点校准 P2，朝同一方向画两三圈。','Calibrate P2, then circle twice in the same direction.'),
         progress);
     }
-    if(task && !rod.recent(now)){
-      return display(task.raised?'lift':'level',task.raised?'lift':'neutral',task.raised?'P1 · 02 / 02':'P1 · 01 / 02',
-        T('等待手柄数据','Waiting for motion'), T('请保持连接，恢复后继续校准。','Keep the pad connected. Calibration resumes automatically.'),0);
+    if(task?.raised) {
+      return display('lift','rod',T('P1  ·  2 / 2   平握 ✓','P1  ·  2 / 2   LEVEL ✓'),
+        T('抬起手柄前端','Lift the tip'),
+        T('保持侧握，用手腕向上抬。','Keep the same grip and lift with your wrist.'),0);
     }
-    if(task?.raised && rod.last){
-      const dot=(rod.lastVector || rod.pendingRodNeutral).reduce((v,x,i)=>v+x*rod.pendingRodNeutral[i],0);
-      const degrees=Math.round(Math.acos(clamp(dot,-1,1))*180/Math.PI);
-      const hint=degrees<25?T('再抬高一点','Lift a little more'):degrees>95?T('稍微放低','Lower it a little'):T('保持这个角度，停一下','Hold that angle still');
-      return display('lift','lift','P1 · 02 / 02',T('抬高竿尖约 45°','Raise the tip about 45°'),degrees+'°  ·  '+hint,degrees>=25 && degrees<=95 ? Math.min(rod.steadyProgress(),1-(task.after-now)/450) : 0);
-    }
-    const still=rod.recent(now) && rod.poseSamples.length>0;
-    display('level','neutral','P1 · 01 / 02',T('挂绳孔朝前，平握','Lanyard end forwards'),
-      !task?T('手柄当鱼竿，平握后点「校准 P1」。','Hold the pad level like a rod. Choose Calibrate P1.'):
-      still?T('保持不动，等提示再抬竿。','Hold still until the cue.'):T('手还在动，稳住半秒。','Hold steady for a moment.'),
-      task && still?Math.min(rod.steadyProgress(),1-(task.after-now)/700):0);
+    display('level','rod','P1  ·  1 / 2',T('侧握，水平向前','Hold level on edge'),
+      T('橙色按键朝自己，拇指搭在中键上。','Face the orange buttons toward you. Rest your thumb on the middle one.'),0);
   }
   const log = [];
   function trace(role, event) {
@@ -175,7 +195,8 @@
     if (!keepRod) cancelCalibration();
     stopPractice();
     swing.reset();
-    lastButton = 0;
+    // A reel joining the shared toolbar must not re-arm a held rod key.
+    if (!keepRod) lastButton = 0;
     mode = next; keys.clear(); wheel = 0;
     document.querySelectorAll('.mode-tabs [data-mode]').forEach(b => {
       const selected = b.dataset.mode === (motionMode() ? 'single' : 'keyboard');
@@ -227,7 +248,10 @@
     m.reset();
     if (role === 'reel') { previewStart=0;previewStop=-Infinity;reelOrigin=null; m.reelGesture = REEL_GESTURE; m.orbit.kind = 'cone'; restoreReel(m,device); }
     const stored = savedBindings[role];
-    if(role==='rod'&&sameController(stored,device)&&stored.rodCalibrated&&[stored.neutral,stored.rodTangent].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&Math.hypot(...v)>.9&&Math.hypot(...v)<1.1)&&Math.abs(stored.neutral.reduce((sum,x,i)=>sum+x*stored.rodTangent[i],0))<.15&&stored.rodSpan>.3&&stored.rodSpan<2.8){Object.assign(motion.rod,{neutral:stored.neutral,rodTangent:stored.rodTangent,rodSpan:stored.rodSpan,rodCalibrated:true,rodNeutralCaptured:true});}
+    if (role==='rod' && sameController(stored,device) && Tide.RodCalibration.reusable(stored)) {
+      const {neutral,rodTangent,rodSpan}=stored;
+      Object.assign(m,{neutral,rodTangent,rodSpan,rodCalibrated:true,rodNeutralCaptured:true});
+    }
     if (role !== 'rod') savedBindings[role] = { ...savedBindings[role], id: device.id, name: device.name };
     saveBindings();
     message('');
@@ -251,7 +275,7 @@
       // A new link starts its sequence at zero even on a silent retry.
       link.boundId = null; stopPractice();
       motion[role].reset();
-      if (role === 'rod') { cancelCalibration(); swing.reset(); lastButton = 0; castHold = null; }
+      if (role === 'rod') { link.returning=true; cancelCalibration(); swing.reset(); lastButton = 0; castHold = null; }
       if (motionMode() && (role === 'rod' || needsReel()) && !['ready', 'caught', 'lost'].includes(game.phase)) {
         paused(T('手柄连接已中断。恢复后可继续这一竿。','Controller disconnected. Reconnect to continue this cast.'));
       }
@@ -261,7 +285,7 @@
   }
   function padFrame(slot, frame) {
     const role = slot === 0 ? 'rod' : 'reel', m = motion[role], now = performance.now();
-    const gap = now - m.received, wasReady = m.ready, reelWasCalibrated = m.reelCalibrated;
+    const gap = now - m.received, previousGood=m.lastGood, wasReady = m.ready, reelWasCalibrated = m.reelCalibrated;
     const previousTurns=m.reelTurns;
     if (!m.ingest(frame, now)) return;
     if (slot===0 && m.rebased && motionMode() && !$('setup').open) {
@@ -290,16 +314,35 @@
       return;
     }
     if (slot !== 0 || !motionMode()) return;
-    if (document.hidden || MotionLessons.open){swing.reset();lastButton=m.buttons&4;return;}
-    if (rodCaptureTask) { checkCalibration(now); swing.reset(); lastButton = m.buttons & 4; return; }
-    if (!m.ready || gap >= 350) {
-      swing.reset(); castHold = null;
-      lastButton = m.buttons & 4;
+    // Read the actual middle key (bit 2 after FrameSynth), including
+    // press/release pairs delivered within one animation frame. A packet
+    // with no usable pose is not a release.
+    if (!m.ready) { swing.reset();castHold=null;return; }
+    const down=m.buttons & 4, pressed=down && !lastButton, released=!down && lastButton;
+    lastButton=down;
+    // A short tap can arrive together with the very first pose, before
+    // the first paint. Accept it on release, never from a held key on
+    // reconnect or after a gap in an existing stream.
+    ensureCalibration();
+    if (document.hidden || MotionLessons.open || now-previousGood>=350) {
+      if (rodCaptureTask) {
+        rodCaptureTask.pending=null;
+        deferredClick=0;
+        rodCaptureTask.openingTap=previousGood===-Infinity && down && !document.hidden &&
+          !MotionLessons.open && !pads.rod.returning ? now : null;
+      }
+      swing.reset();castHold=null;
       return;
     }
-    // Consume edges per notification. A press and release may share one RAF.
-    const down = m.buttons & 4, pressed = down && !lastButton, released = !down && lastButton;
-    lastButton = down;
+    if (rodCaptureTask) {
+      const opening=rodCaptureTask.openingTap;
+      const tapped=released && opening!=null && now-opening<650;
+      if (!down) rodCaptureTask.openingTap=null;
+      checkCalibration(now,pressed || tapped || deferredClick>now);
+      deferredClick=0;
+      swing.reset();
+      return;
+    }
     if (document.hidden || $('fish-catalog').open || $('locations').open || !canPlay()) {
       swing.reset();
       return;
@@ -307,6 +350,7 @@
     if ($('setup').open) {
       if (!pressed || !$('tuning').hidden) return;
       startFishing();
+      return; // starting and casting need separate presses
     }
     if (game.paused || !['ready','caught','lost'].includes(game.phase)) { swing.reset(); return; }
     if (pressed) beginCast('motion', now);
@@ -346,9 +390,20 @@
       if (!motion.reel.reelCalibrated) return [T('转轮', 'REEL'), T('手腕画圈', 'CIRCLE WRIST'), T('自动学习', 'AUTO LEARN')];
       return [T('转轮', 'REEL'), motion.reel.rate.toFixed(1) + T(' 圈/秒', ' TURN/S'), fight ? T('张力 ', 'TENSION ') + Math.round(g.tension * 20) * 5 + '%' : T('摇轮就绪', 'READY')];
     }
-    if (!motion.rod.recent(now)) return [T('鱼竿', 'ROD'), T('请平放一秒', 'LAY FLAT 1S'), ''];
-    if (rodCaptureTask) return [T('校准鱼竿','CALIBRATE P1'), rodCaptureTask.raised ? T('抬高竿尖','LIFT TIP') : T('向前平握','HOLD LEVEL'),T('保持不动','HOLD STILL')];
-    if (!motion.rod.rodCalibrated || $('setup').open) return [T('鱼竿', 'ROD'), motion.rod.rodCalibrated ? T('握姿已记录', 'GRIP SAVED') : T('电脑上校准', 'CALIBRATE ON PC'), T('中键 抛竿', 'MID KEY: CAST')];
+    if (!motion.rod.recent(now)) return [T('鱼竿','ROD'),T('等待数据','WAITING'),T('握稳手柄','HOLD STILL')];
+    if (rodCaptureTask && $('setup').open && $('tuning').hidden) {
+      const cue=rodCaptureTask.cue(motion.rod);
+      const heading=rodCaptureTask.raised?T('2/2 抬竿','2/2 LIFT TIP'):T('1/2 平握','1/2 LEVEL');
+      if (cue==='record') return [heading,T('正在记录','RECORDING'),T('握稳一下','HOLD STILL')];
+      if (cue==='edge') return [heading,T('屏幕朝侧面','SCREEN SIDEWAYS'),T('按键朝自己','KEYS TOWARD YOU')];
+      if (cue==='level') return [heading,T('长边放平','KEEP LEVEL'),T('前端向前','POINT AHEAD')];
+      if (cue==='high') return [heading,T('稍微放低','LOWER A BIT'),T('保持侧握','KEEP ON EDGE')];
+      if (cue==='lift') return [heading,T('抬起前端','LIFT THE TIP'),T('保持侧握','KEEP ON EDGE')];
+      if (cue==='wait') return [heading,T('等待数据','WAITING'),T('握稳手柄','HOLD STILL')];
+      return [heading,cue==='retry'?T('握稳后重试','HOLD STILL'):T('姿势合适','GOOD POSITION'),
+        T('按中键确认','TAP MIDDLE')];
+    }
+    if (!motion.rod.rodCalibrated || $('setup').open) return [T('鱼竿','ROD'), motion.rod.rodCalibrated ? T('握姿已记录','GRIP SAVED') : T('等待校准','CALIBRATE'), canPlay()?T('中键开始','MID: START'):T('看屏幕提示','SEE SCREEN')];
     if (game.paused) return [T('暂停', 'PAUSED'), T('电脑上继续', 'RESUME ON PC'), ''];
     if (castHold) return [T('蓄力', 'CHARGE'), Math.round(clamp((now - castHold.start) / 1800, 0, 1) * 10) * 10 + '%', T('松开抛竿', 'RELEASE')];
     switch (g.phase) {
@@ -367,50 +422,65 @@
     lcdTime = now;
     for (const role of ['rod', 'reel']) if (linked(role) && (role === 'rod' || needsReel())) pads[role].display(padLines(role, now));
   }
-  function saveBindings(){if(pads.rod.device){const m=motion.rod,device=pads.rod.device,previous=savedBindings.rod;if(m.rodCalibrated||!previous?.rodCalibrated||!sameController(previous,device))savedBindings.rod={id:device.id,name:device.name,rodCalibrated:m.rodCalibrated,neutral:m.neutral,rodTangent:m.rodTangent,rodSpan:m.rodSpan};else savedBindings.rod={...previous,id:device.id,name:device.name};}savedBindings.mode=mode;try{localStorage.setItem(BINDINGS,JSON.stringify(savedBindings));}catch{}}
+  function saveBindings() {
+    const {device}=pads.rod, m=motion.rod, previous=savedBindings.rod;
+    if (device) {
+      const {id,name}=device;
+      // Leave the last complete grip intact until both new poses succeed.
+      if (m.rodCalibrated || !previous?.rodCalibrated || !sameController(previous,device)) {
+        savedBindings.rod={id,name,rodCalibrated:m.rodCalibrated,neutral:m.neutral,rodTangent:m.rodTangent,rodSpan:m.rodSpan};
+      } else savedBindings.rod={...previous,id,name};
+    }
+    savedBindings.mode=mode;
+    try { localStorage.setItem(BINDINGS,JSON.stringify(savedBindings)); } catch {}
+  }
   function cancelCalibration() {
-    rodCaptureTask = null;
-    motion.rod.pendingRodNeutral = null;
-    motion.rod.rodNeutralCaptured = motion.rod.rodCalibrated;
+    rodCaptureTask=null;
+    deferredClick=0;
+    motion.rod.pendingRodNeutral=null;
+    motion.rod.rodNeutralCaptured=motion.rod.rodCalibrated;
     message('');
   }
-  function checkCalibration(now) {
-    const task = rodCaptureTask, rod = motion.rod;
-    if (!task || !$('setup').open || document.hidden || MotionLessons.open) return;
-    if (now > task.deadline) {
-      cancelCalibration();
-      message(T('没能记住握姿。平握后重新校准。','Hold still and try calibrating again.'));
-      return;
-    }
-    if (!rod.fresh(now) || now < task.after) return;
-    // Require a stable span of real samples, not a burst of queued packets.
-    if (rod.steadyProgress() < 1) return;
-    if (task.raised) {
-      const dot = rod.last.accel.reduce((v,x,i)=>v+x*rod.pendingRodNeutral[i],0);
-      if (dot > Math.cos(25*Math.PI/180) || dot < -.1) return;
-    }
-    try { rod.captureRod(task.raised, true); }
-    catch { return; } // still moving, keep sampling until the deadline
-    if (!task.raised) {
-      rod.poseSamples = [];
-      rodCaptureTask = { raised:true, after:now+450, deadline:now+16000 };
-    } else {
-      rodCaptureTask = null;
-      saveBindings();
-      message(T('P1 已校准','P1 calibrated'));
-    }
-    renderSetup(now);
+  function ensureCalibration() {
+    if (!rodCaptureTask && !motion.rod.rodCalibrated && motionMode() && linked('rod') &&
+        $('setup').open && $('tuning').hidden) beginCalibration();
   }
-  $('rod-neutral').onclick = () => {
-    if (!motion.rod.recent(performance.now()) || rodCaptureTask) return;
+  function beginCalibration() {
     stopPractice();
     cancelCalibration();
-    const now = performance.now();
-    motion.rod.poseSamples = [];
-    rodCaptureTask = { raised:false, after:now+700, deadline:now+16000 };
-    renderSetup(now);
+    swing.reset(); castHold=null;
+    rodCaptureTask=new Tide.RodCalibration();
+    lastButton=motion.rod.buttons&4;
+    lcdTime=-Infinity;
+  }
+  function checkCalibration(now,pressed) {
+    const task=rodCaptureTask,rod=motion.rod;
+    if (!task || !$('setup').open || !$('tuning').hidden || document.hidden || MotionLessons.open) return;
+    const step=pressed?task.confirm(rod,now):task.update(rod,now);
+    if (step==='done') {
+      rodCaptureTask=null;
+      saveBindings();
+      message(T('✓ P1 鱼竿已校准','✓ P1 rod calibrated'));
+    }
+    if (step || pressed) {
+      lcdTime=-Infinity;
+      renderSetup(now);
+    }
+  }
+  function restartRod() {
+    beginCalibration();
+    renderSetup(performance.now());
+  }
+  $('rod-neutral').onclick=()=>{
+    const now=performance.now();
+    if (!motion.rod.recent(now)) return;
+    if (!rodCaptureTask) return restartRod();
+    // An occasional invalid notification must not eat a click on OK.
+    if (!motion.rod.fresh(now)) deferredClick=now+230;
+    else checkCalibration(now,true);
   };
-  $('cancel-cal').onclick = cancelCalibration;
+  $('cancel-cal').onclick=()=>{cancelCalibration();renderSetup(performance.now());};
+  $('recalibrate-rod').onclick=restartRod;
   $('reel-start').onclick = () => {
     stopPractice();
     const channel=MotionPadAccess.channel(1);
@@ -433,7 +503,12 @@
   }
   $('more-settings').onclick = () => {
     stopPractice();
-    if (rodCaptureTask) cancelCalibration();
+    // Inspecting tackle settings should not discard the confirmed level.
+    if (rodCaptureTask) {
+      rodCaptureTask.pending=null;
+      rodCaptureTask.openingTap=null;
+      deferredClick=0;
+    }
     toggleTuning($('tuning').hidden);
   };
   $('restore-pad').onclick = () => { toggleTuning(false); openSetup(); };
@@ -537,7 +612,9 @@
   };
   function renderSetup(now) {
     const rod = motion.rod, reel = motion.reel;
-    const ready = rod.recent(now) && rod.rodCalibrated && !rodCaptureTask;
+    ensureCalibration();
+    const task=rodCaptureTask, lifted=task?.raised;
+    const ready=rod.recent(now) && rod.rodCalibrated && !task;
     for (const role of ['rod','reel']) {
       const p = pads[role], m = motion[role], online = linked(role);
       const busy = ['connecting','reconnecting'].includes(p.phase);
@@ -551,17 +628,44 @@
     }
     $('rod-card').hidden = needsReel() && ready;
     $('reel-card').hidden = !needsReel() || !ready;
-    $('rod-neutral').hidden = !linked('rod') || !rod.recent(now) || !!rodCaptureTask;
-    $('rod-neutral').textContent = ready ? T('重新校准','Recalibrate') : T('校准 P1','Calibrate P1');
+    const cue=task && rod.recent(now) ? task.cue(rod) : 'wait';
+    $('rod-steps').hidden=!task || !$('tuning').hidden;
+    if (task && $('step-lift').getAttribute('aria-current')!==(lifted?'step':'false')) {
+      $('step-level').textContent=(lifted?'✓  ':'1  ')+T('平握','Level');
+      $('step-lift').textContent='2  '+T('抬竿','Lift');
+      $('step-level').setAttribute('aria-current',lifted?'false':'step');
+      $('step-lift').setAttribute('aria-current',lifted?'step':'false');
+    }
+    $('rod-neutral').hidden=!linked('rod') || (!ready && (!task || cue==='wait'));
+    const confirmLabel=ready ? T('重新校准 P1','Recalibrate P1')
+      : cue==='record' ? T('正在记录…','Recording…')
+      : cue==='edge' ? T('侧握后按中键','Turn onto edge, then tap middle')
+      : cue==='level' ? T('平握后按中键','Hold level, then tap middle')
+      : cue==='high' ? T('放低后按中键','Lower slightly, then tap middle')
+      : cue==='lift' ? T('抬起后按中键','Lift, then tap middle')
+      : lifted ? T('再按中键确认抬竿','Tap middle again to confirm')
+      : T('按中键确认平握','Tap middle to confirm level');
+    if ($('rod-neutral').textContent!==confirmLabel) $('rod-neutral').textContent=confirmLabel;
     $('rod-neutral').classList.toggle('play-primary',!ready);
-    $('cancel-cal').hidden = !rodCaptureTask;
+    $('rod-neutral').disabled=cue==='record';
+    $('recalibrate-rod').hidden=!needsReel() || !ready;
+    $('recalibrate-rod').textContent=T('重新校准 P1','Recalibrate P1');
+    $('cancel-cal').hidden=!task || (!rod.rodCalibrated && !lifted);
+    $('cancel-cal').textContent=rod.rodCalibrated?T('取消校准','Cancel'):T('重新平握','Redo level');
     $('add-reel').hidden = !ready || needsReel();
     $('add-reel').textContent=linked('reel')?T('使用已连接的 P2 转轮','Use connected P2 reel'):T('＋ 连接 P2 转轮','＋ Connect P2 reel');
-    $('rod-cal-status').textContent = !linked('rod') ? T('手柄首页打开「体感手柄」，选择对应的 Passport 设备。','Open Gamepad on your device, then choose its Passport name.')
-      : !rod.recent(now) ? T('请把手柄平放一秒，等体感就绪。','Lay the controller flat for a second.')
-      : rodCaptureTask ? (rodCaptureTask.raised ? T('② 抬高竿尖约 45°，停一下。','② Raise the tip about 45° and hold.') : T('① 向前平握，保持不动。','① Hold the rod level and still.'))
+    const status=!linked('rod') ? T('手柄首页打开「体感手柄」，选择对应的 Passport 设备。','Open Gamepad on your device, then choose its Passport name.')
       : ready ? T('单柄会自动收线。可直接开始，或连接 P2 手动摇轮。','Auto reel is on. Start now or add P2 to reel by hand.')
-      : T('点击校准，向前平握，再跟提示抬起竿尖。','Start calibration. Hold level, then lift when prompted.');
+      : cue==='wait' ? T('等待手柄数据，握稳 P1 片刻。','Waiting for motion. Hold P1 steady.')
+      : cue==='edge' ? T('把手柄侧过来，屏幕朝侧面，橙色按键朝自己。','Turn P1 onto its edge. The screen faces sideways and the orange buttons face you.')
+      : cue==='level' ? T('让前端和手腕一样高，手柄长边与地面平行。','Hold the long edge parallel to the floor.')
+      : cue==='high' ? T('稍微放低前端，再按一下中键。','Lower the tip slightly and tap the middle button.')
+      : cue==='lift' ? T('从平握的位置抬起前端，不要左右翻转。','Lift the front end without rolling your wrist sideways.')
+      : cue==='record' ? T('握稳一下，正在记录这个姿势。','Hold still while we record your grip.')
+      : cue==='retry' ? T('刚才手柄动了，握稳后再按一下中键。','Hold still and tap the middle button again.')
+      : lifted ? T('高度合适，保持这个握姿。','Good height. Keep this grip.')
+      : T('手柄长边保持水平，屏幕朝侧面。','Keep the long edge level and the screen facing sideways.');
+    if($('rod-cal-status').textContent!==status)$('rod-cal-status').textContent=status;
     $('reel-start').hidden = !reel.recent(now);
     $('reel-start').classList.toggle('play-primary', !reel.reelCalibrated);
     $('reel-start').textContent = reel.reelCalibrated ? T('重新校准','Recalibrate') :
@@ -578,7 +682,6 @@
     document.body.classList.toggle('line-danger',game.phase==='fight'&&game.tension>.9);
     $('sound').textContent=!sound?'声音 · 关':mixer.context?.state==='running'?'声音 · 开':'声音 · 点击开启';
     if ($('setup').open) {
-      checkCalibration(now);
       renderSetup(now);
     }
     if (lastPhase !== game.phase) {
