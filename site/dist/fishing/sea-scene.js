@@ -473,13 +473,17 @@ class SeaScene{
   if(this.scenery.current==='offshore')this.scenery.groups.offshore.localToWorld(target);
   return target;
  }
- gripAxis(lift){
+ gripAxis(lift,lean=0){
   const axis=rodAxis(lift);
+  if(lean){
+   const a=clamp(lean,-1,1)*.36;
+   axis.applyAxisAngle(new T.Vector3(0,0,-1),a).normalize();
+  }
   if(this.scenery.current==='offshore')axis.applyQuaternion(this.scenery.groups.offshore.quaternion);
   return axis;
  }
  updateRod(g,target,dt=0,lift=this.castLift(g)){
-  const base=this.gripPosition(lift,this.rodBase),axis=this.gripAxis(lift);
+  const base=this.gripPosition(lift,this.rodBase),axis=this.gripAxis(lift,g.phase==='fight'?(g.lean||0):0);
   const fighting=g.phase==='fight',lineDirection=target.clone().sub(base).normalize();
   const bend=fighting?lineDirection.clone():new T.Vector3(0,-1,0);
   bend.addScaledVector(axis,-bend.dot(axis));const transverse=bend.length();
@@ -577,20 +581,23 @@ class SeaScene{
   this.scenery.update(t);
   this.headland(t,this.scenery.current==='shore');
   const offshore=this.scenery.current==='offshore';
-  this.camera.position.set(0,2.5+(offshore?0:Math.sin(t*.7)*.024),7.5);
+  const shake=g.phase==='fight'&&!g.paused&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?
+   (g.tension>.84?(g.tension-.84)/.16*.018:0)+(g.dragActive?clamp((g.lineOutRate||0)/6,0,1)*.010:0):0;
+  this.camera.position.set(shake?Math.sin(t*53)*shake:0,2.5+(offshore?0:Math.sin(t*.7)*.024)+(shake?Math.cos(t*61)*shake*.7:0),7.5);
   if(offshore)this.scenery.groups.offshore.localToWorld(this.camera.position);
   // The deck moves under a mostly level viewpoint. Raising the rod doesn't
   // change the lens or pitch the horizon.
-  this.camera.rotation.x=.085;this.camera.rotation.z=offshore?this.scenery.groups.offshore.rotation.z*.10:0;
+  this.camera.rotation.x=.085;this.camera.rotation.z=(offshore?this.scenery.groups.offshore.rotation.z*.10:0)+(shake?Math.sin(t*47)*shake*.35:0);
   this.camera.updateMatrixWorld(true);
   const lift=this.castLift(g);
   const active=['casting','retrieving','waiting','nibbling','bite','fight'].includes(g.phase),z=3-g.distance*.73;
   if(g.phase==='casting'||g.phase==='ready'){this.lastJump=g.jumpSerial;this.wasJumping=false;}
-  const lateral=g.phase==='fight'?Math.min(g.distance*.30,.5+Math.sqrt(g.fish.kg)*1.2)*(.35+.65*g.stamina):0;
+  const lateral=g.phase==='fight'?Math.min(g.distance*.34,.6+Math.sqrt(g.fish.kg)*1.35)*(.35+.65*g.stamina):0;
   // Float casts land in a stable lane to the left of the foreground hands.
   const openWaterLane=-.32*(7.5-z);
   const castLane=g.method==='lure'?0:Math.max(this.scenery.current==='harbor'?-8.2:-Infinity,openWaterLane);
-  const target=new T.Vector3(castLane+Math.sin(g.phaseTime*(g.fish.bursts>1?.7:.48))*lateral+g.floatSide,0,z);
+  const laneSwing=g.phase==='fight'?(g.fishLane||0)*lateral+Math.sin(g.phaseTime*(g.fish.bursts>1?1.15:.72))*lateral*.22:0;
+  const target=new T.Vector3(castLane+laneSwing+g.floatSide,0,z);
   const surface=oceanHeight(target.x,target.z,t);
   // A modest screen-space minimum keeps the Abo readable on wide lenses.
   // This is a display aid, not a claim about real tackle dimensions.
@@ -621,7 +628,7 @@ class SeaScene{
    const jump=g.jump,jp=g.jumpTime>=0?g.jumpTime/1.55:.5;
    const near=g.distance<9,scale=this.fishScale(g.fish);
    const bodyHalf=(this.fishBodyHeight||1)*scale*.55;
-   const depth=bodyHalf+(near?.16+g.surge*.7:1.5+g.surge*.8);
+   const depth=bodyHalf+(near?.16+g.surge*.7:1.5+g.surge*.8)+(g.reefDepth||0)*2.4+(g.bottomLock||0)*.9;
    this.fishRoot.position.set(target.x+jump*(jp-.5)*1.2,surface-depth+jump*(depth+.5+g.fish.leap*.8),target.z);
    const heading=Math.PI/2+Math.sin(g.phaseTime*.65)*(near?1.1:.4);
    this.fishRoot.rotation.set(jump*Math.sin(t*13)*.12,heading,jump*(Math.sin(t*14)*.18+(1-2*jp)*.65),'XYZ');this.fishRoot.scale.setScalar(scale);this.bodyUniforms.activity.value=.05+g.surge*.12+jump*.1;

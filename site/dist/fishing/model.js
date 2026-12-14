@@ -5,10 +5,40 @@
   const LURES=(typeof module!=='undefined'&&module.exports?require('./lures.js'):root.FishingLures).LURES;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   // Species-inspired game balancing values, not measured biological force data.
-  const fish = (id, name, kg, power, run, period, leap, shape, back, color, pattern, style) =>
-    ({ id, name, kg, power, run, period, leap, shape, back, color, pattern, style, habitat: 'marine',
+  const DRAG_GEARS = [
+    { gear: 0, n: 14, label: '1 档 · 极松', en: 'Gear 1 · Ultra-light' },
+    { gear: 1, n: 22, label: '2 档 · 偏松', en: 'Gear 2 · Light' },
+    { gear: 2, n: 32, label: '3 档 · 标准', en: 'Gear 3 · Standard' },
+    { gear: 3, n: 46, label: '4 档 · 偏紧', en: 'Gear 4 · Heavy' },
+    { gear: 4, n: 60, label: '5 档 · 强锁', en: 'Gear 5 · Max' }
+  ];
+  const ARCHETYPE_INFO = {
+    light:   { label: '轻快试探', en: 'Light Fighter' },
+    acrobat: { label: '跃水洗鳃', en: 'Leaper' },
+    reef:    { label: '爆发钻礁', en: 'Reef Diver' },
+    bottom:  { label: '贴底重物', en: 'Bottom Hugger' },
+    runner:  { label: '高速长冲', en: 'Speed Runner' }
+  };
+  function classifyFish(id, kg, power, run, leap, shape) {
+    if (['sebastes_norvegicus','anarhichas_lupus','cheilinus_undulatus','epinephelus_lanceolatus'].includes(id)) return 'reef';
+    if (['scophthalmus_maximus','gadus_morhua','raja_clavata','lampris_guttatus','dissostichus_eleginoides','hippoglossus_hippoglossus'].includes(id)) return 'bottom';
+    if (['katsuwonus_pelamis','rachycentron_canadum','caranx_ignobilis','thunnus_albacares','xiphias_gladius'].includes(id)) return 'runner';
+    if (['dicentrarchus_labrax','sphyraena_barracuda','coryphaena_hippurus','megalops_atlanticus','istiophorus_platypterus','makaira_nigricans'].includes(id)) return 'acrobat';
+    if (kg <= 4.2) return 'light';
+    return leap >= .6 ? 'acrobat' : run >= .85 ? 'runner' : shape === 'grouper' ? 'reef' : 'bottom';
+  }
+  function fishDifficulty(kg, power, run, leap, archetype) {
+    const score = Math.log1p(kg) * .55 + power * .75 + run * .5 + leap * .3 + (archetype === 'light' ? -.45 : .2);
+    return clamp(Math.round(score), 1, 5);
+  }
+  const fish = (id, name, kg, power, run, period, leap, shape, back, color, pattern, style) => {
+    const archetype = classifyFish(id, kg, power, run, leap, shape);
+    const difficulty = fishDifficulty(kg, power, run, leap, archetype);
+    return { id, name, kg, power, run, period, leap, shape, back, color, pattern, style, habitat: 'marine',
+      archetype, archetypeLabel: ARCHETYPE_INFO[archetype].label, difficulty,
       bursts: ['tuna','jack','slender','bill','sail'].includes(shape) ? 2 : 1,
-      dive: shape === 'grouper' ? .9 : shape === 'tuna' ? .65 : .25 });
+      dive: archetype === 'reef' ? .95 : archetype === 'bottom' ? .75 : shape === 'tuna' ? .65 : .25 };
+  };
   const FISH = [
     fish('sparus_aurata','金头鲷',1.8,.78,.32,7.5,.1,'deep','#3e6771','#ccd8cf','gold','试探吃口 · 间歇下潜'),
     fish('pagrus_major','真鲷',3.2,.92,.38,7,.15,'deep','#a65b66','#edc5b0','dots','侧身摆尾 · 短促发力'),
@@ -48,17 +78,51 @@
     reset() {
       Object.assign(this, { phase: 'ready', clock: 0, phaseTime: 0, hasHooked: false, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
-        efficiency: 0, lift: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '',
+        efficiency: 0, lift: 0, lean: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '',
         paused: false, surge: 0, combo: false, jump: 0, jumpTime: -1,method:'float',location:'shore',lureId:'metal_jig',
-        lureDepth:0,lureSide:0,lureQuality:0,jerkSerial:0,popSerial:0,lastJerk:-Infinity,strikeShock:0,cooperative:false,fightPace:1.5,reelGearRatio:6.2,retrieveAssist:2,
+        lureDepth:0,lureSide:0,lureQuality:0,jerkSerial:0,popSerial:0,lastJerk:-Infinity,strikeShock:0,cooperative:false,fightPace:1.45,reelGearRatio:6.2,retrieveAssist:2,
         jumpCount: 0, jumpSerial: 0, washRisk: 0, nextFishId: null, fishPull: 0,
-        dragN: 24, lineStrength: 96, lineJerkLoad:0,lastHardJerk:-Infinity,dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,runDurationScale:1,runPlan:null,nextRunAt:.8,lastRunEnd:-Infinity,
+        dragGear: 2, dragN: DRAG_GEARS[2].n, lineStrength: 74, lineJerkLoad:0,lastHardJerk:-Infinity,dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,runDurationScale:1,runPlan:null,nextRunAt:.8,lastRunEnd:-Infinity,
         floatDepth: 0, floatSide: 0, floatTilt: 0, biteStage: '', fishAction: '巡游', dashCount: 0, wasSurging: false,
+        fishLane: 0, fishTargetLane: 0, laneSwitchAt: 2.2, counterAlign: 0,
+        reefDive: 0, reefDepth: 0, nextReefAt: 3.5, reefEnd: 0,
+        bottomLock: 0, pumpWindow: 0, pumpSerial: 0, pumpLowSeen: false,
+        fightCue: '', sweetSpot: false, maxPull: 0,
         forcedRunTime:0,forcedRunChecked:false,jerkSeriesStart:0,jerkSeriesCount:0,jerkSeriesChecked:false });
+    }
+    setDragN(value) {
+      this.dragN = clamp(Math.round(Number(value) || DRAG_GEARS[2].n), 12, 68);
+      let best = 0, dist = Infinity;
+      for (const g of DRAG_GEARS) {
+        const d = Math.abs(g.n - this.dragN);
+        if (d < dist) { dist = d; best = g.gear; }
+      }
+      this.dragGear = best;
+      return this.dragN;
+    }
+    setDragGear(index) {
+      const idx = clamp(Math.round(index), 0, DRAG_GEARS.length - 1);
+      this.dragGear = idx;
+      this.dragN = DRAG_GEARS[idx].n;
+      return DRAG_GEARS[idx];
+    }
+    adjustDrag(delta) {
+      return this.setDragGear((this.dragGear ?? 2) + (delta >= 0 ? 1 : -1));
+    }
+    speciesPool() {
+      let pool = this.method === 'lure' ? FISH.filter(f => !['deep','ray'].includes(f.shape) && f.id !== 'sardina_pilchardus') : FISH;
+      if (this.location === 'offshore') {
+        const heavy = pool.filter(f => f.kg >= 7.5 || f.archetype === 'runner' || f.archetype === 'acrobat');
+        if (heavy.length) pool = heavy;
+      } else if (this.location === 'harbor') {
+        const mid = pool.filter(f => f.kg >= 1.5 && f.kg <= 28);
+        if (mid.length) pool = mid;
+      }
+      return pool;
     }
     cast(power = null) {
       if (!['ready', 'caught', 'lost'].includes(this.phase)) return false;
-      const suitable=this.method==='lure'?FISH.filter(f=>!['deep','ray'].includes(f.shape)&&f.id!=='sardina_pilchardus'):FISH;
+      const suitable = this.speciesPool();
       const species = FISH.find(f => f.id === this.nextFishId) || suitable[Math.floor(this.random() * suitable.length) % suitable.length];
       const weight=species.kg*(.8+this.random()*.4);
       this.fish = { ...species, kg:Math.round(weight*10)/10 };
@@ -95,10 +159,15 @@
       Object.assign(this, { phase: 'casting', phaseTime: 0, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
         reason: '', biteAfter, arrivalBand, committed, paused: false, earlyStrikeWasLow: false,
-        jump: 0, jumpTime: -1, jumpCount: 0, jumpSerial: 0, washRisk: 0, fishPull: 0, nextJump: 3.2,
+        jump: 0, jumpTime: -1, jumpCount: 0, jumpSerial: 0, washRisk: 0, fishPull: 0,
+        nextJump: species.archetype === 'acrobat' ? 2.0 : 3.4,
         dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,
         floatDepth: 0, floatSide: 0, floatTilt: 0, biteStage: '', dashCount: 0, wasSurging: false, forcedRunTime:0, forcedRunChecked:false,
-        biteIndex: 0, biteElapsed: 0,runPlan:null,nextRunAt:.8,lastRunEnd:-Infinity,lineJerkLoad:0,lastHardJerk:-Infinity,
+        fishLane: 0, fishTargetLane: (rnd() < .5 ? -1 : 1) * (.45 + rnd() * .45), laneSwitchAt: 1.8 + rnd() * 1.4, counterAlign: 0,
+        reefDive: 0, reefDepth: 0, nextReefAt: 2.6 + rnd() * 1.6, reefEnd: 0,
+        bottomLock: species.archetype === 'bottom' ? .65 : 0, pumpWindow: 0, pumpSerial: 0, pumpLowSeen: false,
+        fightCue: '', sweetSpot: false, maxPull: 0,
+        biteIndex: 0, biteElapsed: 0,runPlan:null,nextRunAt: species.archetype === 'runner' ? .35 : .85,lastRunEnd:-Infinity,lineJerkLoad:0,lastHardJerk:-Infinity,
         jerkSeriesStart:0,jerkSeriesCount:0,jerkSeriesChecked:false });
       this.committed=this.bitePlan.some(stage=>stage.valid);
       this.lineHazard=0;this.hookHazard=0;
@@ -146,8 +215,10 @@
       const rawStrike=rawLift>.24&&(this.lastInputLift??0)<=.24||input.strike===true;
       this.lastInputLift=rawLift;
       const lift = clamp(Number.isFinite(input.lift) ? input.lift : 0, 0, 1);
+      const lean = clamp(Number.isFinite(input.lean) ? input.lean : 0, -1, 1);
       const rate = clamp(Number.isFinite(input.reelRate) ? input.reelRate : 0, 0, 6);
       this.lift += (lift - this.lift) * (1 - Math.exp(-dt * 12));
+      this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 10));
       this.reelRate = rate;
       if (this.phase === 'casting' && this.phaseTime > (this.method==='lure'?1.8:1.2)) {this.phase=this.method==='lure'?'retrieving':'waiting';this.phaseTime=0;}
       if(this.phase==='retrieving')this.stepLure(dt,previousLift,rate);
@@ -176,7 +247,8 @@
           else this.hook();
         }
       }
-      if (this.phase !== 'fight') {if(this.phase!=='retrieving'){this.efficiency=0;this.combo=false;}this.dragActive=false;this.lineOutRate=0;return;}
+      if (this.phase !== 'fight') {if(this.phase!=='retrieving'){this.efficiency=0;this.combo=false;}this.dragActive=false;this.lineOutRate=0;this.fightCue='';this.sweetSpot=false;return;}
+      const archetype = this.fish.archetype || 'light';
       this.updateRun();
       if (this.surge > .5 && !this.wasSurging) {
         this.dashCount++;
@@ -185,6 +257,7 @@
       }
       this.wasSurging = this.surge > .5;
       this.updateJump(dt);
+      this.updateArchetypeMechanics(dt, archetype, rate);
       // Low rod: 8 input turns per spool turn. Raised rod: near 1:1.
       const raised = this.cooperative?clamp((this.lift - .25) / .35, 0, 1):1;
       this.efficiency = .125 + .875 * raised;
@@ -192,14 +265,17 @@
       const output = turns * this.efficiency;
       this.turns += turns; this.spool += output;
       this.combo = (!this.cooperative||this.lift > .42) && rate > .15;
-      this.fishAction = this.jump > .05 ? '腾跃洗鳃' : this.surge > .4 ? (this.fish.dive > .6 ? '下潜冲刺' : this.fish.bursts > 1 ? '连续冲刺' : '爆发发力') : this.stamina < .25 ? '体力衰减' : '游走蓄力';
       // Weight affects game force independently of species temperament. These
       // values are gameplay Newton-like units, not measured fish biomechanics.
       const heavy=clamp((this.fish.kg-7)/21,0,1);
-      const massPull=9*Math.pow(Math.max(.1,this.fish.kg),.85)*(1+.72*heavy);
-      const peakPull=8+this.fish.power*10+massPull;
-      const remainingPull=.025+.975*this.stamina**1.27;
-      this.fishPull = (Math.min(peakPull*.22,this.dragN*.65)+peakPull*(this.surge*1.25+this.jump*.28)) * remainingPull;
+      const lightFish = archetype === 'light';
+      const massPull=10.5*Math.pow(Math.max(.1,this.fish.kg),.80)*(1+.62*heavy);
+      const peakPull=15+this.fish.power*14+massPull;
+      const remainingPull=.06+.94*this.stamina**1.22;
+      const divePull = this.reefDive * peakPull * .42;
+      const bottomPull = this.bottomLock * peakPull * .22;
+      this.fishPull = (Math.min(peakPull*.26,this.dragN*.68)+peakPull*(this.surge*1.28+this.jump*.32)+divePull+bottomPull) * remainingPull;
+      this.maxPull = Math.max(this.maxPull || 0, this.fishPull);
       this.dragN = clamp(this.dragN, 12, 68);
       this.dragActive = this.fishPull > this.dragN;
       // Reuse per-cast variation so a visual abrasion cannot change bite or line odds.
@@ -209,8 +285,10 @@
       }
       // Heavy fresh fish can genuinely outrun assisted retrieve during a burst.
       // Recovery gaps and fatigue still let the player regain that line.
-      const payoutCap=Math.min(8.5,.9+Math.sqrt(this.fish.kg)*(.65+heavy*.42));
-      this.lineOutRate = this.dragActive ? Math.min(payoutCap,Math.pow((this.fishPull - this.dragN) / this.dragN,.7)*(.8+this.fish.run*.65)*(1+heavy*.85)) : 0;
+      const payoutCap=Math.min(9.5,1.1+Math.sqrt(this.fish.kg)*(.72+heavy*.45));
+      const excessRatio = this.dragActive ? (this.fishPull - this.dragN) / this.dragN : 0;
+      const counterBrake = 1 - this.counterAlign * .22;
+      this.lineOutRate = this.dragActive ? Math.min(payoutCap,Math.pow(excessRatio,.68)*(.92+this.fish.run*.72)*(1+heavy*.82)*counterBrake) : 0;
       const payout = this.lineOutRate * dt;
       this.lineOut += payout; this.dragTurns += payout / .9;
       this.lineJerkLoad=Math.max(0,this.lineJerkLoad-dt);
@@ -225,54 +303,158 @@
         // initial hook-set is excluded by the fight-time gate above.
         if(repeated)this.lineHazard+=(.025+.017*heavy)*clamp(this.fishPull/this.dragN,.5,2.5);
       }
-      const target = Math.min(this.fishPull, this.dragN * 1.12) / this.lineStrength +
-        this.lift * .16 + rate * (.045 + .15 * (1 - raised)) + this.jump * .055+this.lineJerkLoad*.35;
-      this.tension += (target - this.tension) * (1 - Math.exp(-dt * 3.8));
-      const safe = this.tension < .84;
+      // Calibrated tension curve: real mid/heavy runs push tension into 65%–92% so drag & pacing matter.
+      const dragCapLoad = Math.min(this.fishPull, this.dragN * 1.26) / this.lineStrength;
+      const surgeTension = this.surge * (.08 + heavy * .11) + this.reefDive * .10 + this.bottomLock * .05;
+      const counterRelief = this.counterAlign * .085;
+      const jumpPenalty = this.jump > .12 && this.lift > .62 ? this.jump * .14 : this.jump * .04;
+      const target = clamp(dragCapLoad + this.lift * .14 + rate * (.06 + .14 * (1 - raised)) +
+        surgeTension + jumpPenalty + this.lineJerkLoad * .30 - counterRelief, .08, 1.08);
+      this.tension += (target - this.tension) * (1 - Math.exp(-dt * 4.2));
+      const safe = this.tension < .86;
+      this.sweetSpot = this.tension >= .42 && this.tension <= .82;
       this.strikeShock=Math.max(0,this.strikeShock-dt*1.4);
       const pace=this.fightPace;
       const trophy=this.trophyEndurance();
-      const enduranceScale=.155+.305*trophy+.14*heavy*(this.dashCount<2?1:0);
-      const endurance=(.8+Math.min(2,this.fish.kg/10))*(.75+this.fish.run*.22+this.fish.dive*.18)*enduranceScale;
-      const effort=(this.combo&&safe?.036/Math.sqrt(this.fish.power):.002)+(.027+.018*heavy)*this.surge;
+      const enduranceScale=(lightFish ? .12 : .155)+.09*trophy+.11*heavy*(this.dashCount<2?1:0);
+      const endurance=(.8+Math.min(1.8,this.fish.kg/11))*(.75+this.fish.run*.22+this.fish.dive*.18)*enduranceScale;
+      const sweetBonus = this.sweetSpot ? 1.35 : this.tension < .34 ? .72 : 1.0;
+      const counterBonus = 1 + this.counterAlign * .48;
+      const reefLockBonus = this.reefDive > .2 && this.lift > .58 ? .055 : 0;
+      const pumpBonus = this.pumpWindow > 0 ? .042 : 0;
+      const effort=(this.combo&&safe?.042*sweetBonus*counterBonus/Math.sqrt(this.fish.power):.006)+(.032+.024*heavy)*this.surge+reefLockBonus+pumpBonus;
       this.stamina = clamp(this.stamina - dt * pace*effort/endurance, 0, 1);
       // Assistance changes recovered line, never the sensed crank animation.
       const reserveRuns=this.reserveRuns();
-      const resisting=this.dragActive?1-heavy*.67:1;
-      const recoveryRatio=this.retrieveAssist*resisting;
+      const resisting=this.dragActive?1-heavy*.65:1;
+      const bottomDrag = this.bottomLock > .1 ? (this.pumpWindow > 0 ? 1.95 : 1 - this.bottomLock * .52) : (this.pumpWindow > 0 ? 1.35 : 1);
+      const recoveryRatio=this.retrieveAssist*resisting*bottomDrag*(1+this.counterAlign*.16);
       const nextDistance=this.distance-output*recoveryRatio*(.9+(1-this.stamina)*.6)/Math.sqrt(this.fish.power)+payout;
       // A fresh big fish within reach holds at the surface briefly before a
       // reserve run. Each reserve spends its existing stamina.
       const holding=reserveRuns>this.dashCount&&this.stamina>.34&&nextDistance<1.9;
       this.distance=clamp(nextDistance,holding?1.9:0,120);
-      if(holding&&!this.dragActive)this.fishAction='近岸蓄力';
-      // High rod plus winding during a head-shaking jump builds hook-loss risk.
-      // Lower the rod moderately (not completely slack) to cushion the landing.
-      const washing = this.jump > .15 && this.lift > .88 && rate > 1.8;
-      this.washRisk = clamp(this.washRisk + dt * (washing ? .8 * this.fish.leap : -.3), 0, 1.2);
+      this.updateFightActionAndCue(archetype, holding);
+      // High rod during an acrobatic head-shaking jump builds hook-loss risk.
+      // Lower the rod tip ("bow to the fish") to cushion the jump.
+      const highOnJump = this.jump > .15 && (this.lift > .68 && (archetype === 'acrobat' || rate > 1.5));
+      const washing = highOnJump || (this.jump > .15 && this.lift > .84 && rate > 1.6);
+      this.washRisk = clamp(this.washRisk + dt * (washing ? .85 * this.fish.leap : -.38), 0, 1.2);
       this.overload = this.tension > .92 ? this.overload + dt : Math.max(0, this.overload - dt * .8);
-      this.slack = this.lift < .08 && rate < .05 ? this.slack + dt : Math.max(0, this.slack - dt * 2);
+      this.slack = this.lift < .08 && rate < .05 && this.jump <= .1 ? this.slack + dt : Math.max(0, this.slack - dt * 2.2);
       // Accumulate exposure against one random survival threshold per cast.
-      // This does not roll a fresh fixed probability every animation frame.
-      const excess=Math.max(0,this.tension-.94)*6;
+      const excess=Math.max(0,this.tension-.92)*6.2;
       const forceRatio=this.fishPull/this.dragN;
       const opposedRun=clamp((forceRatio-1)/1.5,0,1);
-      const windingAgainstRun=opposedRun*(clamp((rate-1.1)/3.8,0,1)*.032+
-        heavy*clamp((rate-.85)/1.65,0,1)**2*(.020+.040*clamp((this.lift-.52)/.32,0,1)));
-      // Drag protects the line, but prolonged strong surges still carry risk.
-      // Tightening the brake reduces that margin; it never guarantees a snap.
-      const surgeShock=clamp(forceRatio-2,0,3)*(.00045+heavy*.0018*clamp((this.dragN-22)/26,0,1));
-      this.lineHazard+=dt*(excess*excess*.15+windingAgainstRun+surgeShock);
-      const shakeRisk=this.jump>.15?this.fish.leap*(washing?.85:.006):0;
-      const slackRisk=this.slack>1.5?.02+Math.pow(this.slack-1.5,2)*.03:0;
+      const windingAgainstRun=opposedRun*(clamp((rate-1.1)/3.6,0,1)*.036+
+        heavy*clamp((rate-.85)/1.65,0,1)**2*(.024+.042*clamp((this.lift-.52)/.32,0,1)));
+      const surgeShock=clamp(forceRatio-2,0,3)*(.00045+heavy*.0018*clamp((this.dragN-26)/26,0,1));
+      const reefAbrasion = this.reefDepth > .78 ? (this.reefDepth - .78) * 1.4 : 0;
+      this.lineHazard+=dt*(excess*excess*.16+windingAgainstRun+surgeShock+reefAbrasion);
+      const shakeRisk=this.jump>.15?this.fish.leap*(washing?.78:.005):0;
+      const slackRisk=this.slack>1.8?.02+Math.pow(this.slack-1.8,2)*.03:0;
       this.hookHazard+=dt*(shakeRisk+slackRisk);
-      if (this.forcedRunBreak(dt,rate)) this.lose('大鱼正在出线，高扬竿硬收使鱼线绷断了');
+      const minFightTime = lightFish ? 1.8 : 4.2;
+      if (this.reefDepth >= 1) this.lose('大鱼钻进礁缝磨断了鱼线；钻礁时要立刻高扬竿锁头');
+      else if (this.forcedRunBreak(dt,rate)) this.lose('大鱼正在出线，高扬竿硬收使鱼线绷断了');
       else if (this.jerkSeriesBreak()) this.lose('连续猛烈抽竿使鱼线绷断了');
-      else if (this.lineHazard>this.lineBudget) this.lose(this.clock-this.lastHardJerk<1?'猛烈抽竿的冲击使鱼线绷断了，下次缓一点':this.dragActive&&rate>1.8?'顶着鱼儿出线持续猛收，鱼线绷断了':'张力过大，鱼线绷断了；下次松些泄力、缓一缓');
-      else if (this.hookHazard>this.hookBudget) this.lose(this.slack>1.5?'鱼线松弛，鱼儿挣脱了鱼钩':'洗鳃时鱼钩被甩脱了');
-      else if (this.distance <= .45&&this.phaseTime>=4.5) {
+      else if (this.lineHazard>this.lineBudget) this.lose(this.clock-this.lastHardJerk<1?'猛烈抽竿的冲击使鱼线绷断了，下次缓一点':this.dragActive&&rate>1.8?'顶着鱼儿出线持续猛收，鱼线绷断了':'张力过大，鱼线绷断了；下次松一档泄力、缓一缓');
+      else if (this.hookHazard>this.hookBudget) this.lose(this.slack>1.8?'鱼线松弛，鱼儿挣脱了鱼钩':'洗鳃时鱼钩被甩脱了；鱼跃水时要压低竿尖');
+      else if (this.distance <= .45&&this.phaseTime>=minFightTime) {
         this.phase = 'caught'; this.phaseTime = 0;
         this.caught.push({ ...this.fish, turns: this.turns, time: this.clock });
+      }
+    }
+    updateArchetypeMechanics(dt, archetype, rate) {
+      const rnd = () => clamp(this.random(), 0, .999999);
+      // 1) Lateral run lane & counter-lean alignment (strongest for runners & acrobats)
+      const lateralStrength = archetype === 'runner' ? 1.0 : archetype === 'acrobat' ? .85 : archetype === 'light' ? .55 : .42;
+      if (this.phaseTime >= this.laneSwitchAt) {
+        const flip = this.fishTargetLane === 0 ? (rnd() < .5 ? -1 : 1) : -Math.sign(this.fishTargetLane);
+        const span = (.38 + rnd() * .62) * lateralStrength * (.4 + .6 * this.stamina);
+        this.fishTargetLane = flip * span;
+        this.laneSwitchAt = this.phaseTime + (archetype === 'runner' ? 2.1 : 3.0) + rnd() * 2.2;
+      }
+      // Player leaning opposite to fishLane pulls the fish back toward center.
+      const needCounter = Math.abs(this.fishLane) > .28;
+      const opposite = needCounter && Math.sign(this.lean) === -Math.sign(this.fishLane) ? Math.abs(this.lean) : 0;
+      this.counterAlign = needCounter ? clamp((opposite - .12) / .55, 0, 1) : 0;
+      const laneRate = (this.surge > .35 ? 1.35 : .68) * (1 - this.counterAlign * .55);
+      const targetLane = this.counterAlign > .3 ? this.fishTargetLane * (1 - this.counterAlign * .65) : this.fishTargetLane;
+      this.fishLane = clamp(this.fishLane + (targetLane - this.fishLane) * (1 - Math.exp(-dt * laneRate)), -1, 1);
+
+      // 2) Reef dive mechanic (groupers / napoleon / rockfish dive toward coral rocks)
+      if (archetype === 'reef' && this.stamina > .18) {
+        if (this.reefDive <= 0 && this.phaseTime >= this.nextReefAt) {
+          this.reefDive = 1;
+          this.reefEnd = this.phaseTime + 2.8 + rnd() * 1.8;
+        }
+        if (this.reefDive > 0) {
+          if (this.phaseTime >= this.reefEnd) {
+            this.reefDive = 0;
+            this.nextReefAt = this.phaseTime + 3.6 + rnd() * 2.4;
+          } else {
+            // High rod locks the fish's head up; low rod lets it plunge toward the reef!
+            if (this.lift >= .56) {
+              this.reefDepth = Math.max(0, this.reefDepth - dt * (.34 + (this.lift - .56) * .7));
+            } else {
+              const sink = (.28 + (.56 - this.lift) * .55) * (.60 + .40 * this.stamina);
+              this.reefDepth = clamp(this.reefDepth + dt * sink, 0, 1);
+            }
+          }
+        } else {
+          this.reefDepth = Math.max(0, this.reefDepth - dt * .25);
+        }
+      } else {
+        this.reefDive = 0;
+        this.reefDepth = Math.max(0, this.reefDepth - dt * .4);
+      }
+
+      // 3) Pump & Wind (especially rewarding on heavy bottom huggers like rays/halibut/cod)
+      this.pumpWindow = Math.max(0, this.pumpWindow - dt);
+      if (this.lift < .36) this.pumpLowSeen = true;
+      if (this.pumpLowSeen && this.lift > .66 && !this.dragActive && this.jump <= .1) {
+        this.pumpLowSeen = false;
+        this.pumpWindow = 1.45;
+        this.pumpSerial = (this.pumpSerial || 0) + 1;
+        this.bottomLock = Math.max(0, this.bottomLock - .55);
+        this.distance = Math.max(.45, this.distance - (.45 + .55 * (1 - this.stamina)));
+      }
+      if (archetype === 'bottom' && this.stamina > .2) {
+        const lockTarget = this.pumpWindow > 0 ? .08 : .45 + .45 * this.stamina;
+        this.bottomLock += (lockTarget - this.bottomLock) * (1 - Math.exp(-dt * (this.pumpWindow > 0 ? 5 : .8)));
+      } else {
+        this.bottomLock = Math.max(0, this.bottomLock - dt * 1.5);
+      }
+    }
+    updateFightActionAndCue(archetype, holding) {
+      if (this.jump > .12) {
+        this.fishAction = '腾跃洗鳃';
+        this.fightCue = 'jump';
+      } else if (this.reefDive > .2) {
+        this.fishAction = this.reefDepth > .55 ? '逼近礁底！' : '爆发钻礁';
+        this.fightCue = 'reef';
+      } else if (this.tension > .88) {
+        this.fishAction = this.dragActive ? '狂暴出线' : '全力抗衡';
+        this.fightCue = 'danger';
+      } else if (this.dragActive) {
+        this.fishAction = archetype === 'runner' ? '高速长冲' : this.fish.bursts > 1 ? '连续冲刺' : '爆发发力';
+        this.fightCue = Math.abs(this.fishLane) > .42 && this.counterAlign < .35 ? (this.fishLane < 0 ? 'lean-right' : 'lean-left') : 'run';
+      } else if (this.bottomLock > .48 && this.pumpWindow <= 0) {
+        this.fishAction = '贴底死沉';
+        this.fightCue = 'pump';
+      } else if (Math.abs(this.fishLane) > .45 && this.counterAlign < .35 && archetype !== 'light') {
+        this.fishAction = this.fishLane < 0 ? '向左横切' : '向右横切';
+        this.fightCue = this.fishLane < 0 ? 'lean-right' : 'lean-left';
+      } else if (holding) {
+        this.fishAction = '近岸蓄力';
+        this.fightCue = 'reel';
+      } else if (this.pumpWindow > 0) {
+        this.fishAction = '抬头松劲';
+        this.fightCue = 'reel';
+      } else {
+        this.fishAction = this.stamina < .25 ? '体力衰减' : '游走蓄力';
+        this.fightCue = 'reel';
       }
     }
     forcedRunBreak(dt,rate){
@@ -528,7 +710,7 @@
     reset() {
       this.last = null; this.seq = null; this.time = null; this.received = this.lastGood = -Infinity;
       this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
-      this.lift = 0; this.rate = 0; this.buttons = 0; this.ready = false;
+      this.lift = 0; this.lean = 0; this.rate = 0; this.buttons = 0; this.ready = false;
       this.reelCalibrated = false; this.rodCalibrated = false;
       this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];this.lastVector=null;
       this.rawLift=0;this.displayLift=0;this.strikeSerial=0;
@@ -606,6 +788,13 @@
         while(this.poseSamples.length && (now-this.poseSamples[0].time>580 || this.poseSamples.length>80))this.poseSamples.shift();
         const along = vector.reduce((s, v, i) => s + v * this.rodTangent[i], 0);
         const target = clamp(Math.asin(clamp(along,-1,1)) / this.rodSpan, 0, 1);
+        // Lateral roll/lean axis perpendicular to the calibrated lift plane.
+        const n=this.neutral, r=this.rodTangent;
+        const sx=n[1]*r[2]-n[2]*r[1], sy=n[2]*r[0]-n[0]*r[2], sz=n[0]*r[1]-n[1]*r[0];
+        const sn=Math.hypot(sx,sy,sz);
+        const sideDot=sn>.1?(vector[0]*sx+vector[1]*sy+vector[2]*sz)/sn:0;
+        const leanRaw=Math.abs(sideDot)<.12?0:clamp((sideDot-Math.sign(sideDot)*.12)/.50,-1,1);
+        this.lean += (leanRaw - this.lean) * (1 - Math.exp(-Math.max(.02, dt) * 14));
         // A pose received after an interruption is a new starting point,
         // not evidence that the player hooked a fish while offline.
         // A measured pose is useful at 8–10 Hz even when a packet is too
@@ -778,7 +967,7 @@
       return this.ready && now-this.received<350;
     }
   }
-  const api = { CastSwing, RodCalibration, FishingGame, FISH, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
+  const api = { CastSwing, RodCalibration, FishingGame, FISH, DRAG_GEARS, ARCHETYPE_INFO, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tide = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,7 +9,7 @@
   const motion = { rod: new MotionInput(), reel: new MotionInput({eitherDirection:true}) };
   const keys = new Set(), REEL_GESTURE = 'cone';
   let mode = 'keyboard', wheel = 0, lastTime = performance.now(), lastPhase = '', sound = true, uiTime = 0;
-  let lastButton = 0, visualTurns=0, reelOrigin=null, lastStrikeSerial=0,rodCaptureTask=null;
+  let lastButton = 0, lastTopButton = 0, visualTurns=0, reelOrigin=null, lastStrikeSerial=0,rodCaptureTask=null;
   let castHold=null,lastPointerCast=-Infinity,lcdTime=0;
   const swing = new Tide.CastSwing(), practiceSwing = new Tide.CastSwing();
   let practice = null, preferSingle = false;
@@ -320,6 +320,8 @@
     if (!m.ready) { swing.reset();castHold=null;return; }
     const down=m.buttons & 4, pressed=down && !lastButton, released=!down && lastButton;
     lastButton=down;
+    const topDown=m.buttons & 1, topPressed=topDown && !lastTopButton;
+    lastTopButton=topDown;
     // A short tap can arrive together with the very first pose, before
     // the first paint. Accept it on release, never from a held key on
     // reconnect or after a gap in an existing stream.
@@ -351,6 +353,11 @@
       if (!pressed || !$('tuning').hidden) return;
       startFishing();
       return; // starting and casting need separate presses
+    }
+    if (game.phase === 'fight' && !game.paused && topPressed) {
+      stepDrag(game.tension > .76 || game.dragActive ? -1 : (game.dragGear >= 4 ? -4 : 1));
+      lcdTime = -Infinity;
+      return;
     }
     if (game.paused || !['ready','caught','lost'].includes(game.phase)) { swing.reset(); return; }
     if (pressed) beginCast('motion', now);
@@ -412,7 +419,18 @@
       case 'retrieving': return [T('路亚', 'LURE'), T('收、抽、停', 'REEL TWITCH'), T('余线 ', 'LINE ') + g.distance.toFixed(0) + 'm'];
       case 'bite': return [T('鱼咬钩了！','FISH ON!'), T('现在扬竿','LIFT NOW'), T('向上抬！','LIFT THE TIP')];
       case 'waiting': case 'nibbling': return [T('观漂', 'WATCH FLOAT'), T('等待鱼讯', 'WAIT FOR BITE'), T('有口就扬竿', 'LIFT TO STRIKE')];
-      case 'fight': return [T('张力 ', 'TENSION ') + Math.round(g.tension * 20) * 5 + '%', T('余线 ', 'LINE ') + g.distance.toFixed(0) + 'm', g.jump > .1 ? T('放低竿尖', 'ROD DOWN') : g.dragActive ? T('出线 稳住', 'DRAG: HOLD') : g.tension > .9 ? T('缓一缓', 'EASE OFF') : mode === 'single' ? T('自动收线', 'AUTO REEL') : T('摇轮收线', 'REEL IN')];
+      case 'fight': {
+        const cue = g.fightCue;
+        const tip = cue === 'reef' ? T('钻礁! 抬竿', 'REEF! LIFT')
+          : cue === 'jump' ? T('洗鳃! 压竿', 'JUMP! LOW')
+          : cue === 'pump' ? T('贴底! 泵竿', 'PUMP UP')
+          : cue === 'lean-left' ? T('← 向左顶竿', '< LEAN LEFT')
+          : cue === 'lean-right' ? T('向右顶竿 →', 'LEAN RIGHT >')
+          : g.tension > .88 ? T('张力爆红!', 'EASE OFF!')
+          : g.dragActive ? T('出线 稳住', 'DRAG: HOLD')
+          : mode === 'single' ? T('自动收线', 'AUTO REEL') : T('摇轮收线', 'REEL IN');
+        return [T('张力 ', 'TENS ') + Math.round(g.tension * 20) * 5 + '% ' + (g.dragGear + 1) + '档', T('余线 ', 'LINE ') + g.distance.toFixed(0) + 'm', tip];
+      }
       case 'caught': return [T('鱼获', 'CAUGHT'), en ? 'NICE CATCH' : g.fish?.name || '', (g.fish?.kg || 0).toFixed(1) + ' kg'];
       default: return [T('跑鱼', 'LOST'), T('再来一竿', 'TRY AGAIN'), T('中键抛竿', 'MID KEY: CAST')];
     }
@@ -561,13 +579,28 @@
   $('cast').addEventListener('pointercancel',()=>{castHold=null;});
   $('pause').onclick = () => paused('准备好后继续。'); $('resume').onclick = resume;
   $('sound').onclick = () => { if(!sound||!mixer.context||mixer.context.state!=='running'){sound=true;mixer.setEnabled(true);armAudio();}else{sound=false;mixer.setEnabled(false);} };
-  $('drag-setting').oninput = e => { game.dragN = Number(e.target.value); $('drag-value').textContent = game.dragN + ' N'; };
+  function syncDragUI() {
+    $('drag-setting').value = String(game.dragN);
+    $('drag-value').textContent = game.dragN + ' N';
+    if ($('drag-gear-label')) $('drag-gear-label').textContent = T(`${game.dragGear + 1}档 · ${game.dragN}N`, `G${game.dragGear + 1} · ${game.dragN}N`);
+    if ($('drag-down')) $('drag-down').disabled = game.dragGear <= 0;
+    if ($('drag-up')) $('drag-up').disabled = game.dragGear >= Tide.DRAG_GEARS.length - 1;
+  }
+  function stepDrag(delta) {
+    game.setDragGear((game.dragGear ?? 2) + delta);
+    armAudio();
+    syncDragUI();
+  }
+  $('drag-setting').oninput = e => { game.setDragN(Number(e.target.value)); syncDragUI(); };
+  $('drag-down').onclick = () => stepDrag(-1);
+  $('drag-up').onclick = () => stepDrag(1);
+  syncDragUI();
   $('volume-setting').oninput = e => mixer.setVolume(Number(e.target.value) / 100);
   $('sound-test').onclick=async()=>{sound=true;$('sound').textContent='声音 · 开';mixer.setEnabled(true);const ok=await mixer.start();if(!ok){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}mixer.previewWater();$('audio-status').textContent=mixer.loadErrors.length?'部分录音加载失败，请重新打开游戏。':'正在试听近岸浪水声；若听不到，请检查电脑的声音输出设备。';};
-  $('drag-test').onclick=async()=>{sound=true;mixer.setEnabled(true);if(!await mixer.start()){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}$('audio-status').textContent=mixer.previewDrag()?'正在试听四秒连续卸力；强弱与实战的出线速度联动。':mixer.dragOmitted?'官网版不含卸力录音：该录音授权仅限非商业用途。':'卸力录音尚未准备好，请稍后重试。';};
+  $('drag-test').onclick=async()=>{sound=true;mixer.setEnabled(true);if(!await mixer.start()){$('audio-status').textContent='声音未启动：'+mixer.lastError;return;}$('audio-status').textContent=mixer.previewDrag()?T('正在试听四秒纺车轮卸力声；从轻慢出线到爆发尖啸随实战速度联动。','Previewing 4 s dynamic spinning-reel drag; pitch and rate track line-out speed.'):T('卸力音效尚未准备好，请稍后重试。','Drag audio is not ready yet.');};
   $('catalog').onclick = () => {
     if (!['ready','caught','lost'].includes(game.phase)) paused('图鉴关闭后点击继续。');
-    $('catalog-grid').innerHTML=Tide.FISH.map(f=>`<button data-fish="${f.id}"${game.nextFishId===f.id?' class="selected"':''}><span class="species-color" style="background:${f.back}"></span><strong>${f.name}</strong><small>${f.kg} kg 级</small><span>${f.style}</span></button>`).join('');
+    $('catalog-grid').innerHTML=Tide.FISH.map(f=>`<button data-fish="${f.id}"${game.nextFishId===f.id?' class="selected"':''}><span class="species-color" style="background:${f.back}"></span><strong>${f.name}</strong><div class="fish-meta"><span class="fish-stars">${'★'.repeat(f.difficulty)}${'☆'.repeat(5-f.difficulty)}</span><span class="fish-tag">${f.archetypeLabel}</span></div><small>${f.kg} kg 级</small><span>${f.style}</span></button>`).join('');
     $('fish-catalog').showModal();
   };
   $('close-catalog').onclick = () => $('fish-catalog').close();
@@ -583,8 +616,10 @@
     const code = event.code || (/^[a-z]$/i.test(event.key) ? 'Key' + event.key.toUpperCase() : event.key === ' ' ? 'Space' : event.key);
     if (event.target.tagName === 'SUMMARY' && ['Space','Enter'].includes(code)) return;
     if (code === 'KeyP' || code === 'Escape') { if (!event.repeat) game.paused ? resume() : paused('准备好后继续。'); return; }
+    if ((code === 'BracketLeft' || code === 'Minus') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(-1); return; }
+    if ((code === 'BracketRight' || code === 'Equal') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(1); return; }
     if (mode !== 'keyboard') return;
-    if (['Space', 'KeyR', 'Enter'].includes(code)) {
+    if (['Space', 'KeyR', 'Enter', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       event.preventDefault(); keys.add(code);
       if (code === 'Enter' && !event.repeat) beginCast('keyboard');
     }
@@ -679,7 +714,14 @@
     $('start').textContent = game.paused ? T('继续钓鱼','Resume') : T('开始钓鱼','Start fishing');
   }
   function renderUI(now) {
-    document.body.classList.toggle('line-danger',game.phase==='fight'&&game.tension>.9);
+    const fighting = game.phase === 'fight';
+    document.body.classList.toggle('line-danger',fighting&&game.tension>.88);
+    document.body.classList.toggle('drag-scream',fighting&&game.dragActive&&game.lineOutRate>1.4);
+    document.body.classList.toggle('tension-sweet',fighting&&game.sweetSpot);
+    document.body.classList.toggle('fight-reef',fighting&&game.fightCue==='reef');
+    document.body.classList.toggle('fight-jump',fighting&&game.fightCue==='jump');
+    document.body.classList.toggle('fight-counter',fighting&&(game.fightCue==='lean-left'||game.fightCue==='lean-right'));
+    document.body.classList.toggle('fight-pump',fighting&&game.fightCue==='pump');
     $('sound').textContent=!sound?'声音 · 关':mixer.context?.state==='running'?'声音 · 开':'声音 · 点击开启';
     if ($('setup').open) {
       renderSetup(now);
@@ -709,7 +751,8 @@
       $('fish-telemetry').hidden = game.phase !== 'fight';
       $('result').hidden = !['caught', 'lost'].includes(game.phase);
       if (game.phase === 'caught') {
-        $('result').innerHTML = `<h2>${game.fish.name}</h2><strong>${game.fish.kg.toFixed(1)} <span>kg</span></strong>`;
+        const stars = '★'.repeat(game.fish.difficulty || 1) + '☆'.repeat(5 - (game.fish.difficulty || 1));
+        $('result').innerHTML = `<h2>${game.fish.name}</h2><strong>${game.fish.kg.toFixed(1)} <span>kg</span></strong><div class="catch-meta">${stars} · ${game.fish.archetypeLabel || ''}</div>`;
       } else if (game.phase === 'lost') { $('result').innerHTML = `<small>潮来潮往</small><h2>与它暂别</h2><p>${game.reason}</p>`; }
       if (game.caught.length > $('fish-log').childElementCount) {
         const fish = game.caught.at(-1);
@@ -752,14 +795,42 @@
     $('performance').textContent = `${Math.round(scene.stats.fps)} FPS`;
     if(game.phase==='retrieving'){$('hint').textContent=game.lureProfile.name+' · '+game.lureAction;$('subhint').textContent=game.lureProfile.guide;$('status-badge').textContent=document.body.classList.contains('show-instruments')?'回收 '+game.distance.toFixed(0)+' m · 水深 '+game.lureDepth.toFixed(1)+' m':'随潮寻鱼';$('ratio-note').textContent='随饵的节奏收回余线。中鱼后配合扬竿遛鱼。';}
     if (game.phase === 'fight') {
-      $('hint').textContent = game.jump > .1 ? '洗鳃！稍降竿尖，缓冲甩头' : game.dragActive ? '正在冲刺出线，稳住别硬拔' : '控竿摇轮，趁回气收线';
-      $('status-badge').textContent = game.jump>.1?'放低竿尖':game.tension>.9?'缓一缓，线已绷紧':game.dragActive?'顺势放线':'慢收，稳住';
-    }
-    if (game.phase === 'fight' && mode === 'single' && game.jump <= .1 && !game.dragActive && game.tension < .9) {
-      $('hint').textContent = T('已上钩 · 稳住鱼竿，自动收线','Fish on · Hold steady, auto reeling');
-    }
-    if (mode === 'single' && game.phase === 'fight') {
-      $('subhint').textContent = game.tension >= .86 ? T('线绷紧了，暂停收线，稍降竿尖。','Line tight. Lower the tip to resume reeling.') : T('不用按键，鱼冲刺时会自动放慢。','Hands-free reeling slows down during a run.');
+      const cue = game.fightCue;
+      const hintMap = {
+        jump: T('洗鳃！压低竿尖缓冲甩头', 'Head shake! Drop the rod tip'),
+        reef: T('钻礁危险！立刻高扬竿锁头', 'Reef dive! Lift the rod high now'),
+        pump: T('鱼已贴底！先抬竿泵起，再趁势收线', 'Hugging bottom! Pump the rod up, then reel'),
+        'lean-left': T('鱼向右横切！向左压竿把鱼头掰回来', 'Running right! Lean the rod left to turn it'),
+        'lean-right': T('鱼向左横切！向右压竿把鱼头掰回来', 'Running left! Lean the rod right to turn it'),
+        danger: T('张力爆红！缓一缓或松一档泄力', 'Line critical! Ease off or lower drag'),
+        run: T('泄力正在出线！稳住竿身，等它回气', 'Drag screaming! Hold steady until it tires'),
+        reel: mode === 'single' ? T('稳住鱼竿，趁回气自动抢线', 'Hold steady, auto-reeling on recovery') : T('控竿摇轮，趁回气抢收余线', 'Reel steadily while it rests')
+      };
+      const badgeMap = {
+        jump: T('洗鳃！压低竿尖 ↓', 'Head shake! Tip down ↓'),
+        reef: T('钻礁！高扬竿锁头 ↑', 'Reef dive! Lift high ↑'),
+        pump: T('贴底！抬竿泵起 ↑', 'Bottom lock! Pump up ↑'),
+        'lean-left': T('← 向左压竿顶住', '← Lean rod left'),
+        'lean-right': T('向右压竿顶住 →', 'Lean rod right →'),
+        danger: T('张力爆红 · 松泄力！', 'Critical tension · Lower drag!'),
+        run: T('泄力出线 ' + game.lineOutRate.toFixed(1) + ' m/s · 稳住', 'Drag ' + game.lineOutRate.toFixed(1) + ' m/s · Hold'),
+        reel: game.pumpWindow > 0 ? T('泵竿成功！快收线', 'Good pump! Wind fast') : game.sweetSpot ? T('甜蜜张力 · 高效耗体', 'Sweet spot · Draining fast') : T('稳住节奏收线', 'Steady retrieve')
+      };
+      $('hint').textContent = hintMap[cue] || hintMap.reel;
+      $('status-badge').textContent = badgeMap[cue] || badgeMap.reel;
+      if ($('tension-note')) {
+        $('tension-note').textContent = game.tension > .88 ? T('危险！松一档泄力或停手', 'Danger! Lower drag or pause')
+          : game.sweetSpot ? T('甜蜜张力区 · 体力消耗加快', 'Sweet spot · Draining stamina fast')
+          : T('点击 − / + 或按 [ ] 实时调泄力', 'Tap − / + or [ ] to adjust drag');
+      }
+      if (mode === 'single') {
+        $('subhint').textContent = cue === 'reef' ? T('立刻抬高 P1，防止大鱼钻进礁缝磨断线。', 'Lift P1 high to keep it out of the reef.')
+          : cue === 'jump' ? T('立刻放低 P1 竿尖，缓冲空中甩头。', 'Lower P1 tip to cushion the jump.')
+          : cue === 'lean-left' || cue === 'lean-right' ? T('向反方向侧倾 P1 顶住鱼头，可更快消耗体力。', 'Tilt P1 opposite the run to turn the fish.')
+          : game.tension >= .86 ? T('张力太高，已暂停收线；可按 P1 上键或点 − 松泄力。', 'Line tight — auto reel paused. Loosen drag or ease off.')
+          : T('单柄自动收线，但需手动抬/压/左右顶竿应对鱼种习性。', 'Auto reel is on — lift, bow and lean P1 to counter the fish.');
+      }
+      syncDragUI();
     }
     $('rod-state').textContent = motionMode() ? (motion.rod.fresh(now) ? (motion.rod.rodCalibrated ? '体感在线 · 已校准' : '体感在线 · 待动作校准') : '等待体感数据') : '按住空格扬竿';
     $('reel-state').textContent = mode === 'dual' ? (motion.reel.fresh(now) ? (motion.reel.reelCalibrated ? '体感在线 · 已适应握姿' : '体感在线 · 摇轮自动适应') : '等待体感数据') : mode === 'single' ? T('单柄 · 自动收线','Single pad · Auto reel') : '按住 R 模拟摇轮';
@@ -780,8 +851,10 @@
     let input = { lift: 0, reelRate: 0 };
     let waitingForFrames = false;
     if (!$('setup').open && !$('fish-catalog').open && !$('locations').open) {
-      if (mode === 'keyboard') input = { lift: keys.has('Space') ? .76 : .02, reelRate: keys.has('KeyR') ? 1.4 : wheel };
-      else {
+      if (mode === 'keyboard') {
+        const lean = (keys.has('KeyD') || keys.has('ArrowRight') ? .85 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? .85 : 0);
+        input = { lift: keys.has('Space') ? .76 : .02, lean, reelRate: keys.has('KeyR') ? 1.4 : wheel };
+      } else {
         const fresh = motion.rod.fresh(now) && (!needsReel() || motion.reel.fresh(now));
         waitingForFrames = !fresh;
         if (!fresh && !game.paused && !['ready','caught','lost'].includes(game.phase)) {
@@ -791,7 +864,7 @@
             paused((role === 'rod' ? 'P1' : 'P2') + T(' 姿态数据暂停，请检查手柄。',' motion stopped. Check the controller.'));
           }
         }
-        input = { lift: fresh ? motion.rod.lift : 0, reelRate: fresh ? reelRate(now) : 0,strikeLift:fresh?motion.rod.rawLift:0,liftSpeed:fresh?motion.rod.liftVelocity:0,strike:fresh&&(motion.rod.strikeSerial||0)!==lastStrikeSerial };
+        input = { lift: fresh ? motion.rod.lift : 0, lean: fresh ? motion.rod.lean : 0, reelRate: fresh ? reelRate(now) : 0,strikeLift:fresh?motion.rod.rawLift:0,liftSpeed:fresh?motion.rod.liftVelocity:0,strike:fresh&&(motion.rod.strikeSerial||0)!==lastStrikeSerial };
         lastStrikeSerial=motion.rod.strikeSerial||0;
       }
       // Do not advance the bite clock or synthesize a downward movement on a brief gap.
