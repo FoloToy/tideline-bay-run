@@ -11,6 +11,15 @@
     "收线，也可以滚动鼠标滚轮。": "Hold to reel or scroll the mouse wheel.",
     "长按蓄力，松开抛竿。": "Hold to charge and release to cast.",
     "泄力越松，越容易出线。调得太紧，鱼线容易断。": "Loose drag lets the fish run. Too much drag may break the line.",
+    "泄力越松，越容易出线。调得太紧，鱼线容易断。遛鱼时也可随时调档。": "Loose drag lets the fish run. Tight drag risks a break. Adjust gears live while fighting.",
+    "左右压竿顶鱼。": "Lean left/right to counter runs.",
+    "实时调泄力。": "Adjust drag live.",
+    "张力过高时，松一档泄力": "Lower drag when tension runs high",
+    "轻快试探": "Light Fighter", "跃水洗鳃": "Leaper", "爆发钻礁": "Reef Diver", "贴底重物": "Bottom Hugger", "高速长冲": "Speed Runner",
+    "钻礁！高扬竿锁头 ↑": "Reef dive! Lift high ↑", "洗鳃！压低竿尖 ↓": "Head shake! Tip down ↓",
+    "贴底！抬竿泵起 ↑": "Bottom lock! Pump up ↑", "← 向左压竿顶住": "← Lean rod left", "向右压竿顶住 →": "Lean rod right →",
+    "张力爆红 · 松泄力！": "Critical tension · Lower drag!", "泵竿成功！快收线": "Good pump! Wind fast",
+    "甜蜜张力 · 高效耗体": "Sweet spot · Draining fast", "稳住节奏收线": "Steady retrieve",
     "03 / 扬竿": "03 / Strike", "立即扬竿": "Strike now",
     "听潮 · 深蓝之约 / 装备台": "Tide Call / Tackle",
     "右手控竿，左手摇轮。把操作留给双手，把目光留给海。连接与校准在下方完成，游玩时可点「参数」查看详细状态。": "Rod in your right hand, reel in your left. Pair and calibrate below. Tap Stats while fishing for live readings.",
@@ -108,6 +117,8 @@
     [/^([\d.]+) 圈\/s$/, "$1 turns/s"],
     [/^累计出线 ([\d.]+) m \/ 冲刺 (\d+) 次$/, "Line out $1 m / $2 runs"],
     [/^泄力出线 ([\d.]+) m\/s$/, "Drag paying out $1 m/s"],
+    [/^泄力出线 ([\d.]+) m\/s · 稳住$/, "Drag $1 m/s · Hold"],
+    [/^(\d+)档 · (\d+)N$/, "G$1 · $2N"],
     [/^实时拉力$/, "Live pull"]
   ];
   function translate(text) {

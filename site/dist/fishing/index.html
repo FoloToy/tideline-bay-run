@@ -22,7 +22,7 @@
     <div id="connection-note" class="connection-note">可先用键鼠体验完整玩法，再连接两台 Passport。</div>
   </aside>
 </main>
-<footer><div class="instruction"><span class="step-label" id="phase-label">01 / 抛竿</span><strong id="hint">海钓装备就绪</strong><p id="subhint">点击「抛竿」，开始今天的第一尾鱼。</p></div><button id="cast" class="primary">抛竿 <span>↗</span></button><button id="pause" class="pause" hidden aria-label="暂停钓鱼">暂歇</button><div id="fight-hud" class="fight-hud" hidden><div><span>鱼线张力 <b id="tension-text">22%</b></span><div class="tension-track"><i id="tension-bar"></i></div><small>张力过高时，松些泄力</small></div><div class="distance"><strong id="distance">24.0</strong><span>m · 余线</span></div><div class="stamina"><span>鱼儿体力</span><div class="bar"><i id="stamina-bar"></i></div></div></div></footer>
+<footer><div class="instruction"><span class="step-label" id="phase-label">01 / 抛竿</span><strong id="hint">海钓装备就绪</strong><p id="subhint">点击「抛竿」，开始今天的第一尾鱼。</p></div><button id="cast" class="primary">抛竿 <span>↗</span></button><button id="pause" class="pause" hidden aria-label="暂停钓鱼">暂歇</button><div id="fight-hud" class="fight-hud" hidden><div><span>鱼线张力 <b id="tension-text">22%</b></span><div class="tension-track"><i id="tension-bar"></i></div><small id="tension-note">张力过高时，松一档泄力</small></div><div class="drag-live" role="group" aria-label="实时泄力"><button id="drag-down" type="button" aria-label="调松泄力">−</button><span id="drag-gear-label">3档 · 32N</span><button id="drag-up" type="button" aria-label="调紧泄力">+</button></div><div class="distance"><strong id="distance">24.0</strong><span>m · 余线</span></div><div class="stamina"><span>鱼儿体力</span><div class="bar"><i id="stamina-bar"></i></div></div></div></footer>
 <div id="paused" class="pause-cover" hidden><strong>潮声未歇。</strong><span id="pause-reason">准备好，继续这一程。</span><button id="resume" class="primary">继续钓鱼</button><button id="restore-pad" hidden>检查手柄</button></div>
 <dialog id="setup" aria-labelledby="setup-title">
   <div class="play-title">
@@ -42,7 +42,7 @@
       </section>
     </div>
     <div class="tackle-panel">
-      <div id="tuning" hidden><div class="method-settings"><label>钓法<select id="fishing-method"><option value="float">阿波浮漂</option><option value="lure">路亚</option></select></label><label id="lure-field" hidden>路亚饵<select id="lure-choice"></select></label></div><p id="lure-guide">观察漂相，等有效吃口再扬竿打口。</p><div class="method-settings"><label>收线方式<select id="retrieve-style"><option value="direct">自由摇轮 · 无需同时扬竿</option><option value="cooperative">扬竿配合收线</option></select></label></div><div class="tackle-settings"><label>泄力阈值 <b id="drag-value">24 N</b><input id="drag-setting" type="range" min="12" max="68" value="24"></label><label>声音音量<input id="volume-setting" type="range" min="0" max="85" value="42"></label></div><p class="fine">泄力越松，越容易出线。调得太紧，鱼线容易断。</p>
+      <div id="tuning" hidden><div class="method-settings"><label>钓法<select id="fishing-method"><option value="float">阿波浮漂</option><option value="lure">路亚</option></select></label><label id="lure-field" hidden>路亚饵<select id="lure-choice"></select></label></div><p id="lure-guide">观察漂相，等有效吃口再扬竿打口。</p><div class="method-settings"><label>收线方式<select id="retrieve-style"><option value="direct">自由摇轮 · 无需同时扬竿</option><option value="cooperative">扬竿配合收线</option></select></label></div><div class="tackle-settings"><label>泄力阈值 <b id="drag-value">32 N</b><input id="drag-setting" type="range" min="12" max="68" value="32"></label><label>声音音量<input id="volume-setting" type="range" min="0" max="85" value="42"></label></div><p class="fine">泄力越松，越容易出线。调得太紧，鱼线容易断。遛鱼时也可随时调档。</p>
   <div class="audio-check"><button id="sound-test">试听浪声</button><button id="drag-test">试听卸力</button><span id="audio-status" role="status">声音从电脑当前选择的扬声器或耳机播放。</span></div>
 
         <details id="signal-details"><summary>连接诊断</summary><pre id="signal-log"></pre></details>
@@ -51,7 +51,7 @@
         <div class="mode-tabs" role="group" aria-label="输入模式">
           <button data-mode="single">体感手柄</button><button data-mode="keyboard">键鼠试玩</button>
         </div>
-        <section id="keyboard-setup"><p><kbd>空格</kbd> 按住扬竿，松开落竿。<kbd>R</kbd> 收线，也可以滚动鼠标滚轮。<kbd>Enter</kbd> 长按蓄力，松开抛竿。<kbd>P</kbd> 暂停。</p><p class="fine">这是玩法模拟，不能用于确认真实手柄已连接。</p></section>
+        <section id="keyboard-setup"><p><kbd>空格</kbd> 按住扬竿，松开落竿。<kbd>A</kbd><kbd>D</kbd> 左右压竿顶鱼。<kbd>R</kbd> 收线，也可以滚动鼠标滚轮。<kbd>[</kbd><kbd>]</kbd> 实时调泄力。<kbd>Enter</kbd> 长按蓄力，松开抛竿。<kbd>P</kbd> 暂停。</p><p class="fine">这是玩法模拟，不能用于确认真实手柄已连接。</p></section>
 
         <section id="motion-setup">
           <div id="rod-card">
