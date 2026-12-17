@@ -40,10 +40,22 @@ function controllers(){
   let index=window===window.top?0:1; // In the arcade P1 belongs to the parent.
   Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>pads[index++],getDevices:async()=>[]}});
 }
-async function pageFor(name,stage=10) {
+async function pageFor(name,stage=10,calibrated=stage>0) {
   const p=await browser.newPage({viewport:{width:1440,height:900}});
   p.setDefaultTimeout(12000);
   await p.addInitScript(controllers);
+  if(name==="magic" && stage>0){
+    // Map legacy test stage hints (3=expelliarmus lesson, 9=house, 10=enrolled) to local browser profile stages.
+    const localStage = stage===3 ? 7 : stage===9 ? 4 : stage;
+    await p.addInitScript(({localStage,calibrated})=>{
+      const profile={version:3,stage:localStage,seed:"Passport-AF32",legacySeed:null,wandSkipped:false,
+        house:localStage>=5?"tide":"",lessons:{},gripCalibrated:calibrated};
+      localStorage.setItem("folo_magic_profile_v3/guest",JSON.stringify(profile));
+      if(calibrated){
+        localStorage.setItem("folo_wand_grip_v2/Passport-AF32",JSON.stringify({ calibrated:true }));
+      }
+    },{localStage,calibrated});
+  }
   await p.route("**/api/session",r=>r.fulfill({json:{csrfToken:"local"}}));
   await p.route("**/api/motion/enrolments",r=>{
     const v=r.request().postDataJSON();
@@ -297,8 +309,8 @@ test("point at a mode and start in the lobby, then aim at each row of the house 
   try{
     await p.click("#link0");
     await p.waitForFunction(()=>pads[0].mode===2);
-    await aim(p,"[data-mode=duel]");
-    assert.equal(await p.getAttribute("[data-mode=duel]","aria-pressed"),"true");
+    await aim(p,"[data-mode=practice]");
+    assert.equal(await p.getAttribute("[data-mode=practice]","aria-pressed"),"true");
     await aim(p,"#btn-connect-wand");
     await p.waitForSelector(".house-banner");
     await aim(p,".house-banner[data-idx='0']");
@@ -581,13 +593,15 @@ test("fresh enrolment can use a short OK, release, tilt and OK without an uninte
     await p.evaluate(()=>{window.pitch=-90;});
     await p.waitForFunction(()=>__magic.state.gripPhase==="check");
     await p.evaluate(()=>tap());
+    await p.waitForSelector("#step-choosing",{timeout:3500});
+    await p.click("#btn-skip-wand");
     await p.waitForSelector("#step-lesson",{timeout:3500});
     assert.equal(await p.evaluate(()=>__magic.state.lesson.index),0);
   }finally{await p.close();}
 });
 
 test("independent raw grips survive a silent start, opposite directions and concurrent packets",async()=>{
-  const p=await pageFor("magic",0);
+  const p=await pageFor("magic",10,false);
   const writes=[];
   p.on("request",r=>{if(r.url().endsWith("/motion/enrolments"))writes.push(r.postDataJSON().action);});
   try{

@@ -219,6 +219,16 @@ async function run(){
     await game.locator("#rod-device").filter({hasText:"A12B"}).waitFor({timeout:10000});
     await p.waitForFunction(()=>others[0].slot===2&&!others[1].slot&&!others[2].slot,null,{timeout:5000});
     await switchGame("magic");
+    // Fresh browser must lock PK until the browser completes onboarding.
+    await game.locator("[data-mode=pvp][data-locked=true]").waitFor({timeout:9000});
+    // Mark browser onboarding complete (without pre-calibrating grips) to test returning 4-pad switching & calibration.
+    await p.evaluate(()=>{
+      localStorage.setItem("folo_magic_profile_v3/guest",JSON.stringify({
+        version:3,stage:10,seed:"Passport-A12B",legacySeed:null,wandSkipped:false,house:"tide",lessons:{},gripCalibrated:false
+      }));
+    });
+    await switchGame("badminton");
+    await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor({timeout:9000});
     assert.match(await game.locator("#mode-detail").innerText(),/校准.*P2|P2.*校准/);
     await game.locator("#btn-connect-wand").click();

@@ -13,9 +13,9 @@ window.MotionGames = (() => {
     {id: "fishing", released: 2026121116, updatedAt: 20261214220000, title: "听潮 · 深蓝之约", short: "钓鱼", page: "fishing/index.html", art: "fishing/cover.jpg",
      tags: ["仅支持 Motion 版", "海钓", "1–2 台手柄"], grip: "持竿 · 扬竿摇轮", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "向前或侧向甩竿，等咬钩提示亮起再扬竿。单柄自动收线，双柄用 P2 摇轮。"},
-    {id: "magic", released: 2026121123, updatedAt: 20261213223855, title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
+    {id: "magic", released: 2026121123, updatedAt: 20261217170000, title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
      tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "竖握 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "学习五行手势，挑战电脑，或用两支魔杖在同一台电脑上对决。"}
+     desc: "先校准并认领魔杖，学完五行手势后挑战电脑，或用两支魔杖在同一台电脑上对决。"}
   ].sort((first, second) => second.updatedAt - first.updatedAt);
   let started = false;
   function recordPlay() {

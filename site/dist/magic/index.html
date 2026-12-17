@@ -169,12 +169,16 @@
         <section id="step-choosing" class="play-panel panel hidden">
           <div id="choose-trials" class="wand-grid"></div>
           <h2 id="choose-line" aria-live="polite"></h2><p id="choose-sub"></p>
-          <button id="btn-try-wand" class="play-primary" data-en="Give it a wave">挥杖试试</button>
-          <button id="btn-stop-replay" class="play-secondary" hidden data-en="Back to my wand">返回我的魔杖</button>
+          <div class="panel-actions">
+            <button id="btn-try-wand" class="play-primary" data-en="Give it a wave">挥杖试试</button>
+            <button id="btn-skip-wand" class="play-secondary" hidden data-en="Skip wand ceremony">跳过选魔杖</button>
+            <button id="btn-stop-replay" class="play-secondary" hidden data-en="Back to my wand">返回我的魔杖</button>
+          </div>
         </section>
         <section id="step-house" class="play-panel panel hidden">
           <h2 data-en="Choose your house">选择你的学院</h2><p id="house-sub"></p>
           <div id="house-banners" class="house-banners"></div>
+          <button id="btn-skip-house" class="play-secondary" data-en="Skip · Use recommended house">跳过，用推荐学院</button>
         </section>
         <section id="step-wand-cert" class="play-panel panel hidden">
           <div class="wand-heading"><span id="wand-family"></span><span id="wand-seal"></span></div>

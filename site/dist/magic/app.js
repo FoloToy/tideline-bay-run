@@ -96,94 +96,106 @@
     lcdHoldUntil: 0
   };
   const tally = new window.MagicHouseTally();
-  let mode = window.MotionPadAccess?.device(1) ? "pvp" : "practice";
+  let profile = window.MagicEnrolment.load();
+  let mode = profile.stage >= 10 && window.MotionPadAccess?.device(1) ? "pvp" : "practice";
   let launchOnPair = false;
   let pairing = false;
-  let record = null;
-  let loadingPad = null;
-  let stageWrite = null;
-  let identityRevision = 0;
+
+  function isOnboarded() {
+    return profile.stage >= 10;
+  }
+
+  function isModeLocked(next) {
+    return !isOnboarded() && (next === "duel" || next === "pvp");
+  }
 
   function persist() {
-    if (pad1.connected) saveGrip(pad1,state.calibration);
+    if (pad1.connected) saveGrip(pad1, state.calibration);
   }
 
-  function clearPadProfile() {
-    identityRevision++;
-    record = loadingPad = stageWrite = null;
-    state.houseChosen = false;
-    state.wand = state.pendingWand = state.profile = null;
-    state.house = HOUSES[0];
-    state.calibration = new WandCalibration();
-    overlay.pointer.color = state.house.color;
-    state.mastered.clear();
-  }
-
-  function adopt(data) {
-    record = data;
-    state.lesson.results = { ...data.lessons };
+  function adoptProfile(next, render = true) {
+    profile = next;
+    state.lesson.results = { ...profile.lessons };
+    state.mastered = new Set(Object.keys(profile.lessons));
     state.profile = buildProfile();
-    state.pendingWand = data.stage >= 6 ? chooseWand(state.profile, data.sn, data.legacySeed) : null;
-    state.wand = data.stage >= 9 ? state.pendingWand : null;
-    state.houseChosen = data.stage === 10;
-    if (state.houseChosen) setHouse(houseById(data.house));
-    refreshLauncher();
+    const wand = profile.seed ? chooseWand({}, profile.seed, profile.legacySeed) : null;
+    state.pendingWand = wand;
+    state.wand = profile.stage >= 4 ? wand : null;
+    state.houseChosen = profile.stage >= 5 && !!profile.house;
+    setHouse(profile.house ? houseById(profile.house) : HOUSES[0]);
+    if (!isOnboarded() && mode !== "practice") mode = "practice";
+    if (render) refreshLauncher();
   }
 
-  function loadPad() {
-    const sn = padSN();
-    if (!sn) return Promise.resolve(null);
-    if (record?.sn === sn) return Promise.resolve(record);
-    if (loadingPad?.sn === sn) return loadingPad.promise;
-    clearPadProfile();
-    const rev = identityRevision;
+  function saveProfile(patch = {}) {
+    const next = window.MagicEnrolment.save({ ...profile, ...patch });
+    adoptProfile(next);
+    return next;
+  }
+
+  function ensureWandSeed() {
+    if (!profile.seed) {
+      saveProfile({ seed: padSN() || window.MagicEnrolment.makeBrowserSeed() });
+    }
+    if (!state.pendingWand) {
+      state.pendingWand = chooseWand({}, profile.seed, profile.legacySeed);
+    }
+    return state.pendingWand;
+  }
+
+  function loadPadGrip() {
+    const id = gripId(pad1);
+    if (!id) {
+      state.calibration = new WandCalibration();
+      return;
+    }
     let grip;
-    // Save grip separately by device. Recalibrating must never reset enrolment.
-    try { grip = JSON.parse(localStorage.getItem(GRIP_KEY + sn)); } catch (_) {}
+    // Save grip separately by device. Recalibrating must never reset browser enrolment.
+    try { grip = JSON.parse(localStorage.getItem(GRIP_KEY + id)); } catch (_) {}
     state.calibration = new WandCalibration(grip?.calibrated ? grip : null);
-    let legacy = {};
-    try {
-      const old = JSON.parse(localStorage.getItem("folo_magic_v2"));
-      if (old?.profile && old.house && tally.houseOf(sn) === old.house && (old.seed === sn || old.seed === pad1.deviceId)) {
-        const profile = old.profile;
-        legacy = { legacyHouse: old.house, legacySeed: chooseWand(profile, old.seed).seed };
-        if (byId(profile.best)) Object.assign(legacy, { legacySpell: profile.best, score: Math.round((profile.accuracy ?? 0.6)*100),
-          duration: Math.min(10000,Math.round(profile.duration || 900)), size: Math.min(360,Math.round(profile.size || 20)) });
-      }
-    } catch (_) {}
-    const promise = window.MagicEnrolment.update(sn, "open", legacy).then(data => {
-      if (rev !== identityRevision || padSN() !== sn) return null;
-      adopt(data);
-      return data;
-    }).finally(() => { if (rev === identityRevision) loadingPad = null; });
-    loadingPad = { sn, promise };
-    return promise;
   }
 
-  async function advance(stage, fields = {}) {
-    if (!record || record.sn !== padSN() || stageWrite) return null;
-    const operation = {}, rev = identityRevision, sn = record.sn;
-    stageWrite = operation;
-    const revision = stepRevision;
-    try {
-      const data = await window.MagicEnrolment.update(sn, "advance", { stage, ...fields });
-      if (rev !== identityRevision || sn !== padSN()) return null;
-      adopt(data);
-      if (revision !== stepRevision || $("game-room").hidden) return null;
-      if (!data.advanced) { resumeEnrolment(); return null; }
-      return data;
-    } catch (_) {
-      if (rev === identityRevision) setHud(T("入学进度还没确认。检查网络后，再按一次继续。", "Progress is awaiting confirmation. Check your connection and try again."));
-      return null;
-    } finally { if (stageWrite === operation) stageWrite = null; }
+  function syncPadContext() {
+    if (!pad1.connected) return;
+    loadPadGrip();
+    const sn = padSN();
+    if (sn && !profile.saved) {
+      const migrated = window.MagicEnrolment.tryMigrateLegacy(sn);
+      if (migrated) adoptProfile(migrated);
+    }
   }
 
-  function resumeEnrolment() {
-    if (record.stage === 0) { usePad = true; startGrip(); }
-    else if (record.stage <= 5) startLessons();
-    else if (record.stage <= 8) startChoosing();
-    else if (record.stage === 9) startHouse();
-    else openMode(mode);
+  const scopeReady = window.MagicEnrolment.resolveScope().then(scope => {
+    if (scope !== profile.scope && $("game-room").hidden) {
+      adoptProfile(window.MagicEnrolment.load(scope));
+      if (pad1.connected) syncPadContext();
+      if (!$("house-tally").classList.contains("hidden")) renderTally(tally.counts());
+    }
+    return scope;
+  });
+
+  function onboardingGripLabel() {
+    if (profile.stage < 4) return T("去选魔杖", "Meet your wand");
+    if (profile.stage === 4) return T("去选学院", "Choose a house");
+    return T("继续学魔法", "Continue lessons");
+  }
+
+  function resumeOnboarding() {
+    if (usePad && pad1.connected && !state.calibration.calibrated) {
+      startGrip(false, pad1, () => {
+        if (profile.stage === 0) saveProfile({ stage: 1, gripCalibrated: true });
+        else saveProfile({ gripCalibrated: true });
+        resumeOnboarding();
+      }, onboardingGripLabel());
+      return;
+    }
+    if (profile.stage === 0) {
+      saveProfile({ stage: 1 });
+    }
+    if (profile.stage <= 3) startChoosing();
+    else if (profile.stage === 4) startHouse();
+    else if (profile.stage <= 9) startLessons();
+    else showCert(false);
   }
 
   // Pad LCD: Chinese on the .cn site, English on .com (≤ 6 CJK or 18 ASCII per line).
@@ -286,16 +298,17 @@
   let releaseTimer = null;
   let lastSample = null;
   const strokeLog = [];
-  window.__magic = { state, strokeLog };
+  window.__magic = { state, strokeLog, get profile() { return profile; } };
 
   const pad1 = new window.MagicWandPad(0, {
     onState(link) {
+      if (link.connected) syncPadContext();
+      else if (link.phase === "error" || link.phase === "idle") state.calibration = new WandCalibration();
       refreshLauncher(link);
       $("bt-status").textContent = link.connected ? "" : link.message;
       if (link.connected) {
-        if (launchOnPair && $("game-room").hidden) launchMode(true);
-        else if ($("game-room").hidden) loadPad().catch(() => { $("bt-status").textContent = enrolUnavailable(); });
-        else if (state.view === "ceremony" && state.step === "grip") { state.gripPhase = "hold"; renderGrip(); }
+        if (launchOnPair && $("game-room").hidden) void launchMode(true);
+        else if (state.view === "ceremony" && state.step === "grip" && !$("game-room").hidden) { state.gripPhase = "hold"; renderGrip(); }
         else if (!$("game-room").hidden) refreshLcd();
       } else if (link.phase === "error" || link.phase === "idle") {
         if ($("lab-sheet").open) $("lab-sheet").close();
@@ -315,11 +328,6 @@
           if (state.step === "grip" && state.view === "ceremony") renderGrip();
           if (state.duel && !state.duel.finished) openSheet("pause");
           setHud(link.message);
-        }
-        if (record || loadingPad) {
-          if (state.view === "ceremony" && !$("game-room").hidden) toLobby();
-          clearPadProfile();
-          refreshLauncher(link);
         }
       }
     },
@@ -627,71 +635,112 @@
   });
 
   const modes = {
-    ceremony: [T("入学仪式", "Enrolment"), T("竖握校准 → 学五行手势 → 等魔杖选中你 → 选学院", "Calibrate your grip → learn the five gestures → meet your wand → choose a house"), T("开始入学", "Start enrolment")],
+    ceremony: [T("入学仪式", "Enrolment"), T("竖握校准 → 选魔杖（可跳过）→ 学习 5 招魔法，完成后解锁 PK", "Calibrate your wand → meet your wand (skippable) → learn five spells to unlock duels"), T("开始入学", "Start enrolment")],
     practice: [T("魔咒学习", "Spell lessons"), T("选五行中的一招，跟着光点练习手势。", "Pick an element and follow its trail to learn the gesture."), T("开始学习", "Start lessons")],
     duel: [T("电脑决斗", "Computer duel"), T("挑战三位出招习惯不同的学院对手。", "Challenge three academy rivals with different casting habits."), T("选择对手", "Choose opponent")],
     pvp: [T("双人 PK", "Two-player duel"), T("两支魔杖，同一台电脑。连接 1 号，再连接 2 号，同屏对决。", "Two wands, one screen. Connect player 1, then player 2 on this computer."), T("准备同屏对决", "Set up local duel")]
   };
-  const enrolUnavailable = () => T("暂时无法读取这台设备的入学记录。请联网后重试。", "Couldn't load this pad's enrolment. Check the connection and try again.");
 
   function pairStatus() {
-    if (!partner.connected) return T("连接 P2 后校准握杖方向，无需入学。", "Connect and calibrate wand 2. No enrolment needed.");
-    if (!secondGrip?.calibrated) return T("开始后先校准 P2 握杖方向，无需入学。", "Start to calibrate P2. No enrolment needed.");
+    if (!partner.connected) return T("连接 P2 后校准握杖方向即可对决。", "Connect and calibrate wand 2 to start.");
+    if (!secondGrip?.calibrated) return T("开始后先校准 P2 握杖方向。", "Start to calibrate P2.");
     return state.calibration.calibrated
       ? T("两支魔杖已校准，可以直接对决。", "Both wands calibrated. Ready to duel.")
       : T("P2 已校准。开始后校准 P1。", "P2 is ready. Start to calibrate P1.");
   }
 
+  function onboardingDetail() {
+    if (profile.stage === 0) {
+      return T("新用户请先完成入学：竖握校准 → 选魔杖（可跳过）→ 学习 5 招魔法，完成后即可进入电脑决斗与双人 PK。",
+        "New wizard: calibrate your wand → meet your wand (skippable) → learn 5 spells to unlock Computer Duel and Two-player Duel.");
+    }
+    if (profile.stage <= 4) {
+      return T("继续新手入学：完成选魔杖（可跳过）与 5 招魔法学习后，即可解锁电脑决斗与双人 PK。",
+        "Continue enrolment: finish wand selection (skippable) and 5 spell lessons to unlock duels.");
+    }
+    const done = Math.max(0, profile.stage - 5);
+    return T(`继续学习五行魔法（已完成 ${done} / ${ORDER.length} 招），学完即可解锁电脑决斗与双人 PK。`,
+      `Continue spell lessons (${done} / ${ORDER.length} done) to unlock Computer Duel and Two-player Duel.`);
+  }
+
   function refreshLauncher(link = pad1) {
     const busy = pairing || link.phase === "connecting";
+    const onboarded = isOnboarded();
+    if (!onboarded && mode !== "practice") mode = "practice";
     const connect = T("连接手柄", "Connect pad");
     const connecting = T("连接中…", "Connecting…");
     $("link0").dataset.phase = link.phase;
     $("link0").disabled = busy && !link.connected;
     $("pad-label").textContent = link.connected ? link.name || T("手柄已连接", "Pad connected") : busy ? connecting : connect;
     $("btn-connect-wand").disabled = busy && !link.connected;
-    $("btn-connect-wand").textContent = link.connected ? mode === "pvp"
-      ? partner.connected ? T("开始双人 PK", "Start local duel") : T("准备双人 PK", "Set up local duel")
-      : record && record.stage < 10 ? T("继续首次入学", "Continue enrolment") : modes[mode][2] : busy ? connecting : connect;
-    $("btn-mouse-start").textContent = screenPlay;
+    $("btn-connect-wand").textContent = link.connected
+      ? !onboarded
+        ? (!state.calibration.calibrated ? T("校准魔杖 · 开始入学", "Calibrate wand · Enrol") : T("继续入学", "Continue enrolment"))
+        : mode === "pvp"
+          ? partner.connected ? T("开始双人 PK", "Start local duel") : T("准备双人 PK", "Set up local duel")
+          : modes[mode][2]
+      : busy ? connecting : !onboarded ? T("连接魔杖 · 开始入学", "Connect wand · Enrol") : connect;
+    $("btn-mouse-start").textContent = !onboarded
+      ? (touch ? T("触屏试玩 · 开始入学", "Touch play · Enrol") : T("鼠标试玩 · 开始入学", "Mouse play · Enrol"))
+      : screenPlay;
     $("wand-help").hidden = $("wand-calibrate").hidden = !link.connected;
     $("wand-calibrate-p2").hidden = !link.connected || !partner.connected;
     $("wand-lab").hidden = $("wand-test").hidden = !DEBUG || !link.connected;
-    $("btn-view-cert").hidden = !(state.wand && state.houseChosen);
-    $("mode-detail").textContent = mode === "pvp" && link.connected
-      ? "P1 · " + link.name + "   /   P2 · " + (partner.connected ? partner.name : T("待连接", "Not connected"))
-        + "　" + pairStatus()
-      : modes[mode][1];
-    document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+    $("btn-view-cert").hidden = !(onboarded && state.wand);
+    $("mode-detail").textContent = !onboarded
+      ? onboardingDetail()
+      : mode === "pvp" && link.connected
+        ? "P1 · " + link.name + "   /   P2 · " + (partner.connected ? partner.name : T("待连接", "Not connected"))
+          + "　" + pairStatus()
+        : modes[mode][1];
+    const lockTag = T("需先入学", "Enrol first");
+    const lockHint = T("新用户请先完成校准、选魔杖和魔咒学习，即可解锁 PK。", "Complete wand calibration, selection and spell lessons first to unlock duels.");
+    document.querySelectorAll("[data-mode]").forEach(button => {
+      const locked = isModeLocked(button.dataset.mode);
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      if (locked) {
+        button.dataset.locked = "true";
+        button.dataset.lockTag = lockTag;
+        button.title = lockHint;
+      } else {
+        delete button.dataset.locked;
+        delete button.dataset.lockTag;
+        button.removeAttribute("title");
+      }
+    });
   }
 
   function openMode(next) {
+    if (!isOnboarded()) {
+      resumeOnboarding();
+      return;
+    }
     mode = next;
+    if (usePad && next !== "pvp" && pad1.connected && !state.calibration.calibrated) {
+      startGrip(false, pad1, () => openMode(next));
+      return;
+    }
     switchView(next === "pvp" ? "duel" : next);
+    if (next === "pvp" && usePad && partner.connected) void startPair();
   }
 
   async function launchMode(withPad) {
+    await Promise.race([scopeReady, new Promise(resolve => setTimeout(resolve, 700))]);
     launchOnPair = false;
     usePad = withPad;
-    if (mode === "pvp") {
-      if (withPad && !pad1.dual) {
+    if (withPad && pad1.connected) {
+      syncPadContext();
+      if (!pad1.dual) {
         $("bt-status").textContent = T("1 号手柄需要支持双轴体感，请更新默认固件。", "Update the default firmware on pad 1 for dual-axis motion.");
         return;
       }
-      // Same-screen guests never have to overwrite a profile or finish school.
-      if (!enterRoom()) return;
-      openMode(mode);
-      if (usePad && partner.connected) void startPair();
-      return;
-    }
-    if (pad1.connected) {
-      if (!padSN()) { $("bt-status").textContent = T("未读到手柄 SN，请重新连接。", "No pad serial found. Please reconnect."); return; }
-      try { if (!await loadPad()) return; }
-      catch (_) { $("bt-status").textContent = enrolUnavailable(); return; }
     }
     if (!enterRoom()) return;
-    if (record && record.stage < 10) resumeEnrolment();
-    else openMode(mode);
+    if (!isOnboarded()) {
+      resumeOnboarding();
+      return;
+    }
+    openMode(mode);
   }
 
   async function pair(thenPlay) {
@@ -718,7 +767,16 @@
   }
 
   document.querySelectorAll("[data-mode]").forEach(button => {
-    button.onclick = () => { mode = button.dataset.mode; launchOnPair = false; refreshLauncher(); };
+    button.onclick = () => {
+      if (isModeLocked(button.dataset.mode)) {
+        $("bt-status").textContent = T("新用户请先完成校准、选魔杖和魔咒学习，即可解锁 PK。", "Complete wand calibration, selection and spell lessons first to unlock duels.");
+        return;
+      }
+      mode = button.dataset.mode;
+      launchOnPair = false;
+      $("bt-status").textContent = "";
+      refreshLauncher();
+    };
   });
   $("link0").onclick = event => {
     AudioFX.unlock();
@@ -778,7 +836,7 @@
     usePad = true;
     startGrip(true,partner);
   };
-  function startGrip(fromLobby = false, link = pad1, next = null) {
+  function startGrip(fromLobby = false, link = pad1, next = null, nextLabel = "") {
     switchView("ceremony", true);
     const side = link === partner ? "P2" : "P1";
     gripSession = {link, side, fromLobby, next, lastKeys: link.keys || 0,
@@ -786,9 +844,12 @@
     aim.reset();
     $("grip-heading").textContent = side + " · " + T("竖握魔杖", "Hold upright");
     $("room-title").textContent = side;
-    $("btn-grip-next").textContent = next ? (link === partner && !state.calibration.calibrated
-      ? T("下一步 · 校准 P1","Next · Calibrate P1") : T("开始双人 PK","Start local duel")) :
-      fromLobby ? T("返回大厅", "Back to lobby") : T("开始学手势", "Start lessons");
+    $("btn-grip-next").textContent = nextLabel || (next ? (link === partner && !state.calibration.calibrated
+      ? T("下一步 · 校准 P1","Next · Calibrate P1")
+      : mode === "pvp" ? T("开始双人 PK","Start local duel")
+      : mode === "duel" ? T("进入电脑决斗","Enter computer duel")
+      : T("开始魔咒练习","Start spell practice")) :
+      fromLobby ? T("返回大厅", "Back to lobby") : onboardingGripLabel());
     state.step = "grip";
     state.gripPhase = "hold";
     state.flickPeak = state.rightHold = null;
@@ -974,13 +1035,19 @@
 
   async function completeGrip() {
     const g = gripSession;
-    if (!g || state.gripPhase !== "check" || !g.link.connected || stageWrite) return;
-    saveGrip(g.link,g.calibration);
+    if (!g || state.gripPhase !== "check" || !g.link.connected) return;
+    saveGrip(g.link, g.calibration);
     if (g.link === partner) secondGrip = g.calibration;
-    if (g.next) { g.next(); return; }
+    else state.calibration = g.calibration;
+    if (g.next) {
+      const next = g.next;
+      gripSession = null;
+      next();
+      return;
+    }
     if (g.fromLobby) { toLobby(); return; }
-    if (await advance(0)) startLessons();
-    else if (gripSession === g) $("grip-feedback").textContent = $("hud-text").textContent;
+    saveProfile({ stage: Math.max(profile.stage, 1), gripCalibrated: true });
+    resumeOnboarding();
   }
   $("btn-grip-next").addEventListener("click", completeGrip);
   $("btn-grip-redo").addEventListener("click", () => {
@@ -1012,7 +1079,8 @@
   function startLessons() {
     switchView("ceremony", true);
     state.step = "lesson";
-    state.lesson = { index: record.stage - 1, attempts: 0, results: { ...record.lessons } };
+    const index = Math.max(0, Math.min(ORDER.length - 1, profile.stage - 5));
+    state.lesson = { index, attempts: 0, results: { ...profile.lessons } };
     showStep("step-lesson");
     world.setCameraMode("practice");
     overlay.guideOffset = 0.08;
@@ -1023,7 +1091,7 @@
     const id = ORDER[state.lesson.index];
     const s = byId(id);
     $("lesson-steps").innerHTML = ORDER.map((sid, i) => {
-      const cls = i === state.lesson.index ? " active" : state.lesson.results[sid] ? " done" : "";
+      const cls = i === state.lesson.index ? " active" : (i < state.lesson.index || state.lesson.results[sid]) ? " done" : "";
       return `<span class="cal-pill${cls}">${byId(sid).icon} ${spellName(sid)}</span>`;
     }).join("");
     $("lesson-icon").textContent = s.icon;
@@ -1072,19 +1140,27 @@
     setHud(castHint());
   }
 
-  async function nextLesson() {
-    if (stageWrite) return;
+  function nextLesson() {
+    if (state.view !== "ceremony" || state.step !== "lesson") return;
     cancelStep();
-    const result = state.lesson.results[ORDER[state.lesson.index]];
-    const fields = result ? { score: Math.round(result.score * 100), duration: Math.min(10000, Math.round(result.duration)), size: Math.min(360, Math.round(result.size)) } : {};
-    const data = await advance(state.lesson.index + 1, fields);
-    if (!data) return;
-    state.lesson.index = data.stage - 1;
-    state.lesson.attempts = 0;
-    if (state.lesson.index >= ORDER.length) {
-      startChoosing();
+    const id = ORDER[state.lesson.index];
+    const result = state.lesson.results[id];
+    const lessons = { ...profile.lessons };
+    if (result) {
+      lessons[id] = {
+        score: result.score,
+        duration: Math.min(10000, Math.round(result.duration)),
+        size: Math.min(360, Math.round(result.size))
+      };
+    }
+    const nextStage = Math.max(profile.stage, 5 + state.lesson.index + 1);
+    saveProfile({ stage: Math.min(10, nextStage), lessons });
+    if (profile.stage >= 10) {
+      showCert(true);
       return;
     }
+    state.lesson.index = Math.max(0, Math.min(ORDER.length - 1, profile.stage - 5));
+    state.lesson.attempts = 0;
     renderLesson(true);
   }
 
@@ -1144,15 +1220,17 @@
   }
 
   function startChoosing(replay = false) {
-    if (!state.pendingWand || (replay && record?.stage !== 10)) return;
+    const wand = replay ? state.wand : ensureWandSeed();
+    if (!wand || (replay && !isOnboarded())) return;
     switchView("ceremony", true);
     state.step = "choosing";
-    const trial = state.trial = { ...trialPlan(state.pendingWand), replay,
-      index: replay ? 0 : record.stage - 6, busy: true, ready: false };
+    const trial = state.trial = { ...trialPlan(wand), replay,
+      index: replay ? 0 : Math.max(0, Math.min(2, profile.stage - 1)), busy: true, ready: false };
     showStep("step-choosing");
     world.setCameraMode("draw");
     world.resetTrials();
     $("btn-stop-replay").hidden = !replay;
+    $("btn-skip-wand").hidden = replay;
     $("btn-try-wand").hidden = false;
     AudioFX.speak("choose");
     presentTrial();
@@ -1205,17 +1283,14 @@
     trial.ready = false;
     $("btn-try-wand").disabled = true;
     const i = trial.index;
-    if (!trial.replay && !await advance(6 + i)) {
-      if (state.step === "choosing" && state.trial === trial) {
-        trial.busy = false;
-        $("btn-try-wand").disabled = false;
-      }
-      return;
+    if (!trial.replay) {
+      saveProfile({ stage: Math.max(profile.stage, i + 2) });
     }
     if (i === trial.winner) {
       // Keep the last case shut until the player's third wave. Give the
       // wand a moment to fly forward before the keeper announces the bond.
       $("btn-try-wand").hidden = true;
+      $("btn-skip-wand").hidden = true;
       $("choose-line").textContent = T("它在回应你……", "It hears you…");
       $("choose-sub").textContent = T("一道光从盒缝里透了出来。", "A ray of light slips through the lid.");
       setHud(T("魔杖醒了", "The wand awakens"));
@@ -1255,7 +1330,7 @@
     $("choose-line").textContent = T("是魔杖选择巫师，它选中了你", "It is the wand that chooses the wizard. And it has chosen you.");
     $("choose-sub").textContent = T(`「${L(wand.design.name)}」认出了你。`,
       `${L(wand.design.name)} has chosen you.`) + " " + L(wand.design.story);
-    setHud(state.profile.best ? L(wand.core.reason) : L(wand.title));
+    setHud(state.lesson.results[wand.coreId] ? L(wand.core.reason) : L(wand.title));
     lcd(["魔杖选中了你", wand.design.name.zh, wand.core.name.zh],
       ["THE WAND CHOSE YOU", wand.design.name.en.toUpperCase(), wand.core.name.en.toUpperCase()], 4000);
     afterStep(() => {
@@ -1266,7 +1341,27 @@
     }, 3700, AudioFX.speak("wand-chose-you"), 9000);
   }
 
+  function skipWandSelection() {
+    const trial = state.trial;
+    if (state.view !== "ceremony" || state.step !== "choosing" || trial.replay) return;
+    cancelStep();
+    AudioFX.stopVoice();
+    world.resetTrials();
+    const wand = ensureWandSeed();
+    const house = wand.house || HOUSES[0];
+    saveProfile({ stage: Math.max(profile.stage, 5), wandSkipped: true, house: house.id });
+    applyWand(wand, false);
+    const sn = padSN();
+    if (sn) {
+      tally.remember(sn, house.id);
+      void window.MagicEnrolment.syncHouseVote(sn, house.id).then(res => { if (res) tally.refresh(); });
+    }
+    persist();
+    startLessons();
+  }
+
   $("btn-try-wand").onclick = () => { AudioFX.unlock(); trialWave(); };
+  $("btn-skip-wand").onclick = () => { AudioFX.unlock(); skipWandSelection(); };
   $("btn-replay-wand").onclick = () => { AudioFX.unlock(); startChoosing(true); };
   $("btn-stop-replay").onclick = () => showCert(false);
 
@@ -1278,7 +1373,7 @@
     $("wand-seal").textContent = T("契印 ", "Bond ") + wand.seal.slice(0,4) + " · " + wand.seal.slice(4);
     $("wand-title").textContent = L(wand.design.name);
     $("wand-spec").textContent = L(wand.title) + " · " + L(wand.spec);
-    $("wand-persona").textContent = L(wand.design.story) + (state.profile.best ? " " + L(wand.core.reason) + T("。", ".") : "");
+    $("wand-persona").textContent = L(wand.design.story) + (state.lesson.results[wand.coreId] ? " " + L(wand.core.reason) + T("。", ".") : "");
     [["power", "stat-power"], ["precision", "stat-prec"], ["affinity", "stat-aff"]].forEach(([k, id]) => {
       $(id).style.width = `${wand.stats[k]}%`;
       $(`${id}-v`).textContent = wand.stats[k];
@@ -1286,7 +1381,7 @@
   }
 
   function showCert(announce = true) {
-    if (!record || record.stage !== 10) return;
+    if (!isOnboarded() || !(state.wand || state.pendingWand)) return;
     cancelStroke();
     AudioFX.stopVoice();
     applyWand(state.wand || state.pendingWand, true);
@@ -1295,7 +1390,7 @@
     state.step = "cert";
     showStep("step-wand-cert");
     showPlaque(state.wand);
-    setHud(T("这支魔杖记住了你。换到另一席，它也会跟着你。", "Your wand remembers you, even when you change seats."));
+    setHud(T("这支魔杖已保存在当前浏览器中，电脑决斗与双人 PK 已解锁。", "Your wand is saved in this browser. Computer and two-player duels are unlocked."));
     world.setCameraMode("wand_reveal");
     world.showRevealedWand(state.wand);
     world.setHouseGlow(hex(state.wand.core.aura));
@@ -1352,7 +1447,9 @@
   }
 
   function startHouse() {
-    if (record?.stage !== 9) return;
+    if (profile.stage !== 4) return;
+    ensureWandSeed();
+    applyWand(state.wand || state.pendingWand, false);
     switchView("ceremony", true);
     state.step = "house";
     state.houseBusy = false;
@@ -1366,9 +1463,9 @@
     world.showRevealedWand(state.wand);
     setHud(usePad ? T("光点对准学院徽章，按住中键 1 秒确认", "Aim at a crest and hold the middle key for 1 second") : T("点选一种学院颜色", "Tap a house colour"));
     $("house-sub").textContent = usePad
-      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章，按住中键直到光条走满。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and hold the middle key until the bar fills.`)
-      : padSN() ? T("点选你喜欢的学院颜色。手柄已连接，这次选择会计入学院人数。", "Tap your house colour. Your connected pad counts towards its house.")
-        : T("选一种喜欢的颜色。连接手柄后选择，才会计入学院人数。", "Choose a colour. To add your vote to the house roll, choose with a connected pad.");
+      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章，按住中键直到光条走满，之后开始学习魔咒。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and hold the middle key until the bar fills, then learn the spells.`)
+      : padSN() ? T("点选你喜欢的学院颜色，随后开始学习魔咒。手柄已连接，这次选择会计入学院人数。", "Tap your house colour, then start spell lessons. Your connected pad counts towards its house.")
+        : T("选一种喜欢的颜色，随后开始学习魔咒。你的魔杖与学院会保存在当前浏览器。", "Choose a colour, then start spell lessons. Your wand and house are saved in this browser.");
     $("house-banners").innerHTML = HOUSES.map((h, i) => `
       <button class="house-banner" data-idx="${i}" style="--house:${h.color}">
         <span class="house-crest">${h.crest}</span>
@@ -1398,24 +1495,38 @@
     lcd(["选择学院", `< ${h.name.zh} >`, "按住中键确认"], ["CHOOSE HOUSE", `< ${h.name.en.toUpperCase()} >`, "HOLD MID TO PICK"]);
   }
 
-  async function confirmHouse(idx) {
+  function confirmHouse(idx, immediate = false) {
     if (state.houseBusy) return;
     state.houseBusy = true;
-    const h = HOUSES[idx];
-    if (!await advance(9, { house: h.id })) { state.houseBusy = false; return; }
+    const h = HOUSES[idx] || HOUSES[0];
+    saveProfile({ stage: Math.max(profile.stage, 5), house: h.id });
     const sn = padSN();
-    tally.remember(sn, h.id);
-    tally.refresh();
+    if (sn) {
+      tally.remember(sn, h.id);
+      void window.MagicEnrolment.syncHouseVote(sn, h.id).then(res => { if (res) tally.refresh(); });
+    }
     persist();
+    if (immediate) {
+      AudioFX.stopVoice();
+      startLessons();
+      return;
+    }
     world.houseChosen(h.hex);
     [392, 523, 659, 784].forEach((f, n) => gameClock.setTimeout(() => AudioFX.playChime(f, 0.9, "sine", 0.09), n * 120));
     $("house-sub").textContent = sn
-      ? T(`欢迎加入${L(h.name)}！你的设备 ${sn} 已计入学院人数。`, `Welcome to ${L(h.name)}! Device ${sn} now counts for your house.`)
-      : T(`欢迎加入${L(h.name)}！（未连接设备，不计入人数）`, `Welcome to ${L(h.name)}! (No device, not counted)`);
+      ? T(`欢迎加入${L(h.name)}！接下来学习 5 招五行魔咒。`, `Welcome to ${L(h.name)}! Next, let's learn the five elemental spells.`)
+      : T(`欢迎加入${L(h.name)}！接下来学习 5 招五行魔咒。`, `Welcome to ${L(h.name)}! Next, let's learn the five elemental spells.`);
     lcd(["欢迎加入", h.name.zh, h.colorName.zh], ["WELCOME TO", h.name.en.toUpperCase(), h.colorName.en.toUpperCase()], 2500);
     renderTally(tally.counts(), h.id);
-    afterStep(showCert, 2200, AudioFX.speak("join-" + h.id));
+    afterStep(startLessons, 2200, AudioFX.speak("join-" + h.id));
   }
+
+  $("btn-skip-house").addEventListener("click", () => {
+    AudioFX.unlock();
+    const lean = state.wand?.house || HOUSES[0];
+    const idx = Math.max(0, HOUSES.findIndex(h => h.id === lean.id));
+    confirmHouse(idx, true);
+  });
 
   function renderTally(counts, pulseId) {
     const max = Math.max(...Object.values(counts));
@@ -1732,7 +1843,7 @@
     $("local-hint").hidden = !multiplayer;
     $("local-hint").textContent = usePad ? partner.connected
       ? pairStatus()
-      : T("1 号已连接。在同一台电脑上连接第 2 支魔杖，无需先入学。", "Player 1 is ready. Connect a second wand on this computer. No enrolment needed.")
+      : T("1 号已连接。在同一台电脑上连接第 2 支魔杖，校准 P2 方向后即可开战。", "Player 1 is ready. Connect a second wand on this computer and calibrate P2 to begin.")
       : T("想用两支魔杖？回到大厅，先连接 1 号魔杖。", "For two wands, connect wand 1 in the lobby first.");
     $("room-message").textContent = message;
   }
@@ -1887,11 +1998,9 @@
     renderEntry(T("正在检查两支魔杖的握姿…", "Checking both wand grips…"));
     try {
       // A slow or unreachable school service must not block local play.
-      const lookup = Promise.all([
-        firstSN ? loadPad().catch(() => null) : null,
-        sn ? window.MagicEnrolment.update(sn, "open").catch(() => null) : null
-      ]);
-      const [,data] = await Promise.race([lookup, new Promise(resolve=>setTimeout(()=>resolve([]),1500))]);
+      syncPadContext();
+      const lookup = sn ? window.MagicEnrolment.lookupPad(sn).catch(() => null) : Promise.resolve(null);
+      const data = await Promise.race([lookup, new Promise(resolve => setTimeout(() => resolve(null), 1500))]);
       if (view !== stepRevision || !partner.connected || generation !== partner.generation || !pad1.connected ||
           firstGen !== pad1.generation || state.view !== "duel" || state.duel || mode !== "pvp") return;
       const first = state.wand || chooseWand({}, firstSN || "guest-1");
@@ -2622,7 +2731,7 @@
     $("test-status").textContent = T("已试用方向修正 ","Previewing ") + degrees + T("° · 开始时自动居中，关闭可撤销","° · Auto-center on start. Close to discard.");
   };
   $("test-save").onclick = () => {
-    if (!checkGrip || !checkSheet.open || !pad1.connected || checkIndex !== checkSteps.length || !record) return;
+    if (!checkGrip || !checkSheet.open || !pad1.connected || checkIndex !== checkSteps.length) return;
     state.calibration = checkGrip;
     persist();
     checkSheet.close();
@@ -2667,6 +2776,7 @@
   }
 
   // ---------- Loop ----------
+  adoptProfile(profile, false);
   refreshLauncher();
   showStep("step-welcome");
   let prevTime = performance.now();
