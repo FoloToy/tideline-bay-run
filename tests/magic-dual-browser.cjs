@@ -59,8 +59,21 @@ async function run() {
       return route.fulfill({ status: 200, body: "" });
     });
     await page.goto(url + "?lang=zh");
+    // A brand-new browser must finish onboarding (calibration -> wand -> lessons) before PK,
+    // even when the server returns stage=10 for this physical pad SN.
+    assert.equal(await page.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await page.click("[data-mode=pvp]");
+    assert.match(await page.innerText("#bt-status"), /解锁 PK/);
     await page.click("#btn-connect-wand");
+    await grip(page, 1);
+    await page.waitForSelector("#step-choosing:visible");
+    await page.click("#btn-skip-wand");
+    for (let i = 0; i < 5; i++) {
+      await page.waitForFunction(n => window.__magic.state.step === "lesson" && window.__magic.state.lesson.index === n, i);
+      await page.click("#btn-lesson-skip");
+    }
+    await page.waitForSelector("#step-wand-cert:visible");
+    await page.click("#btn-cert-pvp");
     await page.waitForSelector("#btn-pvp-local:visible");
     assert.equal(await page.locator("#room-entry,#room-create,#room-code,#friends-heading").count(),0);
     assert.match(await page.innerText("#local-hint"),/同一台/);
@@ -70,7 +83,6 @@ async function run() {
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-pvp-local");
     await grip(page,2);
-    await grip(page,1);
     await page.waitForFunction(() => window.__magic.state.duel?.dual);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
     const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));
@@ -99,6 +111,7 @@ async function run() {
     await page.evaluate(() => wands[1].gatt.disconnect());
     await page.locator("#step-welcome").waitFor();
     assert(await page.evaluate(() => wands[0].gatt.connected));
+    await page.click("[data-mode=pvp]");
     await page.click("#btn-connect-wand");
     await page.click("#combat-live");
     await page.click("#btn-pvp-local");

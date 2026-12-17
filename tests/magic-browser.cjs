@@ -100,8 +100,19 @@ async function run() {
     assert(grid.width > 2858 * .9 && grid.height > 1428 * .7, JSON.stringify(grid));
     assert(Math.abs((await desktop.locator("#house-tally").boundingBox()).height - grid.height) < 2);
     assert(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await desktop.locator("[data-mode=practice]").click();
+    assert.equal(await desktop.getAttribute("[data-mode=duel]", "data-locked"), "true");
+    assert.equal(await desktop.getAttribute("[data-mode=pvp]", "data-locked"), "true");
+    await desktop.locator("[data-mode=duel]").click();
+    assert.match(await desktop.locator("#bt-status").textContent(), /解锁 PK/);
     await desktop.locator("#btn-mouse-start").click();
+    await desktop.locator("#step-choosing").waitFor();
+    await desktop.locator("#btn-skip-wand").click();
+    for (let i = 0; i < 5; i++) {
+      await desktop.waitForFunction(n => window.__magic.state.step === "lesson" && window.__magic.state.lesson.index === n, i);
+      await desktop.locator("#btn-lesson-skip").click();
+    }
+    await desktop.locator("#step-wand-cert").waitFor();
+    await desktop.locator("#btn-cert-practice").click();
     await assertLayout(desktop);
     assert((await desktop.locator("#world-canvas").boundingBox()).width > .65 * 2858);
     await desktop.setViewportSize({ width: 1280, height: 800 });
@@ -111,20 +122,34 @@ async function run() {
     assert(await desktop.locator("#practice-drawer").isVisible());
     await desktop.goBack();
     await desktop.locator("#step-welcome").waitFor();
+    assert.equal(await desktop.getAttribute("[data-mode=duel]", "data-locked"), null);
+    assert.equal(await desktop.getAttribute("[data-mode=pvp]", "data-locked"), null);
     await desktop.close();
 
     const phone = await browser.newPage({ viewport: { width: 390, height: 694 }, hasTouch: true, isMobile: true });
     phone.on("pageerror", error => errors.push(error.message));
     await phone.goto(url + "?lang=zh");
     assert.deepEqual(await phone.locator("[data-mode]").allTextContents(), ["魔咒学习", "电脑决斗", "双人 PK"]);
+    assert.equal(await phone.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await phone.locator("#btn-mouse-start").tap();
-    await phone.locator("#practice-drawer").waitFor();
+    await phone.locator("#step-choosing").waitFor();
+    await phone.locator("#btn-skip-wand").tap();
+    await phone.locator("#step-lesson").waitFor();
     await assertLayout(phone);
     await drawTouch(phone, true);
     assert.equal(await phone.evaluate(() => window.__magic.strokeLog.length), 0);
     await drawTouch(phone);
+    await phone.waitForFunction(() => window.__magic.state.lesson.index === 1, null, { timeout: 6000 });
+    for (let i = 1; i < 5; i++) {
+      await phone.waitForFunction(n => window.__magic.state.step === "lesson" && window.__magic.state.lesson.index === n, i);
+      await phone.locator("#btn-lesson-skip").tap();
+    }
+    await phone.locator("#step-wand-cert").waitFor();
+    await phone.locator("#btn-cert-practice").tap();
+    await phone.locator("#practice-drawer").waitFor();
     await phone.waitForFunction(() => window.__magic.state.mastered.has("stupefy"));
     await phone.locator("#room-back").tap();
+    assert(await phone.locator("#btn-view-cert").isVisible());
     await phone.locator("[data-mode=pvp]").tap();
     await phone.locator("#btn-mouse-start").tap();
     assert.equal(await phone.getAttribute("#combat-live","aria-pressed"), "true");
@@ -168,7 +193,7 @@ async function run() {
     await capture(phone, "academy-portrait");
     await phone.locator("#room-back").tap();
     await phone.locator("#btn-exit-room").tap();
-    assert(await phone.locator("#btn-view-cert").isHidden());
+    assert(await phone.locator("#btn-view-cert").isVisible());
     await phone.goto(url + "?lang=en");
     assert.equal(await phone.locator("#btn-mouse-start").textContent(), "Play by touch");
     await checkAudio(phone, "en-GB");

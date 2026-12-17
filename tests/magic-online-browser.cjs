@@ -55,16 +55,18 @@ async function enrol(page, house) {
   assert(await page.evaluate(() => window.__magic.state.calibration.calibrated));
   if (artifacts && !await page.evaluate(() => MotionI18n.isEn)) await page.screenshot({ path: path.join(artifacts, "grip-check.png") });
   await holdMiddle(page);
-  for (let i = 0; i < 5; i++) {
-    await page.waitForFunction(n => window.__magic.state.step === "lesson" && window.__magic.state.lesson.index === n, i);
-    await page.locator("#btn-lesson-skip").click();
-  }
+  await page.locator("#step-choosing").waitFor();
   for (let i = 0; i < 3; i++) await page.locator("#btn-try-wand").click();
   await page.waitForFunction(() => window.MagicAudio.voice.currentSrc.endsWith("/wand-chose-you.mp3") && window.MagicAudio.voice.currentTime > 0);
   if (await page.locator("html").getAttribute("lang") === "zh-CN" && !await page.evaluate(() => MotionI18n.isEn))
     assert.equal(await page.locator("#choose-line").textContent(), "是魔杖选择巫师，它选中了你");
   if (artifacts && !await page.evaluate(() => MotionI18n.isEn)) await page.screenshot({ path: path.join(artifacts, "wand-chooses.png") });
   await page.locator(".house-banner").nth(house).click();
+  await page.locator("#step-lesson").waitFor();
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction(n => window.__magic.state.step === "lesson" && window.__magic.state.lesson.index === n, i);
+    await page.locator("#btn-lesson-skip").click();
+  }
   await page.locator("#step-wand-cert").waitFor();
   return page.evaluate(() => window.__magic.state.wand);
 }
@@ -83,7 +85,7 @@ async function run() {
     for (const page of [host, guest]) page.on("pageerror", err => errors.push(err.message));
     const [wand, secondWand] = await Promise.all([enrol(host, 2), enrol(guest, 0)]);
     for (const page of [host, guest]) await page.locator("#btn-cert-pvp").click();
-    // Enrolment persists online. Duelling itself uses two local controllers.
+    // Enrolment persists per browser. Duelling itself uses two local controllers.
     for(const page of [host,guest]){
       await page.locator("#btn-pvp-local").waitFor();
       assert.equal(await page.locator("#room-create,#room-join,#room-code").count(),0);
@@ -97,14 +99,24 @@ async function run() {
     assert.deepEqual(await host.locator(".fighter .wand-name").allTextContents(),[wand.design.name.zh,secondWand.design.name.zh]);
     assert.equal(await host.evaluate(()=>__magic.state.duel.dual),true);
     assert.deepEqual(requests,[]);
-    const clean = await browser.newContext(options);
-    const other = await device(clean, hostSN, "zh");
-    await other.locator("#btn-connect-wand").click();
-    await other.locator("#practice-drawer").waitFor();
-    const restored = await other.evaluate(() => ({ wand: window.__magic.state.wand, house: window.__magic.state.house.id }));
+    // Same browser context restores saved wand, house and unlocked PK.
+    const sameBrowser = await device(a, hostSN, "zh");
+    sameBrowser.on("pageerror", err => errors.push(err.message));
+    assert.equal(await sameBrowser.getAttribute("[data-mode=duel]", "data-locked"), null);
+    await sameBrowser.locator("#btn-connect-wand").click();
+    await sameBrowser.locator("#practice-drawer").waitFor();
+    const restored = await sameBrowser.evaluate(() => ({ wand: window.__magic.state.wand, house: window.__magic.state.house.id }));
     assert.equal(restored.house, "grove"); assert.deepEqual(restored.wand, wand);
+    // A brand-new browser with empty cache MUST still calibrate, select wand (skippable) and learn spells even for hostSN.
+    const clean = await browser.newContext(options);
+    const fresh = await device(clean, hostSN, "zh");
+    fresh.on("pageerror", err => errors.push(err.message));
+    assert.equal(await fresh.getAttribute("[data-mode=duel]", "data-locked"), "true");
+    assert.equal(await fresh.getAttribute("[data-mode=pvp]", "data-locked"), "true");
+    await fresh.locator("#btn-connect-wand").click();
+    await fresh.locator("#step-grip").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Online enrolment, two enrolled local wands, no room requests and fresh-client restore passed.");
+    console.log("Browser-scoped enrolment, same-browser restore, fresh-browser calibration/onboarding gate and local dual wands passed.");
   } finally { await browser.close(); }
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });

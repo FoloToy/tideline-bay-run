@@ -33,7 +33,14 @@ p { line-height: 1.5; }
   min-height: 44px; border: 1px solid var(--mp-line); border-radius: var(--mp-r-sm);
   background: var(--mp-raised); color: var(--mp-text); font-weight: 650;
 }
-.mode-options button { padding: 8px; }
+.mode-options button { padding: 8px; position: relative; }
+.mode-options button[data-locked="true"] { opacity: .62; border-style: dashed; }
+.mode-options button[data-locked="true"]::after {
+  content: attr(data-lock-tag);
+  font-size: 11px; font-weight: 600; line-height: 1.2;
+  color: var(--mp-muted); padding: 1px 6px;
+  border-radius: 999px; border: 1px solid var(--mp-line); background: var(--mp-bg);
+}
 .mode-options [aria-pressed=true], .spell-item[aria-pressed=true] { background: var(--mp-accent-soft); color: var(--mp-accent); border-color: var(--mp-accent); }
 @media (hover: hover) {
   :is(.mode-options button, .spell-item, .box-pick, .rail-item, .quick-spell):hover:not(:disabled) { border-color: var(--mp-accent); }
