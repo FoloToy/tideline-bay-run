@@ -1,0 +1,4 @@
+{
+  "turns": ["left", "right", "right", "left", "left", "right"],
+  "scores": [1, 2, 3, 4, 5, 6]
+}
