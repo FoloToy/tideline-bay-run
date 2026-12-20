@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>倾斜点亮航标 · Beacon Pilot</title>
+  <script src="sdk/theme-sync.js"></script>
+  <script src="sdk/runtime.js"></script>
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+<main>
+  <header><b id="brand"></b><button id="home" hidden></button></header>
+  <div class="deck">
+    <section id="sea" aria-label="Beacon Pilot">
+      <div class="sun"></div><div class="cliffs"></div><div class="waves"></div>
+      <div class="beacon port">←</div><div class="beacon starboard">→</div>
+      <div id="boat"><i></i></div>
+      <div id="lights" aria-hidden="true"></div>
+    </section>
+    <section class="panel">
+      <div id="status" role="status"></div>
+      <div id="guide" role="img"></div>
+      <div aria-live="polite"><h1 id="cue"></h1><p id="tip"></p></div>
+      <div class="meter"><div id="fill"></div><i id="needle"></i></div>
+      <output id="readout"></output>
+      <div class="actions"><button id="pair"></button><button id="action"></button></div>
+      <div class="actions" id="touch" hidden><button id="left">←</button><button id="right">→</button></div>
+      <div class="actions"><button id="retry" hidden></button><button id="pause" hidden></button></div>
+    </section>
+  </div>
+</main>
+<script src="sdk/zero.js"></script>
+<script src="sdk/pad-access.js"></script>
+<script src="sdk/pad.js"></script>
+<script src="sdk/drive-tuning.js"></script>
+<script src="sdk/tilt.js"></script>
+<script src="round.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

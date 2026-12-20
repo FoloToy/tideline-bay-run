@@ -2,6 +2,10 @@
 
 海湾竞速是一款六车同场的网页体感赛车游戏。可以用 AI Passport 的陀螺仪转向、前压加速、回拉刹车，也支持键盘和触屏。当前体感专区使用 AI PASSPORT Motion 版默认固件的「体感手柄」。旧版赛车、羽球离线包的固件另见下文。
 
+## 开发与投稿体感游戏
+
+从 [AI Agent 体感游戏开发指南](kit/README.md) 开始，运行横握示例、接入已连接手柄、校准与练习、生成 ZIP，按 [通用验收表](kit/ACCEPTANCE.md) 自测后提交 [游戏 PR](.github/PULL_REQUEST_TEMPLATE/motion-game.md)。
+
 ## 试玩和开发
 
 在[下载页](https://github.com/FoloToy/tideline-bay-run/releases)获取离线试玩包，解压后用桌面 Chrome 或 Edge 打开 `Bay-Run.html`（赛车）或 `Tideline-Club.html`（羽球）。两款游戏都可在本机运行，手柄也在本机配对。用 iPad 玩羽球时，先在同一局域网的 Mac 运行包内的 `iPad球场.command`，再到 iPad 球场选择一至四人。

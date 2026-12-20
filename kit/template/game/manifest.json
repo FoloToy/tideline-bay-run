@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "beacon-pilot",
+  "version": "1.0.0",
+  "minRuntimeVersion": "1.0",
+  "entry": "index.html",
+  "cover": "cover.jpg",
+  "title": {"zh": "倾斜点亮航标", "en": "Beacon Pilot"},
+  "badge": {"zh": "倾斜 · 单人", "en": "Tilt · Solo"},
+  "description": {"zh": "左右压低手柄，让小船依次点亮六座航标。每次转向后都要回正。", "en": "Tilt left or right to light six beacons. Level your boat between turns."},
+  "cta": {"zh": "开始引航", "en": "Start sailing"},
+  "orientation": "auto",
+  "theme": "adaptive",
+  "pads": {"min": 0, "max": 1, "dualAxis": true, "grip": "landscape"},
+  "capabilities": ["ble-pad"]
+}

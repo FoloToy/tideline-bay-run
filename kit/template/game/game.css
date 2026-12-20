@@ -1,0 +1,47 @@
+:root{color-scheme:dark;--ink:#f5f8f5;--muted:#a4c3cd;--bg:#071520;--panel:#102534;--line:#294857;--key:#74efd2;--secondary:#1b3948;font:16px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+:root[data-theme=light]{color-scheme:light;--ink:#0a2533;--muted:#425d67;--bg:#e0eee9;--panel:#f8fcfa;--line:#c2d7d1;--key:#58e7bd;--secondary:#dceee9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+main{width:min(1030px,94vw);margin:auto;padding:3vh 0}
+header,.actions{display:flex;gap:10px;align-items:center}
+header{justify-content:space-between;padding:0 2px 14px;font-size:21px}
+.deck{display:grid;grid-template-columns:1.3fr 1fr;overflow:hidden;border-radius:24px;border:1px solid var(--line);background:var(--panel)}
+.panel{display:flex;flex-direction:column;justify-content:center;padding:clamp(18px,3vw,36px);gap:14px}
+#status,output{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.05em;color:var(--muted)}
+#guide{width:min(100%,250px);aspect-ratio:400/288;background-color:#143145;background-size:400% 300%;background-position:100% 100%;align-self:center;border-radius:14px}
+#guide[data-clip=grip]{background-image:url(sdk/grip.webp)}
+#guide[data-clip=left],#guide[data-clip=right]{background-size:400% 400%;background-position:100% 33.333%}
+#guide[data-clip=left]{background-image:url(sdk/left.webp)}
+#guide[data-clip=right]{background-image:url(sdk/right.webp)}
+h1{font-size:clamp(23px,2.5vw,32px);letter-spacing:-.03em;line-height:1.2;margin:0}
+p{margin:10px 0 0;color:var(--muted);font-size:16px;min-height:3em}
+button{background:var(--secondary);color:var(--ink);font:650 15px/1.25 system-ui;min-height:46px;border:0;border-radius:13px;cursor:pointer;padding:10px;touch-action:manipulation}
+button:focus-visible{outline:3px solid #f8a64e}
+button:hover{filter:brightness(1.1)}
+button:disabled{opacity:.55}
+.actions:has(>button:only-child[hidden]),.actions:not(:has(button:not([hidden]))){display:none}
+.actions button{flex:1}
+#pair,#action:not(:last-child),#pair[hidden]+#action,#touch button{background:var(--key);color:#0b2d2c}
+.meter{height:6px;background:var(--line);border-radius:5px;position:relative}
+#fill{background:#28bb98;height:100%;border-radius:5px}
+#needle{position:absolute;top:-4px;width:4px;height:14px;border-radius:3px;background:var(--ink)}
+#sea{position:relative;isolation:isolate;overflow:hidden;min-height:420px;background:linear-gradient(#112c50,#855488 27%,#ff907b 47%,#ffd581 55%,#3784a1 55.2%,#12345a 80%,#082137)}
+.sun{position:absolute;width:25%;aspect-ratio:1;bottom:44%;left:37.5%;border-radius:50%;background:#ffedbb;box-shadow:0 0 70px #ffcb63}
+.cliffs{position:absolute;inset:30% 0 40%;background:#21375c;clip-path:polygon(0 10%,18% 44%,22% 39%,39% 84%,54% 100%,75% 49%,82% 56%,93% 24%,100% 15%,100% 100%,0 100%)}
+.waves{position:absolute;inset:55% 0 0;background:repeating-linear-gradient(175deg,#16395049 0 4px,transparent 5px 17px),linear-gradient(transparent,#092646)}
+.waves:before{content:"";position:absolute;inset:0 35%;background:repeating-linear-gradient(0deg,#ffdb8eaa 0 2px,transparent 3px 11px);clip-path:polygon(30% 0,66% 0,100% 80%,0 80%)}
+#boat{position:absolute;left:42%;top:56%;width:16%;height:23%;transform-origin:50% 90%;transform:translateX(calc(var(--turn)*5%)) rotate(calc(var(--turn)*0.65deg));transition:transform .12s}
+#boat:before,#boat:after,#boat i{content:"";position:absolute;inset:0 53% 25% 0;background:#fbf7dc;clip-path:polygon(100% 0,100% 100%,0 91%)}
+#boat:after{inset:18% 0 25% 54%;background:#ff9e56;clip-path:polygon(0 0,100% 87%,0 100%)}
+#boat i{inset:78% -12% 0;background:#10223c;clip-path:polygon(0 0,100% 0,75% 100%,20% 100%)}
+.beacon{position:absolute;top:57%;width:14%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:#163453;color:#dbe5e9;box-shadow:0 0 0 3px #ffffff50;font:bold clamp(20px,3vw,44px) system-ui}
+.port{left:9%}.starboard{right:9%}
+[data-target=left] .port,[data-target=right] .starboard,#lights .lit{background:#94ffe0;color:#112e4c;box-shadow:0 0 32px #5af4ca}
+#lights{position:absolute;inset:auto 0 8%;display:flex;justify-content:center;gap:12px}
+#lights i{width:12px;height:12px;border-radius:50%;background:#ffffff4d}
+@media(max-width:740px){
+  main{padding:12px 0}header{font-size:18px}.deck{grid-template-columns:1fr}#sea{min-height:0;height:clamp(130px,25dvh,240px)}
+  .panel{gap:10px;padding:16px}#guide{width:min(162px,22dvh)}p{font-size:14px}.beacon{width:10%}.sun{width:18%;left:41%}
+}
+@media(prefers-reduced-motion:reduce){#boat{transition:none}}
