@@ -234,7 +234,11 @@
   function padStatus(role,now){
     const link=pads[role],m=motion[role];
     if(!linked(role))return ['connecting','reconnecting'].includes(link?.phase)?link.phase:'offline';
-    if(!m.fresh(now) || !m.ready)return 'waiting';
+    // Keep a completed setup visible across a single invalid packet. No stale
+    // sample can confirm a pose, cast or move the rod.
+    const betweenSamples = role==='rod' && $('setup').open && m.rodCalibrated &&
+      !rodCaptureTask && !m.ready && now-m.lastGood < 150;
+    if(!betweenSamples && (!m.fresh(now) || !m.ready))return 'waiting';
     if(role==='reel' && m.pendingFit)return 'settling';
     return (role==='rod'?m.rodCalibrated && !rodCaptureTask:m.reelCalibrated)?'ready':'calibrate';
   }
@@ -338,6 +342,7 @@
     } else if (link.boundId) {
       // A new link starts its sequence at zero even on a silent retry.
       link.boundId = null; stopPractice();
+      if (role==='reel' && !rodCaptureTask) window.CalibrationVoice?.stop();
       motion[role].reset();
       if (role === 'rod') { link.returning=true; cancelCalibration(); swing.reset(); lastButton = 0; castHold = null; }
       if (motionMode() && (role === 'rod' || needsReel()) && !['ready', 'caught', 'lost'].includes(game.phase)) {
@@ -372,6 +377,7 @@
     if (role === 'reel' && m.reelCalibrated && !reelWasCalibrated) {
       m.finishReelCalibration();
       rememberReel();
+      if ($('setup').open && !rodCaptureTask) window.CalibrationVoice?.say('ready',sound);
       if ($('setup').open) message(T('P2 已校准','P2 calibrated'));
       renderSetup(now);
     }
@@ -531,6 +537,7 @@
     try { localStorage.setItem(BINDINGS,JSON.stringify(savedBindings)); } catch {}
   }
   function cancelCalibration() {
+    window.CalibrationVoice?.stop();
     rodCaptureTask=null;
     deferredClick=0;
     motion.rod.pendingRodNeutral=null;
@@ -554,6 +561,7 @@
     if (!task || !$('setup').open || !$('tuning').hidden || document.hidden || MotionLessons.open) return;
     const step=pressed?task.confirm(rod,now):task.update(rod,now);
     if (step==='done') {
+      window.CalibrationVoice?.say('ready',sound);
       rodCaptureTask=null;
       saveBindings();
       message(T('✓ P1 鱼竿已校准','✓ P1 rod calibrated'));
@@ -583,6 +591,7 @@
     reelOrigin=null;
     previewStart=motion.reel.reelTurns;previewStop=-Infinity;
     motion.reel.beginReelCalibration(REEL_GESTURE);
+    window.CalibrationVoice?.say('reel',sound);
     message(T('沿收线方向连续画圈，校准完成后就能开始。','Keep circling the reel until the start button appears.'));
     renderSetup(performance.now());
   };
@@ -596,6 +605,7 @@
   $('skip-reel').onclick = () => { preferSingle = true; setMode('single'); saveBindings(); };
   document.querySelectorAll('.mode-tabs [data-mode]').forEach(b => b.onclick = () => { setMode(b.dataset.mode); saveBindings(); });
   function toggleTuning(open) {
+    if(open) window.CalibrationVoice?.stop();
     $('tuning').hidden = !open;
     $('quick-setup').hidden = open;
     $('more-settings').setAttribute('aria-expanded',String(open));
@@ -695,7 +705,7 @@
   $('cast').addEventListener('pointerup',event=>{event.preventDefault();lastPointerCast=performance.now();releaseCast('pointer');});
   $('cast').addEventListener('pointercancel',()=>{castHold=null;});
   $('pause').onclick = () => paused('准备好后继续。'); $('resume').onclick = resume;
-  $('sound').onclick = () => { if(!sound||!mixer.context||mixer.context.state!=='running'){sound=true;mixer.setEnabled(true);armAudio();}else{sound=false;mixer.setEnabled(false);} };
+  $('sound').onclick = () => { if(!sound||!mixer.context||mixer.context.state!=='running'){sound=true;mixer.setEnabled(true);armAudio();}else{sound=false;window.CalibrationVoice?.stop();mixer.setEnabled(false);} };
   function syncDragUI() {
     $('drag-setting').value = String(game.dragN);
     $('drag-value').textContent = game.dragN + ' N';
@@ -781,6 +791,14 @@
     $('rod-card').hidden = needsReel() && ready;
     $('reel-card').hidden = !needsReel() || !ready;
     const cue=task && rod.recent(now) ? task.cue(rod) : 'wait';
+    if (task && $('setup').open && $('tuning').hidden) {
+      // A brief wobble during the press must not interrupt a spoken instruction.
+      const pose = cue==='wait' || cue==='record' ? null :
+        ({edge:'rod-edge', high:'rod-lower', retry:'rod-retry'})[cue] || (lifted?'rod-lift':'rod-level');
+      if (task.prompt!==pose) { task.prompt=pose; task.promptSince=now; }
+      if (cue==='wait') window.CalibrationVoice?.stop();
+      if (pose && now-task.promptSince>=220) window.CalibrationVoice?.say(pose,sound);
+    }
     $('rod-steps').hidden=!task || !$('tuning').hidden;
     if (task && $('step-lift').getAttribute('aria-current')!==(lifted?'step':'false')) {
       $('step-level').textContent=(lifted?'✓  ':'1  ')+T('平握','Level');
