@@ -148,23 +148,39 @@
     }
 
     guideBox() {
-      const size = Math.min(this.w * .52, this.h * .58, 260);
-      const cx = this.w * (.43 + this.guideOffset), cy = this.h * .5;
-      return { size, cx, cy, bx: cx - size/2, by: cy - size/2 };
+      return WandOverlay2D.guideBox(this.w,this.h,this.guideOffset);
     }
 
-    // A press picks up the pen at the first guide node. Only the visual
-    // marker eases near the edges. Recognition still uses unclipped angles.
-    penPosition(start, tilt) {
-      const {size,bx,by} = this.guideBox();
-      const anchor = root.MagicGesture.GUIDES[this.guideSpellId]?.[0] || {x:.5,y:.5};
-      const axis = (origin,delta,total) => {
-        const room = Math.max(1, (delta < 0 ? origin : total-origin) - 12);
-        const d = Math.abs(delta)*size/32, linear = room*.65;
-        const travel = d <= linear ? d : linear + (room-linear)*Math.tanh((d-linear)/(room-linear));
-        return (origin + Math.sign(delta)*travel) / total;
+    static guideBox(w,h,offset) {
+      // Match a typical 24° sweep between the guide's 12% and 88% dots.
+      const size = Math.min(w,h) * .75;
+      const cx = w * (.43 + offset), cy = h * .5;
+      return { size, bx: cx - size/2, by: cy - size/2 };
+    }
+
+    // The guide picks the starting dot only. Use the same CSS pixels per
+    // degree on both axes. Do not refit earlier points to the stroke bounds.
+    static penProjector(w,h,spellId,offset,start) {
+      const {size,bx,by} = WandOverlay2D.guideBox(w,h,offset);
+      const anchor = root.MagicGesture.GUIDES[spellId]?.[0] || {x:.5,y:.5};
+      const pixelsPerDegree = Math.min(w,h)/42;
+      const axis = (origin,total) => {
+        const inset = Math.min(12,total*.04);
+        return delta => {
+          const room = (delta < 0 ? origin : total-origin) - inset;
+          if (room<=0) return origin/total;
+          const d = Math.abs(delta)*pixelsPerDegree, linear = room*.78;
+          const travel = d <= linear ? d : linear + (room-linear)*Math.tanh((d-linear)/(room-linear));
+          return (origin + Math.sign(delta)*travel)/total;
+        };
       };
-      return { x:axis(bx+anchor.x*size,tilt.x-start.x,this.w), y:axis(by+anchor.y*size,tilt.y-start.y,this.h) };
+      const x=axis(bx+anchor.x*size,w), y=axis(by+anchor.y*size,h);
+      return p=>({x:x(p.x-start.x), y:y(p.y-start.y)});
+    }
+
+    penPath(path) {
+      const project=WandOverlay2D.penProjector(this.w,this.h,this.guideSpellId,this.guideOffset,path[0]);
+      return path.map(project);
     }
 
     drawGuide(ctx, w, h, spellId) {
@@ -172,19 +188,12 @@
       const spell = root.MagicCatalog.byId(spellId);
       if (!pts || !spell) return;
 
-      const {size,cx,cy,bx,by} = this.guideBox();
+      const {size,bx,by} = this.guideBox();
 
       ctx.save();
-      // Faint astrolabe guide circle
-      ctx.strokeStyle = "rgba(226, 190, 120, 0.22)";
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.arc(cx, cy, size * 0.56, 0, Math.PI * 2);
-      ctx.stroke();
-
       // Dashed luminous guide polyline
       ctx.strokeStyle = spell.color;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = this.pointer.active ? .34 : .62;
       ctx.lineWidth = 3.5;
       ctx.setLineDash([8, 8]);
       ctx.lineCap = "round";

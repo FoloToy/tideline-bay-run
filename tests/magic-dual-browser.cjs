@@ -50,14 +50,24 @@ async function run() {
     const errors = [], starts = [];
     page.on("pageerror", error => { errors.push(error.message); console.log(error.message); });
     await page.addInitScript(mockWands);
+    await page.addInitScript(()=>{
+      window.gripCalls=[];
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(...args){
+        if(this.src.includes("/voices/zh/grip"))gripCalls.push(this.src.split("/").pop());
+        return play.apply(this,args);
+      };
+    });
     await page.route("**/api/session", route => route.fulfill({ json: { csrfToken: "local" } }));
     await page.route("**/api/motion/enrolments", route => route.fulfill({ json: {
       sn: route.request().postDataJSON().sn, stage: 10, house: "tide", lessons: {}
     } }));
-    await page.route("**/motion-games/started/*", route => {
-      starts.push([new URL(route.request().url()).pathname, route.request().headers()["x-motion-start"]]);
-      return route.fulfill({ status: 200, body: "" });
+    // Chrome can dispatch keepalive requests outside Playwright's route handler.
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/motion-games/started/")) starts.push([path, request.headers()["x-motion-start"]]);
     });
+    await page.route("**/motion-games/started/*", route => route.fulfill({ status: 200, body: "" }));
     await page.goto(url + "?lang=zh");
     // A brand-new browser must finish onboarding (calibration -> wand -> lessons) before PK,
     // even when the server returns stage=10 for this physical pad SN.
@@ -83,6 +93,8 @@ async function run() {
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-pvp-local");
     await grip(page,2);
+    const prompts=["grip.mp3","grip-right.mp3","grip-ready.mp3"];
+    assert.deepEqual(await page.evaluate(()=>gripCalls),[...prompts,...prompts]);
     await page.waitForFunction(() => window.__magic.state.duel?.dual);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
     const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));

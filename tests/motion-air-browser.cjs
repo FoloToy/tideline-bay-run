@@ -1032,13 +1032,16 @@ for (const lang of ["zh","en"]) test("wand rate is confirmed on the wire and rev
       await p.setViewportSize({width,height:width>600?900:800});
       const el=p.locator(".wand-rate:visible");
       await el.scrollIntoViewIfNeeded();
-      const b=await el.boundingBox();
-      assert(await el.evaluate(el=>{
-        const active=el.querySelector('[aria-pressed="true"]');
+      // Wait for the responsive layout and the selected-button transition to settle.
+      await p.waitForFunction(()=>{
+        const el=[...document.querySelectorAll(".wand-rate")].find(node=>node.getClientRects().length);
+        const active=el?.querySelector('[aria-pressed="true"]');
+        if(!active)return false;
         const rect=active.getBoundingClientRect();
         return getComputedStyle(active).backgroundColor!==getComputedStyle(el.querySelector('[aria-pressed="false"]')).backgroundColor &&
           active.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
-      }));
+      },null,{timeout:2000});
+      const b=await el.boundingBox();
       assert(b.x>=0 && b.x+b.width<=width+1, JSON.stringify(b));
       if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/rate-"+lang+"-"+width+".png"});
     }
@@ -1067,3 +1070,161 @@ test("a legacy pad ignores the extension and stays on 25 Hz",async()=>{
     assert.equal(await p.evaluate(()=>pads[0].mode),3);
   }finally{await p.close();}
 });
+
+async function connectTimedWand(p) {
+  await p.evaluate(()=>{
+    const pad=pads[0];
+    pad.raw=pad.timed=true;
+    let tick=0;
+    window.playWandFrame=(speed=0,keys=0,elapsed)=>{
+      const hz=pad.hz;
+      if(pad.mode!==3 || !pad.gatt.connected)return;
+      // 25 degrees to the right of vertical when the button goes down.
+      const raw=[6,0,0,906,906>>8,423,423>>8,speed,speed>>8,0,0,0,0,keys,1];
+      tick+=elapsed ?? (hz===50?20:40);
+      if(hz)raw.push(hz,tick,tick>>8,tick>>16,tick>>24);
+      pad.send(raw);
+    };
+    window.sampleTimer=setInterval(()=>window.playWandFrame(),40);
+  });
+  await p.click("#link0");
+  await p.click('.wand-rate:visible [data-hz="50"]:enabled');
+  await p.waitForSelector('.wand-rate:visible [data-hz="50"][aria-pressed=true]');
+}
+test("50 Hz wand: a middle-key sweep after aiming off-centre stays horizontal on the canvas and casts once",async()=>{
+  const p=await pageFor("magic",3);
+  try {
+    await connectTimedWand(p);
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#step-lesson:visible");
+    const trace=await p.evaluate(()=>{
+      clearInterval(window.sampleTimer);
+      for(let i=0;i<3;i++)playWandFrame(0,2);
+      for(let i=0;i<15;i++)playWandFrame(-80,2);
+      for(let i=0;i<2;i++)playWandFrame(0,2);
+      const screen=__magic.state.stroke.screen.slice();
+      playWandFrame(0,0);
+      playWandFrame(0,0);
+      return screen;
+    });
+    const stage=await p.locator("#trail-canvas").boundingBox();
+    assert((trace.at(-1).x-trace[0].x)*stage.width>.53*Math.min(stage.width,stage.height));
+    assert(trace.every(q=>Math.abs(q.y-trace[0].y)<.01));
+    await p.waitForFunction(()=>__magic.strokeLog.length===1);
+    assert.deepEqual(await p.evaluate(()=>__magic.strokeLog.map(l=>l.res?.id)),["stupefy"]);
+    assert(!await p.evaluate(()=>__magic.state.lesson.results.expelliarmus));
+  }finally{await p.close();}
+});
+
+test("50 Hz wand lab discards a real gap, waits for release and records the next stroke once",async()=>{
+  const p=await pageFor("magic");
+  try {
+    await connectTimedWand(p);
+    await p.click("#wand-lab");
+    await p.click("#lab-level");
+    await p.evaluate(()=>{
+      clearInterval(window.sampleTimer);
+      playWandFrame();
+      for(let i=0;i<10;i++)playWandFrame(-80,2);
+      playWandFrame(-80,2,160);
+      for(let i=0;i<10;i++)playWandFrame(-80,2);
+      playWandFrame();
+    });
+    await p.waitForTimeout(430);
+    assert.equal(await p.textContent("#lab-log"),"");
+    assert.equal(await p.locator("#lab-path polyline").count(),0);
+    const drawn=await p.evaluate(()=>{
+      for(let i=0;i<3;i++)playWandFrame(0,2);
+      for(let i=0;i<15;i++)playWandFrame(-80,2);
+      for(let i=0;i<2;i++)playWandFrame(0,2);
+      const line=()=>document.querySelector("#lab-path polyline:last-of-type").getAttribute("points");
+      const first=line();
+      for(let i=0;i<12;i++)playWandFrame(-80,2);
+      const last=line();
+      playWandFrame();
+      return {first,last};
+    });
+    await p.waitForFunction(()=>document.querySelector("#lab-log").textContent.length);
+    assert.match(await p.innerText("#lab-stats"),/流星击 1[ ]*\/[ ]*1/);
+    const firstPoints=drawn.first.split(" ");
+    const finalPoints=drawn.last.split(" ");
+    assert.equal(finalPoints.length,firstPoints.length+12);
+    assert.deepEqual(finalPoints.slice(0,firstPoints.length),firstPoints);
+    assert.equal(await p.locator("#lab-path polyline").last().getAttribute("points"),drawn.last);
+  }finally{await p.close();}
+});
+
+test("50 Hz wand keeps the first dot and the full visible path during a long stroke",async()=>{
+  const p=await pageFor("magic",3);
+  try {
+    await connectTimedWand(p);
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#step-lesson:visible");
+    const report=await p.evaluate(async()=>{
+      clearInterval(sampleTimer);
+      const proto=WandOverlay2D.prototype, render=proto.render;
+      let frame;
+      proto.render=function(){
+        render.call(this);
+        frame=this.trail.slice();
+      };
+      try {
+        for(let i=0;i<3;i++)playWandFrame(0,2);
+        for(let i=0;i<75;i++)playWandFrame(-10,2);
+        const firstHalf=__magic.state.stroke.screen.slice();
+        for(let i=0;i<75;i++)playWandFrame(-10,2);
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const {pts,screen}=__magic.state.stroke;
+        return {firstHalf,frame,screen,degrees:pts.at(-1).x};
+      } finally {
+        proto.render=render;
+        playWandFrame();
+      }
+    });
+    assert(report.degrees>29 && report.degrees<31);
+    assert(report.screen.length>150);
+    assert.deepEqual(report.frame,report.screen);
+    assert.deepEqual(report.frame.slice(0,report.firstHalf.length),report.firstHalf);
+  }finally{await p.close();}
+});
+
+// Observe real media requests without replacing the player's event handling or timing.
+async function listenToCalibration(page) {
+  await page.evaluate(()=>{
+    window.cueFiles=[];
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(...args){
+      const match=this.src.match(/\/(?:calibration|voices)\/([^/]+)\/(grip(?:-[a-z]+)?|[a-z-]+)\.mp3$/);
+      if(match)cueFiles.push(match[1]+"/"+match[2]);
+      return play.apply(this,args);
+    };
+  });
+}
+for(const lang of ["zh","en"]){
+  const locale=lang==="en"?"en-GB":"zh";
+  test("calibration voices follow a diagonal wand tilt and the extra left step / "+lang,async()=>{
+    const p=await pageFor("magic",0,false,lang);
+    try{
+      await listenToCalibration(p);
+      await p.click("#btn-connect-wand");
+      await p.waitForSelector("#step-grip");
+      await p.evaluate(()=>{
+        window.angle=0;
+        pads[0].pose(0,-90,4);pads[0].pose(0,-90,0);
+        window.timer=setInterval(()=>pads[0].pose(angle,-90+angle,0),45);
+      });
+      for(const [phase,angle] of [["flick",16],["left",-16]]){
+        await p.waitForFunction(phase=>__magic.state.gripPhase===phase,phase);
+        await p.evaluate(a=>{window.angle=a;},angle);
+        await p.waitForTimeout(480);
+        await p.evaluate(()=>{window.angle=0;});
+      }
+      await p.waitForFunction(()=>__magic.state.gripPhase==="check");
+      await p.evaluate(()=>clearInterval(timer));
+      assert.deepEqual(await p.evaluate(()=>cueFiles.filter(x=>x.includes("/grip"))),
+        ["grip","grip-right","grip-left","grip-ready"].map(x=>locale+"/"+x));
+      await p.click("#btn-grip-redo");
+      assert.equal(await p.evaluate(()=>cueFiles.at(-1)),locale+"/grip");
+    }finally{await p.close();}
+  });
+}

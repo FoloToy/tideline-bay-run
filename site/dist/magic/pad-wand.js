@@ -315,7 +315,9 @@
           if (this.tick!==null && valid) {
             delta=(tick-this.tick)>>>0;
             if (delta>=0x80000000 || (!delta && keys===this.keys)) return;
-            gap=delta>120 || now-this.lastFresh>250;
+            // A busy browser can deliver a batch late. Consecutive device
+            // ticks still belong to the same stroke until the UI goes stale.
+            gap=delta>120 || now-this.lastFresh>600;
           }
           if (valid) {
             if (gap) {

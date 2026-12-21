@@ -21,18 +21,22 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     T("向右 → 斜向左下 → 再向右","Right, down-left, right"),
     T("杖尖向电脑方向压下","Tip forward toward your screen"), T("画一个完整的圈","Draw a full circle")
   ];
-  function assist(points) {
-    return window.MagicGesture.wandInk(points).map((p,i)=>({...p, before:points[i]}));
+  function assist(points, ink=window.MagicGesture.wandInk(points)) {
+    return ink.map((p,i)=>({...p, before:points[i]}));
   }
   function toPoints(r) { return r.points.map(([x,y])=>({x,y})); }
-  function plot(el, pts, color) {
+  function plot(el, pts, color, target) {
     if (!pts.length) { el.replaceChildren(); return; }
     const old=mode==="level" ? pts.map(p=>p.before).filter(Boolean) : [];
-    const all=pts.concat(old);
-    const xs=all.map(p=>p.x), ys=all.map(p=>p.y);
-    const x=Math.min(...xs), y=Math.min(...ys), w=Math.max(...xs)-x, h=Math.max(...ys)-y;
-    const k=Math.min(195/Math.max(.1,w),118/Math.max(.1,h),el===$("lab-path") ? 6 : Infinity);
-    const coords=arr=>arr.map(v=>[(120+(v.x-x-w/2)*k).toFixed(1),(78+(v.y-y-h/2)*k).toFixed(1)]);
+    // Show the same fixed origin and scale as the game. The reference
+    // drawing is a normalized template; the player's samples are degrees.
+    const project=el===$("lab-path")
+      ? window.WandOverlay2D.penProjector(240,156,target,.07,pts[0])
+      : p=>({x:.5+(p.x-.5)*.625,y:p.y});
+    const coords=arr=>arr.map(v=>{
+      const p=project(v);
+      return [(p.x*240).toFixed(1),(p.y*156).toFixed(1)];
+    });
     const p=coords(pts);
     const ghost=old.length ? '<polyline fill="none" stroke="#aeb9cd" stroke-dasharray="5 4" stroke-width="3" points="'+coords(old).join(" ")+'"/>' : "";
     el.innerHTML=ghost+'<polyline fill="none" stroke="'+color+'" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" points="'+p.join(" ")+'"/>'+
@@ -80,9 +84,9 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
       return s.icon+" "+a.filter(r=>r.res?.matched && r.res.id===s.id).length+"/"+a.length;
     }).join(" · ") : "";
     if(mode==="level") {
-      $("lab-replay").textContent=data.level.map(r=>compareInk(r.target,assist(toPoints(r)))).join("   ");
+      $("lab-replay").textContent=data.level.map(r=>compareInk(r.target,assist(toPoints(r),r.ink))).join("   ");
       const last=data.level.at(-1);
-      if(last && !task) plot($("lab-path"), assist(toPoints(last)), last.target===last.predicted?"#83ebc9":"#ff9686");
+      if(last && !task) plot($("lab-path"), assist(toPoints(last),last.ink), last.target===last.predicted?"#83ebc9":"#ff9686",last.target);
     }
     $("lab-log").textContent=data[mode].map((r,i)=> (i+1)+" "+name(r.target)+" → "+name(r.predicted)+" ["+r.gap+"/"+r.interruptions+"/"+(r.between??"-")+"] "+r.ms+" ms "+r.points.map(p=>p.join(",")).join(" ")).join("\n");
   }
@@ -116,6 +120,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     if (!stroke || !sheet.open) return;
     const {points,start,target,up,gap,interruptions}=stroke;
     stroke.pen.complete(points);
+    const ink=stroke.pen.ink(points);
     stroke=null;
     const ms=Math.round((up||performance.now())-start);
     const result=points.length>=4 ? classify(points) : null;
@@ -123,11 +128,14 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     const rounded=points.map(p=>[+p.x.toFixed(2),+p.y.toFixed(2)]);
     const between=lastUp?Math.round(start-lastUp):0;
     lastUp=up || performance.now();
-    data[mode].push({target,predicted,ms,points:rounded,gap,interruptions,between});
+    const record={target,predicted,ms,points:rounded,gap,interruptions,between};
+    // The line comparison must replay the ink the player actually saw.
+    if (mode==="level") record.ink=ink;
+    data[mode].push(record);
     save();
     const pass = target===predicted;
     $("lab-feedback").textContent=(pass?"✓ ":"× ")+name(target)+" → "+name(predicted)+" · "+ms+" ms";
-    plot($("lab-path"),assist(points),pass?"#83ebc9":"#ff9686");
+    plot($("lab-path"),assist(points,ink),pass?"#83ebc9":"#ff9686",target);
     if(count(target).length>=limit()) selected=next();
     render();
   }
@@ -162,7 +170,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     stroke.last=now;
     stroke.up=0;
     stroke.points.push(...stroke.pen.resume(),stroke.pen.point(s,tilt));
-    plot($("lab-path"),assist(stroke.points),"#93dcff");
+    plot($("lab-path"),assist(stroke.points,stroke.pen.ink(stroke.points)),"#93dcff",stroke.target);
     if(performance.now()-stroke.start > maxDuration){blocked=true;finish();}
   }
   function cancel() {
@@ -174,7 +182,14 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
   sheet.addEventListener("close",cancel);
   for(const m of Object.keys(modes)) $("lab-"+m).onclick=()=>{cancel();mode=m;save();ready();};
   $("lab-reset").onclick=()=>{cancel();if(data[mode].length)(data.history ||= []).push(data[mode]);data[mode]=[];save();ready();};
-  return {sample,open(id){
+  function interrupt() {
+    const drawing=!!stroke;
+    cancel();
+    if (!drawing) return;
+    $("lab-path").replaceChildren();
+    $("lab-feedback").textContent=T("信号中断，松开中键后重新画这一笔。","Signal lost. Release middle and redraw this stroke.");
+  }
+  return {sample,interrupt,open(id){
     cancel();
     // Keep recordings from the earlier tilt-only test separate from gyro trials.
     storageKey="magic-lab-v2-"+id;

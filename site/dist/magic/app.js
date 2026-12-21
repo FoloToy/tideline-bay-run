@@ -373,6 +373,7 @@
     if (s.gap) {
       prevKeys=s.keys & 7;
       hideWand();
+      if (lab && $("lab-sheet").open) lab.interrupt();
       if (gripSession?.link===pad1) gripSession.samples=[];
       const input=state.duel?.inputs?.[0];
       if (input) {
@@ -526,14 +527,16 @@
       st.pen ||= new window.MagicGesture.WandPen(state.calibration);
       st.pts.push(...st.pen.resume());
       const point = st.pen.point(sample, tilt);
-      const path = window.MagicGesture.wandInk(st.pts.concat(point));
+      const path = st.pen.ink(st.pts.concat(point));
       const last=st.screen.at(-1);
-      st.screen=path.map(p=>overlay.penPosition(path[0],p));
+      st.screen=overlay.penPath(path);
       const {x,y}=st.screen.at(-1);
       wandDot.hidden=true;
       overlay.hidePointer=false;
       Object.assign(overlay.pointer,{x,y,active:true});
-      overlay.trail=st.screen.slice(-128);
+      // The 4.2 s stroke timeout bounds this path. A 128-frame tail used
+      // to erase the beginning of large gestures after 2.56 s at 50 Hz.
+      overlay.trail=st.screen;
       if(!last || Math.hypot(last.x-x,last.y-y)>.004) overlay.emitTrailSpark(x,y,overlay.pointer.color);
       addPoint(x, y, point);
       if (performance.now() - state.stroke.startAt > MAX_STROKE_MS) {
@@ -905,12 +908,18 @@
     world.setCameraMode("calibrate");
     renderGrip();
     setHud($("grip-text").textContent);
-    AudioFX.speak("grip");
   }
 
   function renderGrip() {
     const link = gripSession?.link;
     const phase = link?.connected ? state.gripPhase : "mouse";
+    if (gripSession && gripSession.spokenPhase !== phase) {
+      gripSession.spokenPhase = phase;
+      const cue = { hold: "grip", flick: "grip-right", left: "grip-left",
+        sweep: "grip-sweep", check: "grip-ready" }[phase];
+      if (cue && !document.hidden) AudioFX.speak(cue);
+      else AudioFX.stopVoice();
+    }
     $("btn-grip-center").classList.toggle("hidden",phase !== "hold");
     $("room-title").textContent = (gripSession?.side || "P1") + " · " + (link?.name || T("握杖校准","Calibrate"));
     const lcd = (zh,en) => link?.displayLines(isEn ? en : zh);
@@ -1081,6 +1090,7 @@
   async function completeGrip() {
     const g = gripSession;
     if (!g || state.gripPhase !== "check" || !g.link.connected) return;
+    AudioFX.stopVoice();
     saveGrip(g.link, g.calibration);
     if (g.link === partner) secondGrip = g.calibration;
     else state.calibration = g.calibration;
@@ -1097,7 +1107,7 @@
   $("btn-grip-next").addEventListener("click", completeGrip);
   $("btn-grip-redo").addEventListener("click", () => {
     if (!gripSession) return;
-    Object.assign(gripSession,{calibration:new WandCalibration(), samples:[], capturing:false});
+    Object.assign(gripSession,{spokenPhase:null, calibration:new WandCalibration(), samples:[], capturing:false});
     state.flickPeak = state.rightHold = null;
     state.gripPhase = "hold";
     resetHold(false);
@@ -1987,7 +1997,7 @@
       }
       input.pen ||= new window.MagicGesture.WandPen(input.calibration);
       input.points.push(...input.pen.resume(),input.pen.point(sample,input.calibration.tilt(sample)));
-      if (duel.combat) overlay.dualTrails[side-1] = window.MagicGesture.wandInk(input.points);
+      if (duel.combat) overlay.dualTrails[side-1] = input.pen.ink(input.points);
       status.textContent = T("正在施法…", "Casting…");
     } else if (input.points.length && !input.release) {
       const duration = performance.now() - input.start;
@@ -2654,6 +2664,7 @@
   };
 
   // Local playtests use the actual input path. This check never rewrites a grip or enrolment.
+  const checkVoices = ["check-upright", "check-right", "check-left", "check-in", "check-out", "check-center"];
   const checkSteps = [
     T("竖握，保持不动","Hold upright and still"), T("向右倾斜，停住","Lean right and hold"),
     T("向左倾斜，停住","Lean left and hold"), T("杖尖向自己收，停住","Pull the tip toward you"),
@@ -2691,6 +2702,7 @@
     checkSamples.push([x, y, 100 * (box.x + box.width / 2) / innerWidth, 100 * (box.y + box.height / 2) / innerHeight]);
   }
   function stopCheck() {
+    if (checkTimer !== null && checkIndex >= 0) AudioFX.stopVoice();
     gameClock.clearInterval(checkTimer);
     checkTimer = null;
   }
@@ -2742,6 +2754,7 @@
     $("test-time").value = 0;
     $("test-progress").textContent = T("方向测试 ","Direction check ") + (checkIndex+1) + " / " + checkSteps.length;
     $("test-action").textContent = checkSteps[checkIndex];
+    if (!document.hidden) AudioFX.speak(checkVoices[checkIndex]);
   }
   function readyCheck() {
     stopCheck();
@@ -2757,6 +2770,7 @@
   }
   $("wand-test").onclick = () => {
     if (!DEBUG || !pad1.connected || checkSheet.open) return;
+    AudioFX.unlock();
     checkGrip = null;
     checkAngle = 0;
     $("test-angle").value = "0";
