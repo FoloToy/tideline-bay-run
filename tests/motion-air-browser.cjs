@@ -1239,4 +1239,25 @@ for(const lang of ["zh","en"]){
       await p.click("#close");
     }finally{await p.close();}
   });
+  test("calibration voices announce level then lift for the rod / "+lang,async()=>{
+    const p=await pageFor("fishing",10,true,lang);
+    try{
+      await listenToCalibration(p);
+      await p.click("#connect-rod");
+      await p.waitForFunction(()=>pads[0].mode===2);
+      await p.evaluate(()=>{
+        window.angle=0;
+        setInterval(()=>pads[0].rod(angle),40);
+        window.tap=()=>{pads[0].rod(angle,2);pads[0].rod(angle,0);};
+      });
+      await p.waitForFunction(()=>cueFiles.some(x=>x.endsWith("/rod-level")));
+      await p.evaluate(()=>tap());
+      await p.waitForFunction(()=>cueFiles.some(x=>x.endsWith("/rod-lift")));
+      await p.evaluate(()=>{angle=41;});
+      await p.waitForTimeout(450);
+      await p.evaluate(()=>tap());
+      await p.waitForFunction(()=>cueFiles.some(x=>x.endsWith("/ready")));
+      assert.deepEqual(await p.evaluate(()=>cueFiles),["rod-level","rod-lift","ready"].map(x=>locale+"/"+x));
+    }finally{await p.close();}
+  });
 }
