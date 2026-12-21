@@ -1,0 +1,78 @@
+{
+  "still": [
+    "平放手柄，保持不动。",
+    "Lay the controller flat and hold still."
+  ],
+  "ready": [
+    "校准完成。",
+    "You're all set."
+  ],
+  "racket": [
+    "像握球拍一样竖握，向前挥拍。",
+    "Hold it upright like a racket, then swing forward."
+  ],
+  "forehand": [
+    "正手，向前上方挥两次。",
+    "Forehand. Swing forward and up twice."
+  ],
+  "backhand": [
+    "反手，向另一侧挥两次。",
+    "Backhand. Swing twice on the other side."
+  ],
+  "drop": [
+    "轻轻挥两次，练习吊球。",
+    "Two gentle swings for drop shots."
+  ],
+  "fast": [
+    "快速挥拍两次。",
+    "Now swing fast twice."
+  ],
+  "rod-level": [
+    "侧握鱼竿，保持水平，按一下中键。",
+    "Hold the rod sideways and level. Tap the middle button."
+  ],
+  "rod-lift": [
+    "抬起竿尖，再按一下中键。",
+    "Lift the tip, then tap the middle button."
+  ],
+  "rod-lower": [
+    "稍微放低竿尖，再按中键。",
+    "Lower the tip slightly. Tap the middle button."
+  ],
+  "rod-edge": [
+    "屏幕朝侧面，橙色按键朝自己。",
+    "Turn the screen sideways, with the orange buttons facing you."
+  ],
+  "rod-retry": [
+    "握稳后，再按一下中键。",
+    "Hold still, then tap the middle button again."
+  ],
+  "reel": [
+    "用二号手柄，朝同一个方向画两圈。",
+    "With controller two, make two circles in the same direction."
+  ],
+  "center": [
+    "横握，屏幕朝自己，三个键在下方。",
+    "Hold it sideways, screen facing you, buttons at the bottom."
+  ],
+  "flat": [
+    "竖握放平，屏幕朝上，按键在右边。",
+    "Hold it flat, screen up, buttons on the right."
+  ],
+  "left": [
+    "左侧压低，保持住。",
+    "Tip the left side down and hold."
+  ],
+  "right": [
+    "右侧压低，保持住。",
+    "Tip the right side down and hold."
+  ],
+  "up": [
+    "上边向前压。",
+    "Tilt the top edge forward."
+  ],
+  "down": [
+    "上边向自己拉回。",
+    "Tilt the top edge toward you."
+  ]
+}
