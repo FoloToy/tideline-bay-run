@@ -1227,4 +1227,16 @@ for(const lang of ["zh","en"]){
       assert.equal(await p.evaluate(()=>cueFiles.at(-1)),locale+"/grip");
     }finally{await p.close();}
   });
+  test("calibration voices track the four swing exercises / "+lang,async()=>{
+    const p=await pageFor("badminton",10,true,lang);
+    try{
+      await listenToCalibration(p);
+      await p.click("#link0");
+      await p.waitForSelector("#slot0.ready");
+      await p.click('[data-lcd="drill"]');
+      for(let n=0;n<4;n++)await p.click('[data-lcd="skipDrill"]');
+      assert.deepEqual(await p.evaluate(()=>cueFiles),["forehand","backhand","drop","fast","ready"].map(x=>locale+"/"+x));
+      await p.click("#close");
+    }finally{await p.close();}
+  });
 }
