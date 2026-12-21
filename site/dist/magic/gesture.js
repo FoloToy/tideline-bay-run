@@ -433,9 +433,9 @@
   // Equivalent to drive_pose.h for the pointer, including the singularity
   // when gravity is parallel to the button edge. Reset after packet gaps.
   class MotionPose {
-    update(accel, gyro, at) {
+    update(accel, gyro, at, sensorAt) {
       this.clock ||= new MotionClock();
-      at=this.clock.next(at);
+      at=sensorAt ?? this.clock.next(at);
       const gap=at-this.at, g=Math.hypot(...accel);
       this.at=at;
       const steady=g>=.81 && g<=1.2;
@@ -508,6 +508,9 @@
       // even if the first bar of a Z looks like a full right sweep. When
       // the tip has settled, release after just over two 25 Hz frames.
       const speed = Math.hypot(this.prev[0],this.prev[2]);
+      // Leave moving corners and brief contact gaps the full grace period.
+      // A settled, complete timed stroke can finish after two 25 Hz periods.
+      if (this.timed && first?.matched && speed < 24 && this.settled) return combat ? 80 : 120;
       if (combat && first?.matched && speed < 32) return 96;
       return first?.matched ? 235 : 390;
     }
@@ -521,7 +524,9 @@
     }
     point(sample, tilt) {
       if (!sample.gyro) return tilt;
-      const at=this.clock.next(sample.at);
+      this.timed=sample.sensorAt != null;
+      const at=sample.sensorAt ?? this.clock.next(sample.at);
+      this.settled=!!this.prev && Math.hypot(this.prev[0],this.prev[2])<24;
       const dt=this.at===undefined ? 0 : Math.max(0,Math.min(.080,(at-this.at)/1000));
       this.at=at;
       const omega=sample.gyro.map((v,i)=> {
@@ -662,9 +667,9 @@
       const clock=new MotionClock();
       let dx=0, dz=0, travel=0, prev;
       for (const sample of samples) {
-        const at=clock.next(sample.at);
+        const at=sample.sensorAt ?? clock.next(sample.at);
         if (prev) {
-          if (sample.at-prev.arrival>250) return false;
+          if (sample.gap || at<prev.at || sample.at-prev.arrival>250) return false;
           const dt=Math.min(80,at-prev.at)/1000;
           const x=(sample.gyro[0]+prev.gyro[0])*.5*dt;
           const z=(sample.gyro[2]+prev.gyro[2])*.5*dt;

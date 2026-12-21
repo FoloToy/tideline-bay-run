@@ -34,6 +34,11 @@
         <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
       </div>
       <div class="play-tools">
+        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+          <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
+          <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
+          <span class="rate-readout"></span>
+        </div>
         <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
         <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
         <button class="play-link" id="wand-lab" hidden data-en="Spell check">测手势</button>
@@ -81,7 +86,13 @@
     <header class="room-bar">
       <button id="room-back" class="play-secondary play-small"></button>
       <h1 id="room-title"></h1>
-      <div class="room-tools"><button class="play-secondary play-small" data-audio-settings data-en="Audio">声音</button><button class="play-secondary play-small" data-spellbook data-en="Spell guide">咒语图鉴</button></div>
+      <div class="room-tools">
+        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+          <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
+          <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
+          <span class="rate-readout"></span>
+        </div>
+        <button class="play-secondary play-small" data-audio-settings data-en="Audio">声音</button><button class="play-secondary play-small" data-spellbook data-en="Spell guide">咒语图鉴</button></div>
     </header>
     <div class="room-layout">
       <div class="arena play-panel">

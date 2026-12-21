@@ -634,3 +634,37 @@ button.play-primary:not(:disabled) { background: linear-gradient(168deg, #ffecc7
 }
 #choose-trials .sealed b { color: #bfc8dc; font-size: .78rem; }
 #choose-trials .sealed.active span { color: #fff4bf; text-shadow: 0 0 9px #ffbe49; }
+
+/* P1 reports the negotiated mode, never the unconfirmed request. */
+.wand-rate:not([hidden]) {
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  padding:3px;
+  color:#f5e7c4;
+  background:#141729;
+  border:1px solid #92774a;
+  border-radius:12px;
+  font-variant-numeric:tabular-nums;
+}
+.wand-rate[hidden] {display:none}
+body[data-game=magic] :is(#step-welcome,#game-room) .wand-rate button[data-hz] {
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:inherit;
+  min-height:34px;
+  padding:4px 9px;
+  font:600 14px/1.2 system-ui,sans-serif;
+  white-space:nowrap;
+}
+.wand-rate button:focus-visible {outline:2px solid white;outline-offset:1px}
+body[data-game=magic] :is(#step-welcome,#game-room) .wand-rate button[data-hz][aria-pressed=true] {background:#efcf89;color:#1b1a2c}
+.wand-rate button:disabled:not([aria-pressed=true]) {opacity:.52}
+.wand-rate .rate-readout {font:12px/1.25 system-ui,sans-serif;text-align:center;padding:0 6px;white-space:nowrap}
+@media (max-width:800px) {
+  .room-bar:has(.wand-rate:not([hidden])) {flex-wrap:wrap;gap:4px}
+  .room-bar:has(.wand-rate:not([hidden])) .room-tools {flex-wrap:wrap;align-items:center;justify-content:center;gap:4px}
+  body[data-game=magic] #game-room .room-tools .wand-rate button[data-hz] {font-size:12px;padding-inline:5px}
+  .room-tools .rate-readout {font-size:11px;padding:0 3px}
+}

@@ -18,6 +18,8 @@ function controllers(){
       const output={writeValueWithResponse:async bytes=>{
         if(this.failScreen && bytes[0]>=16)throw new Error("GATT busy");
         if(bytes[0]!==1)return;
+        if(bytes.length===5 && !this.timed) return;
+        this.hz=bytes[4]||0;
         this.slot=bytes[2];this.mode=bytes[3];
         if(this.slot)setTimeout(()=>this.send([1,1,this.slot,(this.mode===2?51:35)|(this.raw?128:0)]),5);
       }};
@@ -40,7 +42,7 @@ function controllers(){
   let index=window===window.top?0:1; // In the arcade P1 belongs to the parent.
   Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async()=>pads[index++],getDevices:async()=>[]}});
 }
-async function pageFor(name,stage=10,calibrated=stage>0) {
+async function pageFor(name,stage=10,calibrated=stage>0,lang="zh") {
   const p=await browser.newPage({viewport:{width:1440,height:900}});
   p.setDefaultTimeout(12000);
   await p.addInitScript(controllers);
@@ -62,7 +64,7 @@ async function pageFor(name,stage=10,calibrated=stage>0) {
     if(v.action==="advance")stage++;
     return r.fulfill({json:{sn:v.sn,stage,advanced:v.action==="advance",house:v.house||"tide",lessons:{}}});
   });
-  await p.goto(base+name+"/?lang=zh");
+  await p.goto(base+name+"/?lang="+lang);
   return p;
 }
 // Invert the nonlinear compass to aim at actual button centers with 05 frames.
@@ -999,5 +1001,69 @@ test("P1 side grip replaces a bad old pose only after both taps, then reconnects
     assert(await p.isVisible('#start'));
     assert(!await p.isVisible('#rod-steps'));
     assert.deepEqual(await saved(),grip);
+  }finally{await p.close();}
+});
+
+for (const lang of ["zh","en"]) test("wand rate is confirmed on the wire and reversible / "+lang, async()=>{
+  const p=await pageFor("magic",10,true,lang);
+  try {
+    await p.evaluate(()=>{
+      const pad=pads[0];pad.raw=pad.timed=true;
+      let tick=0;
+      function emit(){
+        const hz=pad.hz;
+        if(pad.mode===3 && pad.gatt.connected) {
+          const raw=[6,232,3,0,0,0,0,0,0,0,0,0,0,0,1];
+          tick+=hz===50?20:40;
+          if(hz)raw.push(hz,tick,tick>>8,tick>>16,tick>>24);
+          pad.send(raw);
+        }
+        setTimeout(emit,hz===50?20:40);
+      }
+      emit();
+    });
+    await p.click("#link0");
+    const active=hz=>p.locator('.wand-rate:visible [data-hz="'+hz+'"][aria-pressed=true]').waitFor();
+    await active(25);
+    await p.click('.wand-rate:visible [data-hz="50"]');
+    await active(50);
+    await p.waitForFunction(()=>pads[0].hz===50 && /[0-9]/.test(document.querySelector(".rate-readout").textContent));
+    for (const width of [1440,390,320]){
+      await p.setViewportSize({width,height:width>600?900:800});
+      const el=p.locator(".wand-rate:visible");
+      await el.scrollIntoViewIfNeeded();
+      const b=await el.boundingBox();
+      assert(await el.evaluate(el=>{
+        const active=el.querySelector('[aria-pressed="true"]');
+        const rect=active.getBoundingClientRect();
+        return getComputedStyle(active).backgroundColor!==getComputedStyle(el.querySelector('[aria-pressed="false"]')).backgroundColor &&
+          active.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+      }));
+      assert(b.x>=0 && b.x+b.width<=width+1, JSON.stringify(b));
+      if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/rate-"+lang+"-"+width+".png"});
+    }
+    await p.setViewportSize({width:1280,height:800});
+    await p.click("[data-mode=duel]");
+    await p.click("#btn-connect-wand");
+    await p.waitForSelector("#rival-list button");
+    await p.click('#game-room [data-hz="25"]');
+    await active(25);
+    if(process.env.MAGIC_QA)await p.screenshot({path:process.env.MAGIC_QA+"/rate-room-"+lang+".png"});
+    assert.equal(await p.evaluate(()=>pads[0].hz),25);
+    await p.evaluate(()=>pads[0].gatt.disconnect());
+    await p.waitForFunction(()=>![...document.querySelectorAll(".wand-rate")].some(e=>!e.hidden));
+  } finally { await p.close(); }
+});
+test("a legacy pad ignores the extension and stays on 25 Hz",async()=>{
+  const p=await pageFor("magic");
+  try {
+    await p.evaluate(()=>{
+      const pad=pads[0];pad.raw=true;
+      setInterval(()=>{if(pad.mode===3)pad.send([6,232,3,0,0,0,0,0,0,0,0,0,0,0,1]);},40);
+    });
+    await p.click("#link0");
+    await p.waitForFunction(()=>document.querySelector(".rate-readout").textContent.includes("旧版"));
+    assert(await p.locator('.wand-rate:visible [data-hz="50"]').isDisabled());
+    assert.equal(await p.evaluate(()=>pads[0].mode),3);
   }finally{await p.close();}
 });
