@@ -227,7 +227,7 @@
       if(pad.ready && practiceAfterPair===pad.slot)showDrill(pad.slot);
       else if(pad.ready)showReady(pad.slot);
       else showPair(pad.slot);
-    }else if(!active && setup && setup.id===pad.slot && ["ready","test"].includes(setup.kind)&&!pad.ready){showPair(pad.slot);
+    }else if(!active && setup && setup.id===pad.slot && ["ready","test","drill"].includes(setup.kind)&&!pad.ready){showPair(pad.slot);
     }
   }
   function onPadStroke(side,power,aim,speed,button,key) {
@@ -282,6 +282,7 @@
     menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
   }
   function menu(kind,id,title,description,actions){
+    if (kind!==setup?.kind || id!==setup.id) window.CalibrationVoice?.stop();
     setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>横握手柄，USB-C 在上、三键在底。左 / 右键选择，中键确认。</p>");
     content.querySelector("h2").textContent=title;content.querySelector("p").textContent=description;
     const bar=content.querySelector(".dialog-actions");
@@ -300,6 +301,8 @@
     if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
     actions.push(["返回球场首页","home",()=>closeSheet()]);
     menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
+    if(p.phase==="paired" && (p.flags & 7)===1) window.CalibrationVoice?.say("still",sound,id);
+    else window.CalibrationVoice?.stop();
     if(!remote){
       const guide=PadSetup.link("没有「体感手柄」？恢复默认固件",()=>({game:"潮汐羽球",
         onConnect:!p.ready&&!["paired","connecting","reconnecting"].includes(p.phase)?()=>p.pair():null}));
@@ -337,6 +340,7 @@
     menu("test",id,"测试 P"+(id+1)+" 的手柄",pad.lightSwing?
       "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。":
       "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。",actions);
+    window.CalibrationVoice?.say("racket",sound,id);
     content.querySelector(".menu-hint").textContent="中键确认，左 / 右键切换选项。";
     const log=document.createElement("p");log.className="test-reading";log.id="test-live";
     log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
@@ -363,6 +367,7 @@
   function renderDrill(){
     const panel=content.querySelector(".drill");if(!panel||setup?.kind!=="drill")return;
     const current=drill.current;
+    window.CalibrationVoice?.say(current?.id || "ready",sound,setup.id);
     const demo=panel.querySelector(".drill-demo");
     demo.hidden=drill.done;
     if(current)MotionLessons.demo(demo,current.id,current.how);
@@ -468,7 +473,7 @@
     level = b.dataset.level;
     document.querySelectorAll("[data-level]").forEach(o => o.setAttribute("aria-pressed",String(o===b)));
   });
-  function closeSheet() { practiceAfterPair=-1;setup=null;if(sheet.open)sheet.close();syncScreens(); }
+  function closeSheet() { window.CalibrationVoice?.stop(); practiceAfterPair=-1;setup=null;if(sheet.open)sheet.close();syncScreens(); }
   $("close").onclick = () => {
     if (active && match.phase === "over") { lobby(); return; }
     closeSheet(); if (paused) resume();
@@ -600,7 +605,7 @@
     if (match.phase==="over") finish(); else raf=gameClock.requestAnimationFrame(frame);
   }
   $("play").onclick=start; $("pause").onclick=() => pause();
-  $("sound").onclick=() => { sound=!sound; $("sound").textContent="音效 "+(sound?"开":"关"); $("sound").setAttribute("aria-pressed",sound); enableAudio(); };
+  $("sound").onclick=() => { sound=!sound; if(!sound)window.CalibrationVoice?.stop(); $("sound").textContent="音效 "+(sound?"开":"关"); $("sound").setAttribute("aria-pressed",sound); enableAudio(); };
   document.querySelectorAll("[data-shot]").forEach(b => {
     b.onclick=() => stroke(b.dataset.shot==="hit"?.76:.58, b.dataset.shot==="left"?-1:b.dataset.shot==="right"?1:0);
   });
