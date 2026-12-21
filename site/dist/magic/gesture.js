@@ -463,11 +463,17 @@
   // Once the tip is about 19° out from vertical the direction of gravity
   // projected onto the cross-section is usable, even with a rolled grip.
   const FORWARD_GRIP = .32;
+  // The menu permits 31° sideways and 24° vertically. Keep the calibrated
+  // frame throughout that aiming cone, including the diagonal corners.
+  const AIM_RANGE = {x:31, y:24}, AIM_DEAD_ZONE = .55;
+  const AIM_CONE_COS = Math.sqrt(1 - Math.sin((AIM_RANGE.x+AIM_DEAD_ZONE)*RAD)**2
+    - Math.sin((AIM_RANGE.y+AIM_DEAD_ZONE)*RAD)**2);
   class WandPen {
     constructor(calibration) {
       const [x,,z]=calibration.sweepAxis || calibration.right;
       this.right=norm3([-x,0,-z]) || [0,0,-1];
       this.clock=new MotionClock();
+      // No personal center yet: keep the existing gravity-based free grip.
       this.rest=calibration.sweepUp || (calibration.calibrated ? calibration.neutral : null);
       this.tipSign=calibration.neutral[1]<0 ? -1 : 1;
       this.x=this.y=0;
@@ -484,6 +490,22 @@
       if (align<0) side=scale(side,-1);
       const t = clamp01((r-.18)/.42)*clamp01((Math.abs(align)-.25)/.4);
       return norm3(side.map((v,i)=>this.right[i]*(1-t)+v*t));
+    }
+    // The straight-line helper revises its estimate as each bend arrives.
+    // Never repaint earlier points, or let correction move a stationary tip.
+    // Keep the original angular samples for recognition and grip learning.
+    ink(points) {
+      const target=wandInk(points);
+      const path=this.drawn ||= [];
+      for (let i=path.length;i<points.length;i++) {
+        const p=points[i];
+        if (!i) { path.push({x:p.x,y:p.y}); continue; }
+        const projected=path[i-1].y+p.y-points[i-1].y;
+        const limit=.42*dist(p,points[i-1]);
+        const y=projected+Math.max(-limit,Math.min(limit,target[i].y-projected));
+        path.push({x:p.x,y});
+      }
+      return path;
     }
     // Preserve motion while the middle contact briefly opens. Only commit
     // the intervening frames if the key returns within the grace period.
@@ -539,12 +561,12 @@
         // Near upright, moving the tip changes gravity's azimuth even
         // without any wrist twist. Lock the calibrated frame for that
         // stroke. A wand already pointed forward still follows the horizon.
-        // A player may already lean 20–30 degrees at rest. Compare to
-        // their own center before treating that as an extended wand.
+        // Merely aiming at the side of the screen is not a change of
+        // grip. Projecting gravity there can turn a right stroke by 90°.
         this.extended=Math.hypot(this.up[0],this.up[2])>=FORWARD_GRIP &&
-          (!this.rest || dot(this.up,this.rest)<Math.cos(12*RAD));
+          (!this.rest || dot(this.up,this.rest)<AIM_CONE_COS);
       }
-      if (!this.trackHorizon && Math.hypot(this.x,this.y)<1.5) {
+      if (!this.trackHorizon && !this.axesLocked) {
         // With a partly extended wand, a yaw around gravity can be
         // identified even closer to upright. Require both the full gyro
         // and its transverse component to agree, so a grip twist alone
@@ -568,6 +590,8 @@
       // omega cross the local tip [0,1,0] gives [-wz,0,wx].
       this.x+=this.tipSign*(omega[0]*rz - omega[2]*rx)*dt;
       this.y-= (omega[0]*rx + omega[2]*rz)*dt;
+      // Crossing the origin again (loop or backstroke) is not a new press.
+      if (Math.hypot(this.x,this.y)>=1.5) this.axesLocked=true;
       return {x:this.x,y:this.y};
     }
   }
@@ -760,7 +784,7 @@
         const tau = 24 + 120 / (1 + (delta / 2.4) ** 2);
         if (Math.abs(delta) > .32) this.tilt[axis] += delta * (1 - Math.exp(-dt / tau));
         const angle = this.tilt[axis];
-        const magnitude = clamp01((Math.abs(angle) - .55) / (axis === "x" ? 31 : 24));
+        const magnitude = clamp01((Math.abs(angle) - AIM_DEAD_ZONE) / AIM_RANGE[axis]);
         result[axis] = .5 + .5 * Math.sign(angle) * magnitude * (.76 + .24 * magnitude);
       }
       return result;

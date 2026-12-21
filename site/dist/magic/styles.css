@@ -458,15 +458,21 @@ button.play-primary:not(:disabled) { background: linear-gradient(168deg, #ffecc7
 #test-angle { color: inherit; background: var(--mp-bg); border: 1px solid var(--mp-line-strong); border-radius: 6px; font: inherit; width: 5.5em; padding: .35em; }
 #test-status { color: var(--mp-accent); margin-top: .65em; font-size: .9rem; }
 
-#lab-sheet { width: min(39rem,94vw); padding: clamp(14px,3vw,24px); background: #101b35; color: var(--mp-text); }
+#lab-sheet { width: min(66rem,94vw); padding: clamp(14px,3vw,24px); background: var(--mp-surface); color: var(--mp-text); }
 #lab-heading { margin: 16px 0 5px; font-size: clamp(22px,4vw,30px); color: var(--mp-accent); }
 .lab-controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .lab-controls [aria-pressed="true"] { color:var(--mp-accent); border-color:var(--mp-accent); background:var(--mp-accent-soft); }
-.lab-charts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
-.lab-charts figure { margin:0; background:#081225; padding:10px; border-radius:13px; }
-.lab-charts svg { width:100%; display:block; max-height:22vh; }
-.lab-charts figcaption, #lab-details { color:var(--mp-muted); font-size:14px; }
-#lab-feedback { min-height:2em; color:#97e5d3; font-weight:650; }
+.lab-charts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:8px; margin:14px 0; }
+.lab-charts figure { display:flex; flex-direction:column; margin:0; background:#081225; padding:10px; border-radius:13px; }
+.lab-charts svg { width:100%; display:block; max-height:42vh; margin-block:auto; }
+@media (max-width:560px) {
+  .lab-charts { grid-template-columns:minmax(0,1fr); }
+  .lab-charts figure:first-child { flex-direction:row; align-items:center; }
+  #lab-model { max-height:9vh; flex:1; min-width:0; }
+}
+.lab-charts figcaption { color:#c5d5ec; font-size:14px; }
+#lab-details { color:var(--mp-muted); font-size:14px; }
+#lab-feedback { min-height:2em; color:var(--mp-text); font-weight:650; }
 #lab-stats button { padding:6px 9px; font-size:.85rem; }
 #lab-details { margin-top:12px; }
 #lab-details summary { cursor:pointer; }
