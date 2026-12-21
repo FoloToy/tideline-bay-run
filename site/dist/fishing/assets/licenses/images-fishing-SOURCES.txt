@@ -1,4 +1,4 @@
-2026-12-12 Motion Arcade. The active plates are reel-glove.png and rod-glove.png. Generated with OpenAI ImageGen by editing the original grip plates to add navy fishing gloves and sleeves. The original hands below are upstream credits.
+Motion Arcade: manicure-atlas.png and manicure-grip.png are the original 0.7.5 photoreal-long-forearms-atlas.png and photoreal-closed-cork-grip-v4.png. manicure-cover.jpg is a local gameplay capture. Default gloves use reel-glove.png and rod-glove.png. Generated with OpenAI ImageGen by editing the original grip plates to add navy fishing gloves and sleeves. The original hands below are upstream credits.
 
 Environment: Fish Hoek Beach, Poly Haven, CC0.
 https://polyhaven.com/a/fish_hoek_beach

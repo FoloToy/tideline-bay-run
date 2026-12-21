@@ -6,6 +6,23 @@
   const $ = id => document.getElementById(id);
   const en = !!window.MotionI18n?.isEn, T = (zh, english) => en ? english : zh;
   const game = new FishingGame(), scene = new LakeScene($('lake')), mixer = new FishingAudio();
+  const readKey='fishing-float-mode-v1';
+  let savedRead;
+  try{savedRead=localStorage.getItem(readKey);}catch{}
+  let readUnlocked=['guided','manual'].includes(savedRead), offerManual=false;
+  game.biteAssist=savedRead!=='manual';
+  // The simulation always gets the same strike window. Only the visible
+  // phase, controller text and sound depend on the angler's preference.
+  function cuePhase(){
+    return !game.biteAssist && game.phase==='bite'?'nibbling':game.phase;
+  }
+  const lureHints={
+    metal_jig:T('铁板 · 短抽、收余线、停一下','Jig · Twitch, reel slack, pause'),
+    sinking_minnow:T('沉水米诺 · 匀收，穿插短抽','Minnow · Reel steadily, twitch'),
+    sinking_pencil:T('沉水铅笔 · 轻抽、停顿、慢收','Sinking pencil · Twitch, pause, reel slowly'),
+    surface_pencil:T('水面铅笔 · 连续小抽，收余线','Surface pencil · Twitch and take up slack'),
+    popper:T('波爬 · 短拉打水花，稍停','Popper · Pop, then pause')
+  };
   const motion = { rod: new MotionInput(), reel: new MotionInput({eitherDirection:true}) };
   const keys = new Set(), REEL_GESTURE = 'cone';
   let mode = 'keyboard', wheel = 0, lastTime = performance.now(), lastPhase = '', sound = true, uiTime = 0;
@@ -134,6 +151,8 @@
         T('右手稳住，左手侧握 P2，在鱼竿旁画圈。','Hold P1 still and circle P2 beside it.'),turns%1);
     }
     if(teachReel){
+      if(reel.pendingFit)return display('settle','neutral',T('P2 · 转轮','P2 · Reel'),
+        T('握稳 P2，恢复上次校准','Hold P2 still'),T('静止片刻即可，暂时不用画圈。','Stay still briefly to restore your previous grip.'),0);
       const learning = reel.orbit.capturing;
       const progress = reel.reelProgress();
       return display('circle','reel',T('P2 · 转轮','P2 · Reel'),T('右手稳住，左手绕圈','Hold P1 still and circle P2'),
@@ -151,6 +170,42 @@
     display('level','rod','P1  ·  1 / 2',T('侧握，水平向前','Hold level on edge'),
       T('橙色按键朝自己，拇指搭在中键上。','Face the orange buttons toward you. Rest your thumb on the middle one.'),0);
   }
+  function setupHandSkins(){
+    const hands=scene.hands, key='passport-fishing-hand-skin-v1';
+    const panel=$('hand-skins'), radios=Array.from(panel.querySelectorAll('input'));
+    const poster=document.querySelector('.tide-poster > img'), gloveCover=poster.src;
+    const manicureCover=window.LAKESIDE_ASSETS?.manicureCover || 'assets/hands/manicure-cover.jpg';
+    panel.querySelector('legend').textContent=T('手部皮肤','Hand style');
+    async function choose(skin){
+      $('skin-status').textContent='';
+      try{
+        if(!await hands.setSkin(skin))return;
+        poster.src=skin==='manicure'?manicureCover:gloveCover;
+        try{localStorage.setItem(key,skin);}catch{}
+      }catch{
+        if(!hands.loaded && skin!=='gloves'){
+          await hands.setSkin('gloves').catch(()=>false);
+          if(hands.requestedSkin!=='gloves')return;
+        }
+        const previous=hands.skin || 'gloves';
+        radios.forEach(r=>{r.checked=r.value===previous;});
+        $('skin-status').textContent=T('皮肤加载失败，请重新选择。','Could not load that style. Please try again.');
+      }
+    }
+    poster.addEventListener('error',()=>{if(poster.src!==gloveCover)poster.src=gloveCover;});
+    for(const radio of radios){
+      const label=radio.closest('label');
+      label.querySelector('img').src=hands.skins[radio.value][1];
+      label.querySelector('span + span').textContent=radio.value==='gloves'?T('钓鱼手套','Gloves'):T('果冻美甲','Jelly nails');
+      radio.addEventListener('change',()=>{if(radio.checked)choose(radio.value);});
+    }
+    let saved;
+    try{saved=localStorage.getItem(key);}catch{}
+    const initial=radios.find(r=>r.value===saved) || radios[0];
+    initial.checked=true;
+    if(initial.value==='manicure')choose(initial.value);
+  }
+  setupHandSkins();
   const log = [];
   function trace(role, event) {
     const line = Math.round(performance.now()) + ' ms · ' + (role === 'rod' ? 'P1' : 'P2') + ' · ' + event;
@@ -176,11 +231,15 @@
     game.paused = true; keys.clear(); wheel = 0;
     $('pause-reason').textContent = reason; $('paused').hidden = false;
   }
-  function canPlay() {
-    const now = performance.now();
-    const live = m => $('setup').open ? m.recent(now) : m.fresh(now);
-    return !motionMode() || (!rodCaptureTask && linked('rod') && live(motion.rod)
-      && motion.rod.rodCalibrated && (!needsReel() || (linked('reel') && live(motion.reel) && motion.reel.reelCalibrated)));
+  function padStatus(role,now){
+    const link=pads[role],m=motion[role];
+    if(!linked(role))return ['connecting','reconnecting'].includes(link?.phase)?link.phase:'offline';
+    if(!m.fresh(now) || !m.ready)return 'waiting';
+    if(role==='reel' && m.pendingFit)return 'settling';
+    return (role==='rod'?m.rodCalibrated && !rodCaptureTask:m.reelCalibrated)?'ready':'calibrate';
+  }
+  function canPlay(now=performance.now()) {
+    return !motionMode() || (padStatus('rod',now)==='ready' && (!needsReel() || padStatus('reel',now)==='ready'));
   }
   function resume() {
     if (!canPlay()) { $('pause-reason').textContent = needsReel() ? '请先恢复两台手柄连接并完成动作校准。' : '请先恢复手柄连接并完成鱼竿校准。'; return; }
@@ -208,7 +267,7 @@
     $('reel-card').hidden = !needsReel();
     $('mode-label').textContent = MODE_LABEL[mode];
     $('cast-guide').textContent = motionMode() ? T('向后带，向前甩', 'Draw back and cast') : T('按住回车，松开抛竿','Hold Enter, then release');
-    $('lift-guide').textContent = motionMode() ? T('等提示亮起，向上抬竿', 'Lift on the strike cue') : T('等提示亮起，按空格','Press Space on the cue');
+    updateLiftGuide();
     $('reel-guide').textContent = needsReel() ? T('转动 P2 画圈','Circle P2') : motionMode() ? T('单柄自动收线','Auto reel with P1') : T('按住 R 键','Hold R');
     message('');
     lastPhase = '';
@@ -221,32 +280,37 @@
   document.addEventListener('keydown',e=>{if(!e.target.closest?.('#watch-lesson,#motion-lesson')&&sound&&mixer.context?.state!=='running')armAudio();},{capture:true});
   // Both hands use the AI Passport gamepad (default firmware「体感手柄」, Passport-XXXX). The rod is P1 and
   // uses P1 and the reel uses P2, whether paired in this game or the arcade.
-  // The reel fit belongs to the live P2 connection. Keep the circle geometry
-  // only, never accumulated motion, phase, speed or a callback into this page.
+  // Keep only validated geometry from a completed calibration, keyed by
+  // exact Bluetooth device ID. A name alone may match a different pad.
   function rememberReel() {
-    const channel = MotionPadAccess.channel(1);
-    if (!channel || channel.device !== pads.reel.device) return;
-    const m=motion.reel, source=m.reelSource;
-    if (!source) return;
-    const o=source==='crank' ? m.crank : source==='tilt' ? m.orbitFallback : m.orbit;
-    const fit=source==='spin' ? {spinAxis:m.spinAxis} : {center:o.center,axes:o.axes,scale:o.scale,sign:o.sign};
-    channel.reelGrip=JSON.stringify({source,sensor:m.reelSensor,fit});
+    const device=pads.reel.device,m=motion.reel,source=m.reelSource;
+    if(!device?.id || !m.reelCalibrated || !source)return;
+    const o=source==='crank'?m.crank:source==='tilt'?m.orbitFallback:m.orbit;
+    const fit=source==='spin'?{spinAxis:m.spinAxis}:{center:o.center,axes:o.axes,scale:o.scale,sign:o.sign};
+    const record={source,sensor:m.reelSensor,fit};
+    if(!MotionInput.validFit(record))return;
+    const channel=MotionPadAccess.channel(1);
+    if(channel?.device===device)channel.reelGrip=JSON.stringify(record);
+    const previous=Array.isArray(savedBindings.reelFits)?savedBindings.reelFits:[];
+    savedBindings.reelFits=[{id:device.id,...record},...previous.filter(r=>r?.id!==device.id)].slice(0,8);
+    saveBindings();
   }
-  function restoreReel(m, device) {
-    const channel = MotionPadAccess.channel(1);
-    if (!channel?.reelGrip || channel.device !== device) return;
-    try {
-      const {source,sensor,fit}=JSON.parse(channel.reelGrip);
-      if (!['tip','tilt','crank','spin'].includes(source) || !fit || (sensor==='motion' && source==='tilt')) return;
-      if (source==='spin') m.spinAxis=fit.spinAxis;
-      else Object.assign(source==='crank' ? m.crank : source==='tilt' ? m.orbitFallback : m.orbit,fit,{calibrated:true});
-      Object.assign(m,{reelSensor:sensor,reelSource:source,reelCalibrated:true});
-    } catch (_) { delete channel.reelGrip; }
+  function savedReel(device){
+    if(!device?.id)return;
+    const channel=MotionPadAccess.channel(1);
+    if(channel?.device===device && channel.reelGrip){
+      try{
+        const record=JSON.parse(channel.reelGrip);
+        if(MotionInput.validFit(record))return record;
+      }catch{}
+    }
+    if(Array.isArray(savedBindings.reelFits))
+      return savedBindings.reelFits.find(r=>r?.id===device.id && MotionInput.validFit(r));
   }
   function bindMotion(role, device) {
     const m = motion[role];
     m.reset();
-    if (role === 'reel') { previewStart=0;previewStop=-Infinity;reelOrigin=null; m.reelGesture = REEL_GESTURE; m.orbit.kind = 'cone'; restoreReel(m,device); }
+    if (role === 'reel') { previewStart=0;previewStop=-Infinity;reelOrigin=null; m.reelGesture = REEL_GESTURE; m.orbit.kind = 'cone'; m.queueReelFit(savedReel(device)); }
     const stored = savedBindings[role];
     if (role==='rod' && sameController(stored,device) && Tide.RodCalibration.reusable(stored)) {
       const {neutral,rodTangent,rodSpan}=stored;
@@ -302,7 +366,11 @@
     if (gap >= 350 || wasReady !== m.ready) {
       trace(role, (m.ready ? 'motion' : 'invalid') + (Number.isFinite(gap) ? ' · gap ' + Math.round(gap) + ' ms' : ''));
     }
+    if(role==='reel' && reelWasCalibrated && !m.reelCalibrated && needsReel() && !$('setup').open){
+      paused(T('P2 传感模式已变化，请打开装备重新校准。','P2 sensor mode changed. Open settings to recalibrate.'));
+    }
     if (role === 'reel' && m.reelCalibrated && !reelWasCalibrated) {
+      m.finishReelCalibration();
       rememberReel();
       if ($('setup').open) message(T('P2 已校准','P2 calibrated'));
       renderSetup(now);
@@ -380,20 +448,30 @@
     link.pair();
   }
   $('connect-rod').onclick = () => connect('rod'); $('connect-reel').onclick = () => connect('reel');
-  function renderPad() {
-    const chip = $('pad-chip'); if (!chip) return;
-    const roles = needsReel() ? ['rod', 'reel'] : ['rod'], ready = roles.filter(linked).length;
-    const busy = roles.some(r => ['connecting', 'reconnecting'].includes(pads[r].phase));
-    const phase = ready === roles.length ? 'paired' : roles.some(r => pads[r].phase === 'reconnecting') ? 'reconnecting' : busy ? 'connecting' : 'idle';
-    chip.dataset.phase = mode === 'keyboard' ? 'idle' : phase;
-    chip.querySelector('span').textContent = mode === 'keyboard' ? '连接手柄' : phase === 'paired' ? (roles.length > 1 ? '2 只手柄已就绪' : '手柄已连接') : phase === 'reconnecting' ? '正在重连…' : busy ? '正在连接…' : roles.length > 1 ? ready + ' / 2 手柄' : '连接手柄';
+  const statusText={
+    offline:T('未连接','Offline'),connecting:T('连接中','Pairing'),reconnecting:T('重连中','Reconnecting'),
+    waiting:T('等数据','Waiting'),settling:T('请静止','Hold still'),calibrate:T('待校准','Calibrate'),ready:T('就绪','Ready')
+  };
+  function renderPad(now=performance.now()) {
+    const chip=$('pad-chip');
+    if(!chip)return;
+    const roles=needsReel()?['rod','reel']:['rod'];
+    const states=roles.map(role=>padStatus(role,now));
+    chip.dataset.phase=!motionMode()?'idle':canPlay(now)?'paired':
+      states.includes('reconnecting')?'reconnecting':states.includes('connecting')?'connecting':'idle';
+    const label=!motionMode() || (states.length===1 && states[0]==='offline')?T('连接手柄','Connect pad'):
+      states.map((s,i)=>'P'+(i+1)+' '+statusText[s]).join(' · ');
+    const text=chip.querySelector('span');
+    if(text.textContent!==label)text.textContent=label;
+    if(chip.getAttribute('aria-label')!==label)chip.setAttribute('aria-label',label);
   }
   $('pad-chip').onclick = () => { if (mode === 'keyboard') setMode('single'); openSetup(); };
   // Pad screen: three lines of at most 18 UTF-8 bytes (six Chinese characters).
   function padLines(role, now) {
     const fight = game.phase === 'fight', g = game;
     if (role === 'reel') {
-      if (!motion.reel.recent(now)) return [T('转轮', 'REEL'), T('请平放一秒', 'LAY FLAT 1S'), ''];
+      if (!motion.reel.recent(now)) return [T('转轮', 'REEL'), T('等待数据', 'WAITING'), ''];
+      if (motion.reel.pendingFit) return [T('转轮','REEL'),T('握稳手柄','HOLD STILL'),T('恢复握姿','RESTORE GRIP')];
       if (!motion.reel.reelCalibrated) return [T('转轮', 'REEL'), T('手腕画圈', 'CIRCLE WRIST'), T('自动学习', 'AUTO LEARN')];
       return [T('转轮', 'REEL'), motion.reel.rate.toFixed(1) + T(' 圈/秒', ' TURN/S'), fight ? T('张力 ', 'TENSION ') + Math.round(g.tension * 20) * 5 + '%' : T('摇轮就绪', 'READY')];
     }
@@ -413,7 +491,7 @@
     if (!motion.rod.rodCalibrated || $('setup').open) return [T('鱼竿','ROD'), motion.rod.rodCalibrated ? T('握姿已记录','GRIP SAVED') : T('等待校准','CALIBRATE'), canPlay()?T('中键开始','MID: START'):T('看屏幕提示','SEE SCREEN')];
     if (game.paused) return [T('暂停', 'PAUSED'), T('电脑上继续', 'RESUME ON PC'), ''];
     if (castHold) return [T('蓄力', 'CHARGE'), Math.round(clamp((now - castHold.start) / 1800, 0, 1) * 10) * 10 + '%', T('松开抛竿', 'RELEASE')];
-    switch (g.phase) {
+    switch (cuePhase()) {
       case 'ready': return [T('听潮 · 钓鱼', 'TIDE FISHING'), T('后带再前甩', 'SWING & CAST'), mode === 'single' ? T('自动收线', 'AUTO REEL') : ''];
       case 'casting': return [T('抛竿', 'CAST'), T('饵入深蓝', 'LINE OUT'), ''];
       case 'retrieving': return [T('路亚', 'LURE'), T('收、抽、停', 'REEL TWITCH'), T('余线 ', 'LINE ') + g.distance.toFixed(0) + 'm'];
@@ -501,13 +579,18 @@
   $('recalibrate-rod').onclick=restartRod;
   $('reel-start').onclick = () => {
     stopPractice();
-    const channel=MotionPadAccess.channel(1);
-    if(channel && channel.device===pads.reel.device)delete channel.reelGrip;
+    // Retry with a clean estimator. Keep the last good fit until success.
     reelOrigin=null;
     previewStart=motion.reel.reelTurns;previewStop=-Infinity;
     motion.reel.beginReelCalibration(REEL_GESTURE);
     message(T('沿收线方向连续画圈，校准完成后就能开始。','Keep circling the reel until the start button appears.'));
     renderSetup(performance.now());
+  };
+  $('restore-reel').onclick=()=>{
+    const m=motion.reel,saved=savedReel(pads.reel.device);
+    if(!saved || saved.sensor!==m.reelSensor || !m.queueReelFit(saved))return;
+    stopPractice();previewStart=m.reelTurns;previewStop=-Infinity;reelOrigin=null;
+    message('');renderSetup(performance.now());
   };
   $('add-reel').onclick = () => { preferSingle = false; setMode('dual'); if(!linked('reel'))connect('reel'); };
   $('skip-reel').onclick = () => { preferSingle = true; setMode('single'); saveBindings(); };
@@ -533,8 +616,42 @@
   function recallRig(){game.phase='ready';game.phaseTime=0;game.paused=false;game.turns=0;game.spool=0;game.dragTurns=0;game.dragActive=false;game.reelRate=0;game.jump=0;game.floatDepth=0;game.floatSide=0;game.tension=.22;keys.clear();wheel=0;$('paused').hidden=true;lastPhase='';}
   $('lure-choice').innerHTML=FishingLures.LURES.map(l=>`<option value="${l.id}">${l.name}</option>`).join('');
   const methodControl=$('fishing-method');
-  function showMethod(){const method=methodControl.value,lure=method==='lure';$('lure-field').hidden=!lure;
-    $('lure-guide').textContent=lure?FishingLures.LURES.find(l=>l.id===$('lure-choice').value).guide:'观察漂相，等有效吃口再扬竿打口；试饵、停顿和离开也会出现。';}
+  const floatChoice=$('float-choice');
+  $('float-title').textContent=T('读漂方式','Bite cues');
+  floatChoice.options[0].textContent=T('辅助读漂','Guided');
+  floatChoice.options[1].textContent=T('自主读漂','Manual');
+  floatChoice.value=game.biteAssist?'guided':'manual';
+  function updateLiftGuide(){
+    const guided=game.biteAssist;
+    $('lift-guide').textContent=methodControl.value==='lure'?T('短抽控饵','Twitch the lure'):
+      motionMode()?(guided?T('等提示亮起，向上抬竿','Lift on the strike cue'):T('看漂相，向上抬竿','Watch the float and lift')):
+      (guided?T('等提示亮起，按空格','Press Space on the cue'):T('看漂相，按空格','Watch the float and press Space'));
+  }
+  function showMethod(){
+    const lure=methodControl.value==='lure';
+    $('lure-field').hidden=!lure;
+    $('float-field').hidden=lure;
+    floatChoice.options[1].disabled=!readUnlocked;
+    updateLiftGuide();
+    $('lure-guide').textContent=lure?FishingLures.LURES.find(l=>l.id===$('lure-choice').value).guide:
+      floatChoice.value==='manual'?T('自己看漂，屏幕和手柄不报口，也不响铃。横移回浮先等，持续走线、下沉或明显顿口就扬竿。','No strike alerts or chime. Wait out a sideways bob. Lift on a steady run, sinking float or sharp dip.'):
+      readUnlocked?T('真咬钩时会响铃，画面和 P1 提醒扬竿。选「自主读漂」可关闭。','The screen, chime and P1 signal a take. Select Manual to turn them off.'):
+      T('有咬钩提示和铃声。钓上第一尾鱼后，可选择自主读漂。','Strike alerts and chime are on. Land your first fish to unlock Manual.');
+  }
+  function setReadMode(value){
+    if(!readUnlocked)return;
+    game.biteAssist=value!=='manual';
+    floatChoice.value=game.biteAssist?'guided':'manual';
+    try{localStorage.setItem(readKey,floatChoice.value);}catch{}
+    showMethod();lastPhase='';lcdTime=-Infinity;
+  }
+  floatChoice.onchange=()=>{offerManual=false;setReadMode(floatChoice.value);};
+  $('first-manual').textContent=T('下一竿试试自主读漂 →','Try manual bite reading →');
+  $('first-manual').onclick=()=>{
+    offerManual=false;setReadMode('manual');
+    $('first-manual').hidden=true;
+    $('cast').focus({preventScroll:true});
+  };
   $('fishing-method').onchange=showMethod;$('lure-choice').onchange=showMethod;showMethod();
   $('scenes').onclick=()=>{if(!['ready','caught','lost'].includes(game.phase))paused('切换钓点会收回当前钓组。');$('locations').showModal();};
   $('close-locations').onclick=()=>$('locations').close();
@@ -614,7 +731,7 @@
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey || $('setup').open || $('fish-catalog').open || $('locations').open || document.hidden || ['INPUT','SELECT'].includes(event.target.tagName)) return;
     const code = event.code || (/^[a-z]$/i.test(event.key) ? 'Key' + event.key.toUpperCase() : event.key === ' ' ? 'Space' : event.key);
-    if (event.target.tagName === 'SUMMARY' && ['Space','Enter'].includes(code)) return;
+    if ((event.target.tagName === 'SUMMARY' || event.target.id==='first-manual') && ['Space','Enter'].includes(code)) return;
     if (code === 'KeyP' || code === 'Escape') { if (!event.repeat) game.paused ? resume() : paused('准备好后继续。'); return; }
     if ((code === 'BracketLeft' || code === 'Minus') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(-1); return; }
     if ((code === 'BracketRight' || code === 'Equal') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(1); return; }
@@ -649,7 +766,7 @@
     const rod = motion.rod, reel = motion.reel;
     ensureCalibration();
     const task=rodCaptureTask, lifted=task?.raised;
-    const ready=rod.recent(now) && rod.rodCalibrated && !task;
+    const ready=padStatus('rod',now)==='ready';
     for (const role of ['rod','reel']) {
       const p = pads[role], m = motion[role], online = linked(role);
       const busy = ['connecting','reconnecting'].includes(p.phase);
@@ -659,7 +776,7 @@
       button.textContent = busy ? T('连接中…','Connecting…') : (online ? T('重新连接','Reconnect') :
         role === 'rod' ? T('连接 P1 鱼竿','Connect P1 rod') : T('连接 P2 转轮','Connect P2 reel'));
       $(role+'-device').textContent = online ? p.name + (!p.dual ? T(' · 请升级固件',' · Update firmware') :
-        m.recent(now) ? T(' · 已连接',' · Connected') : T(' · 等待姿态数据',' · Waiting for motion')) : busy ? p.message : '';
+        ' · '+statusText[padStatus(role,now)]) : busy ? p.message : '';
     }
     $('rod-card').hidden = needsReel() && ready;
     $('reel-card').hidden = !needsReel() || !ready;
@@ -701,16 +818,21 @@
       : lifted ? T('高度合适，保持这个握姿。','Good height. Keep this grip.')
       : T('手柄长边保持水平，屏幕朝侧面。','Keep the long edge level and the screen facing sideways.');
     if($('rod-cal-status').textContent!==status)$('rod-cal-status').textContent=status;
+    const saved=!reel.reelCalibrated && !reel.pendingFit && reel.recent(now) && savedReel(pads.reel.device);
+    $('restore-reel').hidden=!saved || saved.sensor!==reel.reelSensor;
+    $('restore-reel').textContent=T('沿用上次校准','Restore previous grip');
     $('reel-start').hidden = !reel.recent(now);
     $('reel-start').classList.toggle('play-primary', !reel.reelCalibrated);
     $('reel-start').textContent = reel.reelCalibrated ? T('重新校准','Recalibrate') :
       reel.orbit.capturing ? T('重新开始校准','Restart calibration') : T('校准 P2','Calibrate P2');
     $('reel-cal-status').textContent = !reel.recent(now) ? T('鱼竿已就绪。用另一只手柄当转轮。','Rod ready. Use a second controller for the reel.')
+      : reel.pendingFit ? T('握稳 P2，静止片刻恢复上次校准。','Hold P2 still to restore the last calibration.')
       : reel.reelCalibrated ? (reel.fresh(now) && reel.rate>.04 ?
         T('收线中 · ','Reeling · ')+reel.rate.toFixed(1)+T(' 圈/秒',' turns/s') : T('转轮已校准 · 顺逆都能收线，停手即停。','Ready · Circle either way. Stop to pause.'))
         : T('左手或右手都可以。按习惯朝同一方向画两三圈。','Use either hand. Circle two or three times in your preferred direction.');
     showClass(now,ready);
-    $('start').hidden = !canPlay();
+    renderPad(now);
+    $('start').hidden = !canPlay(now);
     $('start').textContent = game.paused ? T('继续钓鱼','Resume') : T('开始钓鱼','Start fishing');
   }
   function renderUI(now) {
@@ -726,19 +848,27 @@
     if ($('setup').open) {
       renderSetup(now);
     }
-    if (lastPhase !== game.phase) {
-      lastPhase = game.phase;
-      document.body.dataset.phase=game.phase;
+    const shown=cuePhase();
+    if (lastPhase !== shown) {
+      lastPhase=shown;
+      document.body.dataset.phase=shown;
+      if(shown==='caught' && !readUnlocked){
+        readUnlocked=true;offerManual=game.method==='float';
+        setReadMode('guided');lastPhase=shown;
+      }
+      if(shown!=='caught')offerManual=false;
+      $('first-manual').hidden=!offerManual;
+      $('status-badge').hidden=offerManual;
       document.body.classList.toggle('fishing-active', !['ready','caught','lost'].includes(game.phase));
-      const [label,hint,sub,badge]=phases[game.phase];
+      const [label,hint,sub,badge]=phases[shown];
       $('phase-label').textContent = label; $('hint').textContent = hint;
       $('subhint').textContent = game.phase === 'lost' ? game.reason : sub; $('status-badge').textContent = badge;
       $('cast').hidden = !['ready', 'caught', 'lost'].includes(game.phase);
       $('cast').innerHTML = game.phase === 'ready' ? '抛竿 <span>↗</span>' : '再赴一程 <span>↗</span>';
       $('pause').hidden = ['ready', 'caught', 'lost'].includes(game.phase);
       $('fight-hud').hidden = game.phase !== 'fight';
-      $('bite').hidden = game.phase !== 'bite';
-      if (game.phase === 'bite') {
+      $('bite').hidden = shown !== 'bite';
+      if (shown === 'bite') {
         lcdTime = -Infinity;
         $('bite-title').textContent = T('咬钩了！立即扬竿','Fish on! Strike now');
         $('hint').textContent = T('现在扬竿！','Strike now!');
@@ -746,14 +876,14 @@
       }
       if (game.phase === 'ready') {
         $('hint').textContent = motionMode() ? T('向后带，再向前甩出鱼饵','Draw back and flick the bait forward') : T('按住回车蓄力，松开抛竿','Hold Enter, release to cast');
-        $('subhint').textContent = motionMode() ? T('也可以按住 P1 中键蓄力，松开抛竿','Or hold the middle key and release to cast') : T('看到咬钩提示后按空格','Press Space on the strike cue');
+        $('subhint').textContent = motionMode() ? T('也可以按住 P1 中键蓄力，松开抛竿','Or hold the middle key and release to cast') : game.method==='lure'?T('轻按空格短抽，按 R 收线','Tap Space to twitch and hold R to reel'):game.biteAssist?T('看到咬钩提示后按空格','Press Space on the strike cue'):T('观察浮漂，判断时机按空格','Read the float and press Space to strike');
       }
       $('fish-telemetry').hidden = game.phase !== 'fight';
       $('result').hidden = !['caught', 'lost'].includes(game.phase);
       if (game.phase === 'caught') {
         const stars = '★'.repeat(game.fish.difficulty || 1) + '☆'.repeat(5 - (game.fish.difficulty || 1));
         $('result').innerHTML = `<h2>${game.fish.name}</h2><strong>${game.fish.kg.toFixed(1)} <span>kg</span></strong><div class="catch-meta">${stars} · ${game.fish.archetypeLabel || ''}</div>`;
-      } else if (game.phase === 'lost') { $('result').innerHTML = `<small>潮来潮往</small><h2>与它暂别</h2><p>${game.reason}</p>`; }
+      } else if (game.phase === 'lost') { $('result').innerHTML = `<small>再来一竿</small><h2>${game.reason}</h2><p>${game.advice}</p>`; }
       if (game.caught.length > $('fish-log').childElementCount) {
         const fish = game.caught.at(-1);
         const weight = `${fish.kg.toFixed(1)} kg`;
@@ -769,7 +899,7 @@
         $('latest-catch').classList.add('has-catch');
       }
     }
-    if (game.phase === 'bite') {
+    if (shown === 'bite') {
       const remaining = Math.max(0, game.biteWindow - game.phaseTime);
       $('bite-action').textContent = (motionMode() ? T('抬起 P1','Lift P1') : T('按空格','Press Space')) + '  ·  ' + remaining.toFixed(1) + ' s';
       $('bite-time').style.transform = 'scaleX(' + remaining/game.biteWindow + ')';
@@ -793,7 +923,7 @@
     $('drag-state').classList.toggle('danger', game.dragActive);
     $('payout').textContent = '累计出线 ' + game.lineOut.toFixed(1) + ' m / 冲刺 ' + game.dashCount + ' 次';
     $('performance').textContent = `${Math.round(scene.stats.fps)} FPS`;
-    if(game.phase==='retrieving'){$('hint').textContent=game.lureProfile.name+' · '+game.lureAction;$('subhint').textContent=game.lureProfile.guide;$('status-badge').textContent=document.body.classList.contains('show-instruments')?'回收 '+game.distance.toFixed(0)+' m · 水深 '+game.lureDepth.toFixed(1)+' m':'随潮寻鱼';$('ratio-note').textContent='随饵的节奏收回余线。中鱼后配合扬竿遛鱼。';}
+    if(game.phase==='retrieving'){$('hint').textContent=game.lureProfile.name+' · '+game.lureAction;$('subhint').textContent=game.lureProfile.guide;$('status-badge').textContent=document.body.classList.contains('show-instruments')?'回收 '+game.distance.toFixed(0)+' m · 水深 '+game.lureDepth.toFixed(1)+' m':lureHints[game.lureProfile.id];$('ratio-note').textContent='随饵的节奏收回余线。中鱼后配合扬竿遛鱼。';}
     if (game.phase === 'fight') {
       const cue = game.fightCue;
       const hintMap = {
@@ -832,10 +962,10 @@
       }
       syncDragUI();
     }
-    $('rod-state').textContent = motionMode() ? (motion.rod.fresh(now) ? (motion.rod.rodCalibrated ? '体感在线 · 已校准' : '体感在线 · 待动作校准') : '等待体感数据') : '按住空格扬竿';
-    $('reel-state').textContent = mode === 'dual' ? (motion.reel.fresh(now) ? (motion.reel.reelCalibrated ? '体感在线 · 已适应握姿' : '体感在线 · 摇轮自动适应') : '等待体感数据') : mode === 'single' ? T('单柄 · 自动收线','Single pad · Auto reel') : '按住 R 模拟摇轮';
-    $('connection-note').textContent = mode === 'dual' ? '双卡模式需两台手柄持续在线；屏幕角度为校准后的归一化扬竿值。' : mode === 'single' ? T('单柄自动收线。抬起后前甩，咬钩时扬竿。','Single pad auto reel. Lift and flick forward, then raise on the bite cue.') : '键鼠正在模拟双手动作；连接体感手柄可切换体感模式。';
-    renderPad();
+    $('rod-state').textContent = motionMode() ? 'P1 · '+statusText[padStatus('rod',now)] : '按住空格扬竿';
+    $('reel-state').textContent = mode === 'dual' ? 'P2 · '+statusText[padStatus('reel',now)] : mode === 'single' ? T('单柄 · 自动收线','Single pad · Auto reel') : '按住 R 模拟摇轮';
+    $('connection-note').textContent = mode === 'dual' ? '双卡模式需两台手柄持续在线；屏幕角度为校准后的归一化扬竿值。' : mode === 'single' ? T('单柄自动收线。抬起后前甩，咬钩时扬竿。','Single pad auto reel. Lift and flick forward, then raise on a bite.') : '键鼠正在模拟双手动作；连接体感手柄可切换体感模式。';
+    if(!$('setup').open)renderPad(now);
   }
   window.MotionRuntime?.manage({
     pause(){keys.clear();wheel=0;castHold=null;},

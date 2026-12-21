@@ -635,10 +635,14 @@ class SeaScene{
    if(g.jumpSerial!==this.lastJump){this.lastJump=g.jumpSerial;this.emitSplash(new T.Vector3(target.x,surface,target.z),70,.9);}if(this.wasJumping&&jump===0)this.emitSplash(new T.Vector3(target.x,surface,target.z),120,1.4);if(jump>.08&&Math.random()<dt*18)this.emitSplash(this.fishRoot.position,3,.25);if(g.distance<7&&g.surge>.65&&Math.random()<dt*3)this.emitSplash(new T.Vector3(target.x,surface,target.z),12,.45);this.wasJumping=jump>0;
   }else if(g.phase==='caught'){
    const large=clamp((g.fish.kg-5)/35,0,1);
-   this.fishRoot.position.set(-.65-large*.20,1.82+large*.17,3.85-large*.30);
+   // Keep the fixed lens. In portrait, present the catch more upright
+   // and nearer the centre so the bill and tail stay inside the frame.
+   const narrow=clamp((1.18-this.camera.aspect)/.68,0,1);
+   const fit=Math.min(1,this.camera.aspect/.70,.66+.82*Math.max(0,this.camera.aspect-.56));
+   this.fishRoot.position.set(-(.65+large*.20)*(1-.88*narrow),1.82+large*.17+.16*narrow,3.85-large*.30);
    if(offshore)this.scenery.groups.offshore.localToWorld(this.fishRoot.position);
-   this.fishRoot.rotation.set(.08,Math.sin(t*.22)*.15,.86-large*.14+Math.sin(t*1.2)*.025,'XYZ');
-   this.fishRoot.scale.setScalar(this.fishScale(g.fish));this.bodyUniforms.activity.value=.025;this.wasJumping=false;
+   this.fishRoot.rotation.set(.08,Math.sin(t*.22)*.15,.86-large*.14+.32*narrow+Math.sin(t*1.2)*.025,'XYZ');
+   this.fishRoot.scale.setScalar(this.fishScale(g.fish)*fit);this.bodyUniforms.activity.value=.025;this.wasJumping=false;
    if(g.fish.id==='raja_clavata')this.fishRoot.rotateX(Math.PI);
    if(this.fishRoot.visible)this.keepCatchAboveWaves(t,dt);
   }

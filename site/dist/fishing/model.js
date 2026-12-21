@@ -73,12 +73,27 @@
     fish('raja_clavata','刺鳐',12,1.46,.36,9.2,0,'ray','#6b7564','#b6bca5','mottle','贴底滑行 · 持续下压'),
     fish('takifugu_rubripes','红鳍东方鲀',2.0,.79,.34,7.7,.01,'deep','#576e62','#c9d4ba','mottle','轻啄试探 · 短促摆尾')
   ];
+  const LOSS_TIPS={
+    "鱼只试探了几下，没有真咬": "换个落点再抛一竿。",
+    "扬竿早了，鱼还在试探": "横移又回浮时先等，持续走线或下沉再扬竿。",
+    "扬竿晚了，鱼已经吐饵": "压低竿尖，漂持续下沉或走线就扬竿。",
+    "黑漂时机对了，鱼钩没挂牢": "下次保持这个节奏，再试一竿。",
+    "鱼钻进礁缝，磨断了线": "看到钻礁提示，立刻高扬竿锁头。",
+    "出线时高举硬收，鱼线断了": "先停轮稳住竿，等出线减慢再收。",
+    "连续猛抽，鱼线断了": "平稳抬竿，落竿时收余线。",
+    "抽竿太猛，鱼线断了": "放慢抬竿动作，让竿身缓冲。",
+    "顶着出线猛收，鱼线断了": "停轮稳住竿，等鱼回气再收。",
+    "张力太高，鱼线断了": "张力变红时先停轮，松一档泄力。",
+    "鱼线松了，鱼脱钩了": "落竿时轻收，保持线绷紧。",
+    "鱼跃出水面时甩掉了钩": "鱼起跳就压低竿尖，落水后再稳稳收线。",
+    "这趟回收没有中鱼": "换个落点，试试改变收线节奏。",
+  };
   class FishingGame {
     constructor(random = Math.random) { this.random = random; this.reset(); }
     reset() {
       Object.assign(this, { phase: 'ready', clock: 0, phaseTime: 0, hasHooked: false, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
-        efficiency: 0, lift: 0, lean: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '',
+        efficiency: 0, lift: 0, lean: 0, reelRate: 0, caught: [], fish: FISH[0], reason: '', advice: '', exhaustedFor: 0,
         paused: false, surge: 0, combo: false, jump: 0, jumpTime: -1,method:'float',location:'shore',lureId:'metal_jig',
         lureDepth:0,lureSide:0,lureQuality:0,jerkSerial:0,popSerial:0,lastJerk:-Infinity,strikeShock:0,cooperative:false,fightPace:1.45,reelGearRatio:6.2,retrieveAssist:2,
         jumpCount: 0, jumpSerial: 0, washRisk: 0, nextFishId: null, fishPull: 0,
@@ -158,7 +173,7 @@
       before.forEach(stage=>stage.duration*=scale);
       Object.assign(this, { phase: 'casting', phaseTime: 0, distance: 24,
         stamina: 1, tension: .22, overload: 0, slack: 0, turns: 0, spool: 0,
-        reason: '', biteAfter, arrivalBand, committed, paused: false, earlyStrikeWasLow: false,
+        reason: '', advice: '', exhaustedFor: 0, biteAfter, arrivalBand, committed, paused: false, earlyStrikeWasLow: false,
         jump: 0, jumpTime: -1, jumpCount: 0, jumpSerial: 0, washRisk: 0, fishPull: 0,
         nextJump: species.archetype === 'acrobat' ? 2.0 : 3.4,
         dragActive: false, lineOutRate: 0, lineOut: 0, dragTurns: 0,
@@ -229,21 +244,21 @@
         this.biteElapsed += dt;
         let stage = this.bitePlan[this.biteIndex];
         if (this.biteElapsed > stage.duration) { this.biteElapsed = 0; stage = this.bitePlan[++this.biteIndex]; }
-        if(!stage)this.lose('鱼儿试探后离开了，这次没有形成有效吃口');
+        if(!stage)this.lose('鱼只试探了几下，没有真咬');
         else{
-          this.floatMotion(stage.type, this.biteElapsed, dt);
+          this.floatMotion(stage.type, this.biteElapsed, dt, stage);
           if (stage.valid) { this.phase = 'bite'; this.phaseTime = 0; this.biteWindow = Math.max(this.introTake ? 5 : 4, stage.duration); this.biteVisual = stage.type; }
           if(this.phase==='nibbling'&&rawStrike){this.earlyStrikeTime=this.clock;this.earlyStrikeWasLow=previousLift<.4;}
-          if (this.phase === 'nibbling' && this.lift > .65 && previousLift < .65) {const next=this.bitePlan[this.biteIndex+1],soon=stage.duration-this.biteElapsed<.4&&next?.valid;if(!soon)this.lose('鱼儿还在试探，过早扬竿惊走了它');}
+          if (this.phase === 'nibbling' && this.lift > .65 && previousLift < .65) {const next=this.bitePlan[this.biteIndex+1],soon=stage.duration-this.biteElapsed<.4&&next?.valid;if(!soon)this.lose('扬竿早了，鱼还在试探');}
         }
       }
       if (this.phase === 'bite') {
         this.floatMotion(this.biteVisual, this.phaseTime, dt);
         const strike = rawStrike||this.lift > .38 && (previousLift <= .38 || this.lift - previousLift > dt * 1.2)||this.earlyStrikeWasLow&&this.clock-this.earlyStrikeTime<.4;
-        if (this.phaseTime > this.biteWindow) this.lose('错过了这次吃口，鱼儿吐饵游走了');
+        if (this.phaseTime > this.biteWindow) this.lose('扬竿晚了，鱼已经吐饵');
         else if (strike) {
           const black=['black','slowBlack'].includes(this.biteVisual);
-          if(!this.introTake&&this.method==='float'&&black&&this.random()>=.70)this.lose('黑漂扬竿了，但这次鱼钩没有挂牢，再试一次');
+          if(!this.introTake&&this.method==='float'&&black&&this.random()>=.70)this.lose('黑漂时机对了，鱼钩没挂牢');
           else this.hook();
         }
       }
@@ -271,7 +286,10 @@
       const lightFish = archetype === 'light';
       const massPull=10.5*Math.pow(Math.max(.1,this.fish.kg),.80)*(1+.62*heavy);
       const peakPull=15+this.fish.power*14+massPull;
-      const remainingPull=.06+.94*this.stamina**1.22;
+      // A spent fish can still burst, but cannot sustain the same peak forever.
+      // Keep the initial runs, reserve mechanics and light catches unchanged.
+      this.exhaustedFor=this.stamina>0?0:(this.exhaustedFor||0)+dt;
+      const remainingPull=(.06+.94*this.stamina**1.22)/(1+heavy*(this.exhaustedFor/90)**2);
       const divePull = this.reefDive * peakPull * .42;
       const bottomPull = this.bottomLock * peakPull * .22;
       this.fishPull = (Math.min(peakPull*.26,this.dragN*.68)+peakPull*(this.surge*1.28+this.jump*.32)+divePull+bottomPull) * remainingPull;
@@ -355,11 +373,11 @@
       const slackRisk=this.slack>1.8?.02+Math.pow(this.slack-1.8,2)*.03:0;
       this.hookHazard+=dt*(shakeRisk+slackRisk);
       const minFightTime = lightFish ? 1.8 : 4.2;
-      if (this.reefDepth >= 1) this.lose('大鱼钻进礁缝磨断了鱼线；钻礁时要立刻高扬竿锁头');
-      else if (this.forcedRunBreak(dt,rate)) this.lose('大鱼正在出线，高扬竿硬收使鱼线绷断了');
-      else if (this.jerkSeriesBreak()) this.lose('连续猛烈抽竿使鱼线绷断了');
-      else if (this.lineHazard>this.lineBudget) this.lose(this.clock-this.lastHardJerk<1?'猛烈抽竿的冲击使鱼线绷断了，下次缓一点':this.dragActive&&rate>1.8?'顶着鱼儿出线持续猛收，鱼线绷断了':'张力过大，鱼线绷断了；下次松一档泄力、缓一缓');
-      else if (this.hookHazard>this.hookBudget) this.lose(this.slack>1.8?'鱼线松弛，鱼儿挣脱了鱼钩':'洗鳃时鱼钩被甩脱了；鱼跃水时要压低竿尖');
+      if (this.reefDepth >= 1) this.lose('鱼钻进礁缝，磨断了线');
+      else if (this.forcedRunBreak(dt,rate)) this.lose('出线时高举硬收，鱼线断了');
+      else if (this.jerkSeriesBreak()) this.lose('连续猛抽，鱼线断了');
+      else if (this.lineHazard>this.lineBudget) this.lose(this.clock-this.lastHardJerk<1?'抽竿太猛，鱼线断了':this.dragActive&&rate>1.8?'顶着出线猛收，鱼线断了':'张力太高，鱼线断了');
+      else if (this.hookHazard>this.hookBudget) this.lose(this.slack>1.8?'鱼线松了，鱼脱钩了':'鱼跃出水面时甩掉了钩');
       else if (this.distance <= .45&&this.phaseTime>=minFightTime) {
         this.phase = 'caught'; this.phaseTime = 0;
         this.caught.push({ ...this.fish, turns: this.turns, time: this.clock });
@@ -543,26 +561,37 @@
       if(this.lureEncounter&&this.distance<this.encounterDistance&&this.distance>2&&this.lureQuality>.40&&(rate>.12||recent)){
         this.phase='fight';this.phaseTime=0;this.strikeShock=1;this.tension=.72;this.fishPull=(8+this.fish.power*12)*1.4;
         this.dragActive=this.fishPull>this.dragN;this.fishAction='突袭中饵';this.jump=0;this.nextJump=2.2;
-      }else if(this.distance<=1.5)this.lose('这次回收没有中鱼，换个节奏再抛一竿');
+      }else if(this.distance<=1.5)this.lose('这趟回收没有中鱼');
     }
-    floatMotion(type, t, dt) {
+    floatMotion(type, t, dt, stage=null) {
+      // A test tug returns to level within its own (possibly compressed)
+      // stage. A take keeps travelling and accelerates into a deeper dip.
+      const slow=type==='slowTravel', test=(slow || type==='travel') && stage && !stage.valid;
+      const progress=test?clamp(t/stage.duration,0,1):0;
+      const tug=Math.sin(Math.PI*clamp(progress/.85,0,1))**2;
+      const run=t*(slow?.62:1);
+      const travel=test?[.075*tug,(slow?.24:.38)*tug,.38*tug]:
+        [.04+Math.min(.29,run*.12),Math.min(3.1,run*(.52+.25*run)),Math.min(.85,.38+.28*run)];
       const motion = {
         tap: [Math.max(0,Math.sin(t*13))*.09,Math.sin(t*4)*.04,Math.sin(t*11)*.16],
         peck: [Math.max(0,Math.sin(t*19))*.045,0,Math.sin(t*8)*.08],
         rest: [0,0,0], black: [Math.min(.62,t*1.1),t*.12,Math.min(.9,t*1.2)],
         lift: [-Math.min(.15,t*.2),t*.06,-.32],
-        travel: [.04,t*.65,.6], dip: [Math.max(0,Math.sin(t*4))*.2,t*.3,.25]
+        travel, dip: [Math.max(0,Math.sin(t*4))*.2,t*.3,.25]
         ,slowBlack:[Math.min(.62,t*.18),t*.045,Math.min(.5,t*.18)]
-        ,slowTravel:[.015+Math.sin(t*2)*.012,t*.18,.28]
+        ,slowTravel:travel
         ,tapHold:[Math.min(.2,t*.1)+Math.max(0,Math.sin(t*5))*.02,t*.03,.12]
         ,creep:[.03+Math.sin(t*2)*.02,t*.04,.1]
       }[type] || [0,0,0];
-      const k=1-Math.exp(-dt*10);
+      const k=1-Math.exp(-dt*(test?Math.max(10,10/stage.duration):10));
       this.floatDepth+=(motion[0]-this.floatDepth)*k; this.floatSide+=(motion[1]-this.floatSide)*k;
       this.floatTilt+=(motion[2]-this.floatTilt)*k;
       this.biteStage={tap:'点漂',peck:'轻啄',rest:'停口',black:'黑漂',lift:'送漂',travel:'走漂',dip:'顿口',slowBlack:'缓慢黑漂',slowTravel:'缓慢横拖',tapHold:'轻点含饵',creep:'轻缓试探'}[type];
     }
-    lose(reason) { this.phase = 'lost'; this.phaseTime = 0; this.reason = reason; }
+    lose(reason) {
+      this.phase='lost'; this.phaseTime=0; this.reason=reason;
+      this.advice=LOSS_TIPS[reason] || '';
+    }
   }
   const SERVICE = 'f0100001-6c75-4c6f-746f-795469646531';
   const CHARACTERISTIC = 'f0100002-6c75-4c6f-746f-795469646531';
@@ -720,6 +749,7 @@
       this.orbit.eitherDirection=this.crank.eitherDirection=this.orbitFallback.eitherDirection=this.eitherDirection;
       this.spinHistory=[];this.spinAxis=null;this.reelTurns=0;this.reelClock=null;
       this.reelSource=null;this.reelSensor=null;this.previewRate=0;
+      this.pendingFit=null;this.quietStart=null;
       this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
     }
     clearLiftWindow() {
@@ -746,6 +776,7 @@
       this.ready = !!(frame.valid && frame.calibrated);
       this.buttons = this.ready ? frame.buttons : 0;
       if (!this.ready) {
+        this.quietStart=null;
         // Do not synthesize a zero-speed crank in the middle of a circle.
         // Keep only the last good reading for a single short interruption.
         if (this.reelGesture==='cone' && this.reelCalibrated && now-this.lastGood<115) return true;
@@ -840,11 +871,58 @@
       this.rate = this.reelGesture==='orbit'?this.orbit.rate:dt > 0 && Math.abs(speed) > 5 ? clamp(speed / 360, 0, 6) : 0;
       return true;
     }
+    // A saved fit contains geometry only. The current link must first
+    // deliver the same sensor format and a fresh, stationary baseline.
+    static validFit(record) {
+      const {source,sensor,fit}=record||{};
+      const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+      const unit=v=>vector(v)&&Math.abs(Math.hypot(...v)-1)<.01;
+      if(!fit || !['motion','tilt'].includes(sensor))return false;
+      if(source==='spin')return sensor==='motion' && unit(fit.spinAxis);
+      if(source!=='tip' && source!==(sensor==='motion'?'crank':'tilt'))return false;
+      return vector(fit.center) && Array.isArray(fit.axes) && fit.axes.length===2 &&
+        fit.axes.every(unit) && Math.abs(fit.axes[0].reduce((s,v,i)=>s+v*fit.axes[1][i],0))<.01 &&
+        Array.isArray(fit.scale) && fit.scale.length===2 && fit.scale.every(x=>Number.isFinite(x)&&x>0) &&
+        (fit.sign===1 || fit.sign===-1);
+    }
+    queueReelFit(record){
+      if(!MotionInput.validFit(record))return false;
+      this.beginReelCalibration('cone');
+      this.pendingFit=record;
+      return true;
+    }
+    settleReel(frame,dt,sensor){
+      const {source,fit}=this.pendingFit;
+      const sample=sensor==='motion'?frame.rawAccel:frame.accel;
+      const still=Math.hypot(...frame.gyro)<12 && Math.abs(Math.hypot(...sample)-1)<.12;
+      if(!still){this.quietStart=null;return;}
+      const start=this.quietStart;
+      if(!dt || !start || dt>.12 || Math.hypot(...sample.map((x,i)=>x-start.sample[i]))>.045){
+        this.quietStart={sample:[...sample],at:this.received,seconds:0,frames:1};
+        return;
+      }
+      start.seconds+=dt;start.frames++;
+      if(start.frames<5 || start.seconds<.20 || this.received-start.at<200)return;
+      if(source==='spin')this.spinAxis=fit.spinAxis;
+      else{
+        const target=source==='crank'?this.crank:source==='tilt'?this.orbitFallback:this.orbit;
+        const {center,axes,scale,sign}=fit;
+        Object.assign(target,{center,axes,scale,sign,calibrated:true});
+      }
+      this.reelSource=source;this.reelCalibrated=true;
+      this.pendingFit=this.quietStart=this.reelClock=null;
+      this.finishReelCalibration();
+    }
     trackReel(frame,dt) {
       const raw=Array.isArray(frame.rawAccel) && frame.rawAccel.length===3 && frame.rawAccel.every(Number.isFinite);
       const sensor=raw?'motion':'tilt';
       if(this.reelSensor && this.reelSensor!==sensor)this.beginReelCalibration('cone');
       this.reelSensor=sensor;
+      if(this.pendingFit){
+        if(this.pendingFit.sensor===sensor)return this.settleReel(frame,dt,sensor);
+        this.beginReelCalibration('cone');
+        dt=0;
+      }
       const speed=Math.hypot(...frame.gyro);
       this.previewRate=speed>16 ? clamp(speed/125,0,6) : 0;
       // Choose one physical signal for this calibration. Switching between
@@ -937,6 +1015,7 @@
     }
     beginReelCalibration(gesture='gyro') {
       this.reelGesture=gesture;this.angles=[0,0,0];this.rate=0;
+      this.pendingFit=this.quietStart=null;this.previewRate=0;
       this.orbit.begin();this.orbit.kind=gesture==='cone'?'cone':'orbit';
       this.orbitFallback.begin();this.crank.begin();
       this.spinHistory=[];this.spinAxis=null;this.reelSource=null;this.reelClock=null;

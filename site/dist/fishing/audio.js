@@ -57,7 +57,9 @@ class FishingAudio{
   compressor.threshold.value=-18;compressor.knee.value=16;compressor.ratio.value=4;compressor.attack.value=.005;compressor.release.value=.16;
   const headroom=c.createGain();headroom.gain.value=.58;
   const ceiling=c.createWaveShaper(),curve=new Float32Array(65537);
-  for(let i=0;i<curve.length;i++){const x=(i/(curve.length-1)*2-1)*2,a=Math.abs(x);curve[i]=a<=.68?x:Math.sign(x)*(.68+.14*Math.tanh((a-.68)/.14));}
+  // Extra peak margin for the short, bright transients after 4x resampling.
+  const knee=.48;
+  for(let i=0;i<curve.length;i++){const x=(i/(curve.length-1)*2-1)*2,a=Math.abs(x);curve[i]=a<=knee?x:Math.sign(x)*(knee+.14*Math.tanh((a-knee)/.14));}
   ceiling.curve=curve;ceiling.oversample='4x';
   this.master.connect(compressor);compressor.connect(headroom);headroom.connect(ceiling);ceiling.connect(c.destination);
 
@@ -113,8 +115,10 @@ class FishingAudio{
   this.waterBed.connect(waterHighpass);waterHighpass.connect(this.master);
 
   this.buffers={};this.loadErrors=[];this.recordingLoops=[];
-  // All loaded field recordings are CC0-1.0; drag is synthesized procedurally everywhere.
-  this.ready=Promise.all(['ocean','shore_water','splash','big_splash','reel'].map(async name=>{try{
+  // 0.7.5 reel recording by HandroMyburg (CC BY-NC 4.0).
+  // Preview and live payout share one loop. Synthesize only on load failure.
+  const recordings=['ocean','shore_water','splash','big_splash','reel','drag'];
+  this.ready=Promise.all(recordings.map(async name=>{try{
    const url=window.LAKESIDE_ASSETS?.audio?.[name]||'assets/audio/'+name+'.mp3';
    const response=await fetch(url);if(!response.ok)throw Error(name+' HTTP '+response.status);
    this.buffers[name]=await c.decodeAudioData(await response.arrayBuffer());
@@ -127,8 +131,49 @@ class FishingAudio{
     const p=c.createStereoPanner();p.pan.value=-.25;
     this.reelSource.connect(this.reelGain);this.reelGain.connect(p);p.connect(this.master);this.reelSource.start();
    }
+   if(this.buffers.drag){
+    this.prepareRecordedDrag(this.buffers.drag);
+    delete this.buffers.drag;
+   }
    this.event('recordings-ready');return Object.keys(this.buffers);
   });
+ }
+ prepareRecordedDrag(recording){
+  // Restore the 0.7.5 payout, not the winding at the end of the take.
+  // Blend the tail into the first 65 ms, then wrap to the end of that fade.
+  const c=this.context,sr=recording.sampleRate;
+  const start=Math.round(20.55*sr),span=Math.round(1.90*sr),fade=Math.round(.065*sr);
+  if(recording.length<start+span)return;
+  const length=span-fade,loop=c.createBuffer(recording.numberOfChannels,length,sr);
+  let audible=false;
+  for(let ch=0;ch<recording.numberOfChannels;ch++){
+   const input=recording.getChannelData(ch),out=loop.getChannelData(ch);
+   let peak=0,sum=0;
+   for(let i=0;i<length;i++){
+    const j=i-(length-fade),x=input[start+fade+i];
+    const sample=j<0?x:x*(1-j/fade)+input[start+j]*(j/fade);
+    out[i]=sample;
+    peak=Math.max(peak,Math.abs(sample));sum+=sample*sample;
+   }
+   if(peak>.001)audible=true;
+   const gain=Math.min(.8/Math.max(.001,peak),.12/Math.max(.001,Math.sqrt(sum/length)));
+   for(let i=0;i<length;i++)out[i]*=gain;
+  }
+  if(!audible)return;
+  const source=c.createBufferSource();
+  source.buffer=loop;source.loop=true;
+  const high=c.createBiquadFilter();high.type='highpass';high.frequency.value=350;
+  const presence=c.createBiquadFilter();presence.type='peaking';presence.frequency.value=3700;presence.Q.value=.8;presence.gain.value=3;
+  const crisp=c.createBiquadFilter();crisp.type='highshelf';crisp.frequency.value=2200;crisp.gain.value=4;
+  const level=c.createGain();level.gain.value=0;
+  const comp=c.createDynamicsCompressor();
+  comp.threshold.value=-8;comp.knee.value=6;comp.ratio.value=6;comp.attack.value=.001;comp.release.value=.05;
+  const makeup=c.createGain();makeup.gain.value=2.25;
+  const pan=c.createStereoPanner();pan.pan.value=.32;
+  source.connect(high);high.connect(presence);presence.connect(crisp);crisp.connect(level);
+  level.connect(comp);comp.connect(makeup);makeup.connect(pan);pan.connect(this.master);
+  source.start();
+  this.dragSource=source;this.recordedDragGain=level;
  }
  scheduleDragClick(time,speed,tension=.5){
   const c=this.context;if(!c||!this.dragClicks?.length)return;
@@ -269,8 +314,12 @@ class FishingAudio{
    this.reelSource.playbackRate.setTargetAtTime(clamp(g.reelRate*.75,.35,2.3),now,.08);
   }
 
-  // Schedule physically-modeled spinning-reel pawl clicks with Web Audio lookahead.
-  if(dragging){
+  // Never double the field recording with simulated teeth or friction.
+  if(this.dragSource){
+   this.recordedDragGain.gain.setTargetAtTime(dragging?Math.min(4,2.4+audioLineOut*.8):0,now,.025);
+   this.dragSource.playbackRate.setTargetAtTime(clamp(1.08+audioLineOut*.28,1,1.85),now,.10);
+  }
+  if(dragging&&!this.dragSource){
    const cps=clamp(13+audioLineOut*16.5+Math.max(0,audioTension-.4)*14,13,108);
    const interval=1/cps;
    if(!this.nextDragClick||this.nextDragClick<now-.04)this.nextDragClick=now+.005;
@@ -282,14 +331,14 @@ class FishingAudio{
    const hiss=clamp((audioLineOut-.35)/4.2,0,1);
    this.dragHissGain.gain.setTargetAtTime(.03+hiss*.20,now,.03);
    this.dragHissFilter.frequency.setTargetAtTime(2400+audioLineOut*520,now,.05);
-   if(now-(this.lastReelEvent||0)>.45){this.event('drag-payout');this.lastReelEvent=now;}
   }else{
    this.nextDragClick=0;
    this.dragHissGain.gain.setTargetAtTime(0,now,.035);
   }
+  if(dragging&&now-(this.lastReelEvent||0)>.45){this.event('drag-payout');this.lastReelEvent=now;}
 
   // High-tension line sing above 70% tension during active fight
-  const taut=active&&g.phase==='fight'&&g.tension>.70?clamp((g.tension-.70)/.28,0,1):0;
+  const taut=active&&!(dragging&&this.dragSource)&&g.phase==='fight'&&g.tension>.70?clamp((g.tension-.70)/.28,0,1):0;
   if(taut>0){
    const baseHz=360+taut*310+(g.surge||0)*45;
    const dangerPulse=g.tension>.87?1+.22*Math.sin(now*32):1;
@@ -311,7 +360,7 @@ class FishingAudio{
    if(g.phase==='casting'){this.jump=0;this.wasJumping=false;this.lastAlert='';}
    if(g.phase==='casting')this.burst('cast-line',.55,1500,.27,.2,-1100);
    if(['waiting','retrieving'].includes(g.phase))this.water(g.method==='lure'?'lure-entry':'float-entry',g,.32);
-   if(g.phase==='bite')this.biteChime();
+   if(g.phase==='bite' && g.biteAssist!==false)this.biteChime();
    if(g.phase==='fight')this.burst('hook-set',.22,2100,.3,.25,-1600);
    if(g.phase==='caught')this.water('landing-water',g,.45,true);
    if(g.phase==='lost')this.burst('slack-line',.35,1100,.14,.2,-850);
