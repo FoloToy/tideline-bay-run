@@ -257,7 +257,7 @@
   }
 
   function pointWand(s, trigger, calibration = state.calibration) {
-    const pos = aim.update(calibration.tilt(s), s.at);
+    const pos = aim.update(calibration.tilt(s), s.sensorAt ?? s.at);
     const x = Math.max(2, Math.min(innerWidth - 2, pos.x * innerWidth));
     const y = Math.max(2, Math.min(innerHeight - 2, pos.y * innerHeight));
     const host = document.querySelector("dialog[open]") || document.body;
@@ -300,7 +300,37 @@
   const strokeLog = [];
   window.__magic = { state, strokeLog, get profile() { return profile; } };
 
+  const rateControls = Array.from(document.querySelectorAll(".wand-rate"));
+  function renderRate(link) {
+    const { activeHz, requestedHz, measuredHz, legacy } = link;
+    const pending=requestedHz && requestedHz!==activeHz;
+    const label=legacy ? T("旧版 · 25 Hz","Legacy · 25 Hz") :
+      pending ? T("切换中","Switching") : measuredHz==null ? T("测速中","Measuring") :
+      T("实收 "+measuredHz+" 帧/秒",measuredHz+" fps received");
+    for (const control of rateControls) {
+      control.hidden=!link.connected || !(requestedHz || legacy) || link.motionFallback;
+      control.title=legacy ? T("请恢复最新 Motion 默认固件后重连","Restore the latest Motion firmware and reconnect") :
+        T("P1 · 松开按键后切换，读数按有效样本计算","P1 · Release all keys to switch. Counts fresh samples.");
+      control.querySelector(".rate-readout").textContent=label;
+      for (const b of control.querySelectorAll("button[data-hz]")) {
+        b.disabled=!!(legacy || pending);
+        b.setAttribute("aria-pressed",String(Number(b.dataset.hz)===(legacy ? 25 : activeHz)));
+      }
+    }
+  }
+  for (const control of rateControls) {
+    control.addEventListener("click",e=>{
+      const hz=Number(e.target.closest("button[data-hz]")?.dataset.hz);
+      if (!hz || hz===pad1.activeHz) return;
+      if (pad1.keys || state.stroke || gripSession || state.duel?.inputs?.[0]?.points.length) {
+        control.querySelector(".rate-readout").textContent=T("请先松手","Release keys");
+        return;
+      }
+      pad1.setRate(hz);
+    });
+  }
   const pad1 = new window.MagicWandPad(0, {
+    onRate: renderRate,
     onState(link) {
       if (link.connected) syncPadContext();
       else if (link.phase === "error" || link.phase === "idle") state.calibration = new WandCalibration();
@@ -340,6 +370,21 @@
 
   function onPadSample(s) {
     lastSample = s;
+    if (s.gap) {
+      prevKeys=s.keys & 7;
+      hideWand();
+      if (gripSession?.link===pad1) gripSession.samples=[];
+      const input=state.duel?.inputs?.[0];
+      if (input) {
+        gameClock.clearTimeout(input.release);
+        input.release=input.pen=null;
+        input.points=[];
+        input.blocked=!!(s.keys & KEY_MIDDLE);
+        overlay.dualTrails[0]=[];
+      }
+      state.blockUntilRelease=!!(s.keys & KEY_MIDDLE);
+      return;
+    }
     if (gripSession && !$("sheet").open) {
       prevKeys = s.keys & 7;
       if (gripSession.link === pad1) receiveGrip(s);
@@ -414,7 +459,7 @@
     const live = state.view === "duel" ? state.duel?.clashLive : null;
     if (live) {
       // In a clash every wave of the wand pushes the halo; nothing is drawn.
-      live.acc += Math.max(0, s.shakeEnergy - 5) * 0.022;
+      live.acc += Math.max(0, s.shakeEnergy - 5) * 0.022 * (s.weight ?? 1);
       if (live.acc >= 1) {
         const n = Math.floor(live.acc);
         live.acc -= n;
@@ -1908,7 +1953,7 @@
     const fresh = held && !input.held;
     input.held = held;
     if (duel.clashLive) {
-      input.energy += Math.max(0, sample.shakeEnergy - 5) * .022;
+      input.energy += Math.max(0, sample.shakeEnergy - 5) * .022 * (sample.weight ?? 1);
       const pushes = Math.floor(input.energy);
       if (pushes) {
         input.energy -= pushes;

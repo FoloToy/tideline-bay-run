@@ -30,6 +30,7 @@
       this.motionPose = null;
       this.motionRequested = 0;
       this.motionFallback = false;
+      this.resetRate();
       this.dual = false;
       this.keys = 0;
       this.prevKeys = 0;
@@ -82,6 +83,7 @@
     changed(phase, message) {
       this.phase = phase;
       this.message = message;
+      this.handlers.onRate?.(this);
       if (phase === "paired") access.remember(this);
       this.handlers.onState?.(this);
     }
@@ -179,6 +181,9 @@
       this.changed("connecting", T("蓝牙已连接，正在等待手柄回应…", "Bluetooth connected. Waiting for the controller…"));
       this.sendClaim();
       this.timer = (globalThis.MotionRuntime || globalThis).setInterval(() => {
+        // Even when status acknowledgements keep arriving, recover if a
+        // bridge silently filters the longer notification.
+        if (this.requestedHz && performance.now()-this.lastTimed > 1650) this.fallbackRate();
         if (performance.now() - this.lastAck > 8500) {
           if (this.hosted) getZone()?.trace?.("no-ack");
           this.close(T("蓝牙已连接，但手柄未回应。请退出并重新进入「体感手柄」后再试。", "No response from the controller. Reopen Motion Pad and try again."));
@@ -186,6 +191,40 @@
         }
         this.sendClaim();
       }, 2400);
+    }
+
+    resetRate() {
+      this.activeHz=0;
+      this.requestedHz=0;
+      this.legacy=false;
+      this.lastTimed=0;
+      this.tick=null;
+      this.sensorAt=null;
+      this.measuredHz=null;
+      this.windowStart=0;
+      this.frameCount=0;
+      this.lastFresh=null;
+    }
+
+    // Probe only after a normal 06 stream. Old firmware ignores the
+    // extension and keeps its normal 25 Hz claim alive.
+    setRate(hz) {
+      if (!this.connected || this.slot!==0 || !(this.flags&128) || this.motionFallback ||
+          this.legacy || (hz!==25 && hz!==50)) return false;
+      this.requestedHz=hz;
+      this.lastTimed=performance.now();
+      this.sendClaim();
+      this.handlers.onRate?.(this);
+      return true;
+    }
+
+    fallbackRate() {
+      this.resetRate();
+      this.legacy=true;
+      this.motionPose=this.lastRaw=null;
+      this.motionRequested=performance.now();
+      this.sendClaim();
+      this.handlers.onRate?.(this);
     }
 
     write(data) {
@@ -204,6 +243,10 @@
         })
         .catch(error => {
           if (gen !== this.generation) return;
+          if (data.length===5 && data[0]===1 && this.requestedHz) {
+            this.fallbackRate();
+            return;
+          }
           if (this.hosted) getZone()?.trace?.("write", error);
           if (data[0] === 1) this.close(T("写入手柄失败，请重新连接", "Could not write to the controller. Reconnect and try again."));
         });
@@ -218,6 +261,7 @@
       const motion = (this.flags & 128) && root.MagicGesture?.MotionPose && !this.motionFallback;
       const mode = motion ? 3 : this.flags & 32 ? 2 : 1;
       if (motion && !this.motionRequested) this.motionRequested=performance.now();
+      if (motion && this.requestedHz) return this.write([1,1,this.wireSlot,3,this.requestedHz]);
       return this.write(this.flags ? [1,1,this.wireSlot,mode] : [1,1,this.wireSlot]);
     }
 
@@ -240,7 +284,7 @@
 
       if (this.phase !== "paired") return;
 
-      if (v.byteLength===15 && v.getUint8(0)===6 && root.MagicGesture?.MotionPose) {
+      if ((v.byteLength===15 || v.byteLength===20) && v.getUint8(0)===6 && root.MagicGesture?.MotionPose) {
         const now = performance.now();
         if (this.motionFallback) {
           // A late first IMU stream can arrive while the other wand is
@@ -249,12 +293,63 @@
           this.motionFallback=false;
           this.motionPose=null;
         }
+        const keys=v.getUint8(13)&7,valid=v.getUint8(14)===1;
+        let sensorAt, gap=false, delta;
+        if (v.byteLength===20) {
+          const hz=v.getUint8(15);
+          if (!this.requestedHz || (hz!==25 && hz!==50)) return;
+          if (hz!==this.requestedHz && this.activeHz===this.requestedHz) return;
+          if (hz!==this.activeHz) {
+            if (hz!==this.requestedHz) return;
+            this.activeHz=hz;
+            this.measuredHz=null;
+            this.windowStart=now;
+            this.frameCount=0;
+            this.motionPose=this.lastRaw=null;
+            this.tick=null;
+            this.lastFresh=null;
+            this.handlers.onRate?.(this);
+          }
+          if(hz===this.requestedHz)this.lastTimed=now;
+          const tick=v.getUint32(16,true);
+          if (this.tick!==null && valid) {
+            delta=(tick-this.tick)>>>0;
+            if (delta>=0x80000000 || (!delta && keys===this.keys)) return;
+            gap=delta>120 || now-this.lastFresh>250;
+          }
+          if (valid) {
+            if (gap) {
+              this.motionPose=this.lastRaw=null;
+              this.shakeEnergy=0;
+              this.windowStart=now;
+              this.frameCount=0;
+            }
+            this.sensorAt=this.tick===null || gap ? now : this.sensorAt+delta;
+            sensorAt=this.sensorAt;
+            this.tick=tick;
+            if (delta!==0) {
+              this.lastFresh=now;
+              this.frameCount++;
+            }
+          }
+          if (now-this.windowStart>=1000) {
+            this.measuredHz=Math.round(this.frameCount*1000/(now-this.windowStart));
+            this.frameCount=0;
+            this.windowStart=now;
+            this.handlers.onRate?.(this);
+          }
+        } else {
+          if (this.activeHz && now-this.lastTimed<1200) return;
+          if (this.activeHz) this.fallbackRate();
+          else if (!this.requestedHz && !this.legacy && !keys && valid) this.setRate(25);
+          else if (this.requestedHz && now-this.lastTimed>1200) this.fallbackRate();
+        }
         this.motionRequested=now;
         this.motionPose ||= new root.MagicGesture.MotionPose();
         const accel=[1,3,5].map(i=>v.getInt16(i,true)/1000);
-        const gyro=access.angularRate(this,v);
-        const pose=v.getUint8(14)===1 && this.motionPose.update(accel,gyro,now);
-        this.ingestSample(pose?.roll ?? this.roll,pose?.pitch ?? this.pitch,v.getUint8(13)&7,!!pose,gyro);
+        const gyro=access.angularRate(this,new DataView(v.buffer,v.byteOffset,15));
+        const pose=valid && this.motionPose.update(accel,gyro,now,sensorAt);
+        this.ingestSample(pose?.roll ?? this.roll,pose?.pitch ?? this.pitch,keys,!!pose,gyro,sensorAt,gap,delta);
         return;
       }
 
@@ -277,14 +372,18 @@
       }
     }
 
-    ingestSample(roll, pitch, keys, valid, gyro = null) {
+    ingestSample(roll, pitch, keys, valid, gyro = null, sensorAt, gap=false, delta) {
       const now = performance.now();
       this.lastAck = now;
-      if (valid && this.lastRaw) {
+      // Compare the same angular speed and integrate clash energy per
+      // unit of time, so 50 Hz does not double the score or halve a wave.
+      const weight=delta==null || gap ? 1 : Math.min(2,delta/40);
+      if (valid && this.lastRaw && weight>0) {
         const dRoll = roll - this.lastRaw.roll;
         const dPitch = ((pitch - this.lastRaw.pitch + 540) % 360) - 180;
-        const speed = Math.hypot(dRoll, dPitch);
-        this.shakeEnergy = this.shakeEnergy * 0.72 + Math.min(40, speed) * 0.28;
+        const speed = Math.hypot(dRoll, dPitch)/weight;
+        const keep = Math.pow(.72,weight);
+        this.shakeEnergy = this.shakeEnergy * keep + Math.min(40, speed) * (1-keep);
       }
       this.lastRaw = valid ? { roll, pitch } : null;
       this.roll = roll;
@@ -296,7 +395,7 @@
       this.keys = keys;
       // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       this.handlers.onSample?.({
-        gyro, roll,
+        gyro, roll, sensorAt, gap, weight,
         pitch,
         keys,
         prevKeys: prev,
@@ -352,6 +451,7 @@
       this.motionPose = null;
       this.motionRequested = 0;
       this.motionFallback = false;
+      this.resetRate();
       this.dual = false;
       this.keys = 0;
       this.lastRaw = null;
