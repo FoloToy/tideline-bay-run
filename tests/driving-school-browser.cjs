@@ -37,6 +37,14 @@ const mock=require('./race-pad-mock.cjs');
     driver.settings.steer=1.05;BayDrivers.save();
   });
   await p.evaluate(()=>{rig.dual=true;rig.angle=90;rig.pitch=0;});
+  await p.evaluate(()=>{
+    window.coaching=[];
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(...args){
+      if(this.src.includes('/calibration/zh/'))coaching.push(this.src.split('/').pop());
+      return play.apply(this,args);
+    };
+  });
   await button('连接手柄并校准').click();
   await p.waitForFunction(()=>rig.mode===2);
   await p.evaluate(()=>{window.testTimer=setInterval(rig.drive,40);});
@@ -48,6 +56,7 @@ const mock=require('./race-pad-mock.cjs');
     if(process.env.BAY_QA_DIR)await p.locator('#sheet').screenshot({path:join(process.env.BAY_QA_DIR,'pose-'+pose+'.png'),timeout:5000});
   }
   await heading('校准完成').waitFor();
+  assert.deepEqual(await p.evaluate(()=>coaching),['center','left','right','up','down','ready'].map(x=>x+'.mp3'));
   assert.equal(await p.getByRole('slider',{name:'转向灵敏度'}).inputValue(),'1.05');
   assert(await p.evaluate(()=>BayDrivers.current().controls['pad:test:2-wheel-v1'].profile.dual));
   await p.getByRole('slider',{name:'转向灵敏度'}).fill('1.15');

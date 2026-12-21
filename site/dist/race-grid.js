@@ -1,8 +1,8 @@
 /* Each pad owns one stable seat and its own cursor, car and practice instance.
    The browser's Bluetooth chooser is the only control shared by the seats. */
 window.BayStartingGrid=class BayStartingGrid {
-  constructor({pads,lists,pair,thumbnail,launch,sync}) {
-    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync});
+  constructor({pads,lists,pair,thumbnail,launch,sync,voiceOn}) {
+    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync,voiceOn});
     this.seats=pads.map((pad,index)=>({pad,index,cursor:'model',edit:null,ready:false,
       keyboard:false,deviceId:null,practice:null,pendingPractice:false,awaitClick:false,picker:null,trained:false}));
     this.fields=['model','paint','kit'];
@@ -37,6 +37,7 @@ window.BayStartingGrid=class BayStartingGrid {
     this.refresh();
   }
   close(){
+    if (this.active) window.CalibrationVoice?.stop();
     this.active=false;
     for(const s of this.seats){
       s.practice?.stop();s.practice=null;s.card=null;s.awaitClick=false;s.picker=null;s.pendingPractice=false;s.ready=false;
@@ -69,7 +70,7 @@ window.BayStartingGrid=class BayStartingGrid {
       if(this.active&&s.pendingPractice&&!s.practice)this.train(s);
     }else{
       if(s.online)for(const t of this.seats)if(t.picker?.owner===s){t.picker=null;t.awaitClick=false;}
-      if(s.online){s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
+      if(s.online){if(s.ready && !s.centered)window.CalibrationVoice?.stop();s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
       s.online=false;
       if(link.phase==='idle'&&!link.retryDevice){
         s.awaitClick=false;
@@ -133,10 +134,11 @@ window.BayStartingGrid=class BayStartingGrid {
     if(action.startsWith('add')){this.beginPair(this.seats[Number(action.slice(3))],physical?s:null);return;}
     if(action==='launch'){this.finish();return;}
     if(action==='practice'){this.train(s);return;}
-    if(action==='undo'){s.ready=false;s.cursor='ready';s.edit=null;}
+    if(action==='undo'){window.CalibrationVoice?.stop();s.ready=false;s.cursor='ready';s.edit=null;}
     if(action==='ready'){
       s.centered=!s.keyboard && (s.pad.centerAtRest() || s.pad.gripCentered);
       s.ready=true;s.edit=null;s.cursor='undo';
+      if(!s.keyboard && s.pad.dual && !s.centered) window.CalibrationVoice?.say('center',this.voiceOn?.());
       if(this.canLaunch())for(const t of this.seats)if(t.ready)t.cursor='launch';
     }
     if(this.fields.includes(action)){
@@ -151,6 +153,8 @@ window.BayStartingGrid=class BayStartingGrid {
     const s=this.seats[link.slot];if(!this.active||!this.occupied(s))return;
     if(s.ready && link.dual && s.centered!==link.gripCentered){
       s.centered=link.gripCentered;this.render(s);
+      if(s.centered && !this.seats.some(t=>t.ready && !t.keyboard && t.pad.dual && !t.centered))
+        window.CalibrationVoice?.say('ready',this.voiceOn?.());
     }
     if(s.practice){
       const sample=link.signals();

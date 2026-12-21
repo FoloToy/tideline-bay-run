@@ -132,6 +132,7 @@ window.DrivingSchool=class DrivingSchool{
   constructor(ui){this.ui=ui;this.mode='';this.session=null;this.timer=0;this.note='';this.demo=null;}
   stop(){
     (globalThis.MotionRuntime || globalThis).clearInterval(this.timer);this.demo?.stop();this.demo=null;
+    window.CalibrationVoice?.stop();
     this.mode='';this.timer=0;this.session=null;this.autoAt=null;
   }
   showArt(parent,pose,dual,sequence=false){
@@ -192,6 +193,7 @@ window.DrivingSchool=class DrivingSchool{
     title('school',name);
     const meta=text('手柄校准　'+(st.index+1)+' / '+st.total);meta.className='school-step';
     this.showArt(body,st.pose,dual);
+    window.CalibrationVoice?.say(!dual && st.pose==='center'?'flat':st.pose, this.ui.voiceOn?.());
     text(instruction).className='school-lead';
     const live=document.createElement('div');live.className='pose-input';body.append(live);
     const source=document.createElement('strong');source.textContent='手柄实测';
@@ -227,6 +229,7 @@ window.DrivingSchool=class DrivingSchool{
     if(!result.done){this.phaseUI();return;}
     this.ui.setProfile(result.profile);
     this.tune(true);
+    window.CalibrationVoice?.say('ready', this.ui.voiceOn?.());
   }
   tune(after=false){
     this.stop();this.mode='tune';

@@ -359,10 +359,10 @@
     }
     return gridThumbs.get(key);
   }
-  startingGrid=new BayStartingGrid({pads,lists,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,
+  startingGrid=new BayStartingGrid({pads,lists,voiceOn:()=>config.effects,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,
     launch:crew=>start('race',crew)});
   const tester=new PadCheck();
-  const school=new DrivingSchool({pad,body,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
+  const school=new DrivingSchool({pad,body,voiceOn:()=>config.effects,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
     practice:()=>start('practice'),tutorial:()=>start('tutorial'),start:()=>start('race'),pauseSheet,isPaused:()=>paused,
     onAssist:()=>{if(race)race.assist=BayDrivers.current().assist;},
     back:()=>{if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();},

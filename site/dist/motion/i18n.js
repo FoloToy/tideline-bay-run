@@ -20,6 +20,67 @@
 
   const isEn = lang === "en";
   const DICT = {
+    "驾驶练习与调校": "Driving School",
+    "第一次发车": "Your first race",
+    "动作示范": "Demo",
+    "手柄动作示范": "Controller demo",
+    "选择动作": "Choose a pose",
+    "握法": "Grip",
+    "左转": "Left",
+    "右转": "Right",
+    "刹车": "Brake",
+    "中位": "Center",
+    "目标姿势": "Target pose",
+    "从中位开始": "Start centered",
+    "倾斜": "Tilt",
+    "稳住": "Hold",
+    "回正": "Center",
+    "回到中位": "Return to center",
+    "重播": "Replay",
+    "看目标姿势": "Show target",
+    "看中位": "Show center",
+    "继续播放": "Resume",
+    "键盘用方向键开车，空格使用道具。": "Use the arrow keys to drive and Space to use an item.",
+    "跳过引导，直接比赛": "Skip to race",
+    "开始姿势校准": "Calibrate your grip",
+    "单车练习": "Solo practice",
+    "新手教学（约 1 分钟）": "Tutorial (1 min)",
+    "连接手柄并校准": "Connect and calibrate",
+    "键盘 / 触屏单车练习": "Practice with keyboard or touch",
+    "调整灵敏度": "Adjust sensitivity",
+    "重新校准姿势": "Recalibrate",
+    "竖起手柄": "Hold the wheel upright",
+    "屏幕朝自己，USB-C 在上，三颗键在下。": "Face the screen toward you, USB-C at the top and all three buttons at the bottom.",
+    "左手那侧压低": "Tilt left",
+    "左手压低，右手稍抬。保持住。": "Lower your left hand and lift your right slightly. Hold still.",
+    "右手那侧压低": "Tilt right",
+    "右手压低，左手稍抬。保持住。": "Lower your right hand and lift your left slightly. Hold still.",
+    "前压上边加速": "Tilt forward to accelerate",
+    "两手同高，把 USB-C 上边往前压。": "Keep both hands level and tilt the USB-C edge away from you.",
+    "回拉上边刹车": "Pull back to brake",
+    "把 USB-C 上边往自己收，回正后巡航。": "Tilt the USB-C edge toward you. Return to center to cruise.",
+    "竖握放平": "Hold it flat",
+    "1.4 单轴手柄请竖握，屏幕朝上，挂绳孔朝赛道，三键在右边。": "With a 1.4 controller, keep the screen up, strap hole forward and buttons on your right.",
+    "压低左侧": "Tilt left",
+    "轻轻压低左侧长边，稳住，记录舒服的左转幅度。": "Lower the left edge to a comfortable angle and hold.",
+    "压低右侧": "Tilt right",
+    "回到水平，再轻轻压低右侧的三键长边。": "Return to level, then lower the side with the buttons.",
+    "手柄实测": "Live angles",
+    "等待手柄数据": "Waiting for input",
+    "正在接收手柄的姿势…": "Reading your grip…",
+    "记录当前姿势": "Save pose",
+    "返回引导": "Back to guide",
+    "等待有效手柄数据": "Waiting for input",
+    "姿势稳定，即将自动记录…": "Hold still. Saving automatically…",
+    "校准完成": "Calibration complete",
+    "手柄仍在移动，稳住后再记录。": "Hold still to save this pose.",
+    "保持这个姿势约 0.6 秒。": "Hold for about 0.6 seconds.",
+    "等待新的手柄数据。": "Waiting for input.",
+    "等待手柄恢复有效的体感数据。": "Waiting for motion data.",
+    "请从自然握姿转动约 10° 以上，达到舒适幅度后稳住。": "Tilt at least 10° from center and hold at a comfortable angle.",
+    "先回到中位，再把右手那侧压低，左手那侧抬高。": "Return to center, then lower your right hand and raise your left.",
+    "两手保持同高，转动手腕，让顶部 USB-C 边向赛道前压或向自己回拉。": "Keep both hands level. Tilt the USB-C edge away from you or pull it toward you.",
+    "先回到中位，再把顶部 USB-C 边向自己回拉。": "Return to center, then pull the USB-C edge toward you.",
     "选择空位加入，左右选车，中键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with left/right, then confirm with the middle key. Before Ready, hold each wheel steady for half a second, keys down.",
     "已按握姿回正 · 中键开始比赛": "Centered · Press the middle key to start",
     "翻转手柄，三键朝下": "Turn the controller so the buttons face down",
@@ -365,7 +426,11 @@
     if (!trimmed) return s;
     if (DICT[trimmed]) return s.replace(trimmed, DICT[trimmed]);
     if (!/[\u4e00-\u9fff]/.test(trimmed)) return s;
+    const demo = trimmed.match(/^(握法|左转|右转|加速|刹车) · (中位|目标姿势|从中位开始|倾斜|稳住|回正|回到中位)$/);
+    if (demo) return [DICT[demo[1]], DICT[demo[2]]].join(" · ");
     let out = trimmed
+      .replace(/^手柄校准\s*(\d+ \/ \d+)$/, "Calibration $1")
+      .replace(/^左右 ([-+]?\d+°)(?:\s+前后 ([-+]?\d+°))?$/, (_,x,y)=>"Roll "+x+(y?" · Pitch "+y:""))
       .replace(/^(\d+P) · 前压加速，回拉刹车。$/, "$1 · Tilt forward to accelerate, pull back to brake.")
       .replace(/^(\d+P) · 单轴转向，自动巡航。$/, "$1 · Tilt to steer. Speed is automatic.")
       .replace(/^前压 · 加速 (\d+°)$/, "Gas · $1")
