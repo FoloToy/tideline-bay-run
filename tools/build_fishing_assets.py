@@ -50,7 +50,9 @@ SKIES = ["offshore_cloud_sky.jpg", "harbor_sunset_sky.jpg", "offshore_overcast_s
 SURFACES = ["concrete_color.jpg", "concrete_normal.jpg", "concrete_arm.jpg"]
 PLATES = {"reel-glove.png": "hands-atlas.webp", "rod-glove.png": "right-grip.webp"}
 GLOVE_NOTE = (
-    "2026-12-12 Motion Arcade. The active plates are reel-glove.png and rod-glove.png. "
+    "Motion Arcade: manicure-atlas.png and manicure-grip.png are the original 0.7.5 "
+    "photoreal-long-forearms-atlas.png and photoreal-closed-cork-grip-v4.png. "
+    "manicure-cover.jpg is a local gameplay capture. Default gloves use reel-glove.png and rod-glove.png. "
     "Generated with OpenAI ImageGen by editing the original grip plates to add navy "
     "fishing gloves and sleeves. The original hands below are upstream credits.\r\n\r\n"
 )
@@ -283,6 +285,10 @@ def main() -> int:
         data = (src / "images/fishing/surfaces" / name).read_bytes()
         small, _ = smaller_image(data, name, report, "jpeg", name != "concrete_color.jpg")
         write(out / "surfaces" / name, small, len(data))
+    for name, target in [('photoreal-long-forearms-atlas.png', 'manicure-atlas.png'),
+                         ('photoreal-closed-cork-grip-v4.png', 'manicure-grip.png')]:
+        data = (src / "images/fishing" / name).read_bytes()
+        write(out / "hands" / target, data, len(data))
     for name, target in PLATES.items():
         data = (ROOT / "art/fishing" / name).read_bytes()
         ref = Image.open(io.BytesIO(data))

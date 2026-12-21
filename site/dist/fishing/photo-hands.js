@@ -6,14 +6,42 @@ class FishingHands{
   this.camera=camera;this.canvas=document.createElement('canvas');this.canvas.id='human-hands';this.canvas.setAttribute('aria-hidden','true');document.getElementById('lake').insertAdjacentElement('afterend',this.canvas);
   this.displayCtx=this.canvas.getContext('2d');this.mask=document.createElement('canvas');this.ctx=this.mask.getContext('2d');
   this.armBuffer=document.createElement('canvas');this.armContext=this.armBuffer.getContext('2d');
-  this.image=new Image();this.rightImage=new Image();
-  this.ready=Promise.all([this.image,this.rightImage].map(img=>new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Hand plate unavailable'));}))).then(()=>{
-   this.rightCut=this.readArmCut(this.rightImage);this.leftContact=this.preparePinch(this.image);this.loaded=true;
-  });
-  this.image.src=window.LAKESIDE_ASSETS?.handsAtlas||'assets/hands/hands-atlas.webp';
-  this.rightImage.src=window.LAKESIDE_ASSETS?.rightGrip||'assets/hands/right-grip.webp';
+  const assets=window.LAKESIDE_ASSETS || {};
+  this.skins={
+   gloves:[assets.handsAtlas || 'assets/hands/hands-atlas.webp',assets.rightGrip || 'assets/hands/right-grip.webp'],
+   manicure:[assets.manicureAtlas || 'assets/hands/manicure-atlas.png',assets.manicureGrip || 'assets/hands/manicure-grip.png']
+  };
+  this.plates=new Map();
+  this.ready=this.setSkin('gloves');
   this.resize=()=>{const dpr=Math.min(devicePixelRatio||1,1.5);for(const canvas of [this.canvas,this.mask]){canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}for(const c of [this.ctx,this.displayCtx])c.setTransform(dpr,0,0,dpr,0,0);};
   addEventListener('resize',this.resize);this.resize();this.anchors={};this.cropEdges={};
+ }
+ async setSkin(skin){
+  if(!Object.hasOwn(this.skins,skin))return false;
+  this.requestedSkin=skin;
+  if(skin===this.skin)return true;
+  // Decode both hands before swapping the grip and pinch together. A late
+  // load must not undo a more recent choice or clear the current pair.
+  if(!this.plates.has(skin)){
+   const pair=this.skins[skin].map(url=>{
+    const img=new Image();
+    img.src=url;
+    return img.decode().then(()=>img);
+   });
+   this.plates.set(skin,Promise.all(pair).then(([image,rightImage])=>({
+    image,rightImage,rightCut:this.readArmCut(rightImage),leftContact:this.preparePinch(image)
+   })));
+  }
+  try{
+   const plates=await this.plates.get(skin);
+   if(this.requestedSkin!==skin)return false;
+   Object.assign(this,plates,{skin,loaded:true});
+   return true;
+  }catch(error){
+   this.plates.delete(skin);
+   if(this.requestedSkin===skin)throw error;
+   return false;
+  }
  }
  project(point){point.project(this.camera);return{x:(point.x*.5+.5)*innerWidth,y:(-.5*point.y+.5)*innerHeight};}
  preparePinch(atlas){

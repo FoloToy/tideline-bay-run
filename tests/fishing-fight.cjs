@@ -1,4 +1,4 @@
-// 听潮 · 深蓝之约: synthesized spinning-reel drag audio, 5 fish fighting archetypes,
+// 听潮 · 深蓝之约: recorded spinning-reel drag with synthesized fallback, 5 fish fighting archetypes,
 // live drag gears, counter-lean, pump-and-wind, and reef-dive protection.
 //   node tests/fishing-fight.cjs
 const { test } = require('node:test');
@@ -124,7 +124,7 @@ test('MotionInput senses lateral lean on a calibrated side grip without disturbi
   assert.ok(m.lift < 0.08, `pure side lean keeps lift near zero (${m.lift.toFixed(2)})`);
 });
 
-test('FishingAudio synthesizes spinning-reel drag on official domains without requesting drag.mp3', async () => {
+async function loadMixer(hostname, sampleAvailable = false) {
   const fetched = [];
   let scheduledClicks = 0;
   function param(v = 0) {
@@ -158,28 +158,47 @@ test('FishingAudio synthesizes spinning-reel drag on official domains without re
       };
       return node;
     }
-    async decodeAudioData() { return this.createBuffer(1, 44100, 44100); }
+    async decodeAudioData(bytes) {
+      if (!bytes.payout) return this.createBuffer(1, 44100, 44100);
+      const clip = this.createBuffer(1, 23 * 44100, 44100);
+      const samples = clip.getChannelData(0);
+      samples.fill(-1);
+      samples.fill(.04, Math.round(20.55 * 44100), Math.round(22.45 * 44100));
+      return clip;
+    }
   }
   const ctx = vm.createContext({
     window: {},
     document: { hidden: false },
-    location: { hostname: 'ai-passport.folotoy.cn' },
+    location: { hostname, protocol: hostname ? 'https:' : 'file:' },
     AudioContext: FakeAudioContext,
     Float32Array, Math, Promise, Error, Object, Array, Number,
-    fetch: async url => { fetched.push(url); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; }
+    fetch: async url => {
+      fetched.push(url);
+      const payout = url.endsWith('/drag.mp3');
+      if (payout && !sampleAvailable) return { ok: false, status: 404 };
+      return { ok: true, arrayBuffer: async () => ({ payout }) };
+    }
   });
   ctx.window = ctx;
   vm.runInContext(fs.readFileSync(path.join(dir, 'audio.js'), 'utf8'), ctx);
   const mixer = new ctx.FishingAudio();
   assert.equal(await mixer.start(), true);
-  assert.ok(!fetched.some(u => u.includes('drag.mp3')), 'never fetches NC drag.mp3 on official host');
+  return { mixer, fetched, clicks: () => scheduledClicks, resetClicks: () => { scheduledClicks = 0; } };
+}
+
+test('FishingAudio keeps the synthesized drag fallback and other cues if the recording fails', async () => {
+  const { mixer, fetched, clicks, resetClicks } = await loadMixer('ai-passport.folotoy.cn', false);
+  assert.ok(fetched.includes('assets/audio/drag.mp3'));
+  assert.ok(mixer.loadErrors.some(e => e.includes('drag HTTP 404')));
   assert.equal(mixer.dragOmitted, false, 'synthesized drag is always available');
   assert.equal(mixer.previewDrag(), true, 'previewDrag works on ai-passport.folotoy.cn');
 
   // Verify active drag schedules metallic clicks and keeps waves audible
-  scheduledClicks = 0;
+  resetClicks();
   mixer.stopDragPreview();
   mixer.update({ phase: 'fight', paused: false, dragActive: true, lineOutRate: 4.0, tension: 0.86, surge: 0.9, reelRate: 0, lift: 0.5, clock: 5, jump: 0, jumpSerial: 0, popSerial: 0, dragGear: 2, fightCue: 'reef', pumpSerial: 1 }, 0.025);
+  const scheduledClicks = clicks();
   assert.ok(scheduledClicks >= 4, `fast drag schedules multiple lookahead clicks (${scheduledClicks})`);
   assert.ok(mixer.waterBed.gain.value > 0.3, `ocean bed stays alive during drag (${mixer.waterBed.gain.value})`);
   assert.ok(mixer.singGain.gain.value > 0.01, `high tension activates line sing (${mixer.singGain.gain.value})`);
@@ -189,4 +208,44 @@ test('FishingAudio synthesizes spinning-reel drag on official domains without re
   // Verify drag gear click
   mixer.update({ phase: 'fight', paused: false, dragActive: false, lineOutRate: 0, tension: 0.4, surge: 0, reelRate: 0, lift: 0.5, clock: 5.1, jump: 0, jumpSerial: 0, popSerial: 0, dragGear: 1, fightCue: 'reel', pumpSerial: 1 }, 0.025);
   assert.ok(mixer.events.some(e => e.name === 'drag-gear'), 'gear switch emits drag-gear click');
+});
+
+for(const hostname of ['', 'ai-passport.folotoy.cn', 'ai-passport.folotoy.com']){
+test((hostname || 'offline')+' uses the same 0.7.5 loop in preview and play without double audio', async () => {
+  const { mixer, fetched } = await loadMixer(hostname, true);
+  assert.ok(fetched.includes('assets/audio/drag.mp3'));
+  const source = mixer.dragSource;
+  assert.equal(source.loop, true);
+  assert.ok(Math.abs(source.buffer.duration - 1.835) < 1 / 44100);
+  assert.ok(source.buffer.getChannelData(0).every(x => Math.abs(x - .12) < 1e-5));
+  const g = {phase: 'ready', paused: false, lift: 0, reelRate: 0, clock: 0, jump: 0, jumpSerial: 0, popSerial: 0};
+  assert.equal(mixer.previewDrag(), true);
+  mixer.update(g, .02);
+  assert.ok(mixer.recordedDragGain.gain.value > 0);
+  const slow = source.playbackRate.value;
+  mixer.stopDragPreview();
+  mixer.update(g, .02);
+  assert.equal(mixer.recordedDragGain.gain.value, 0);
+  Object.assign(g, {phase: 'fight', dragActive: true, lineOutRate: 6, tension: .89});
+  mixer.update(g, .02);
+  assert.ok(source.playbackRate.value > slow);
+  assert.equal(source.playbackRate.value, 1.85);
+  assert.equal(mixer.dragHissGain.gain.value, 0);
+  assert.equal(mixer.dragClickIndex, 0);
+  assert.ok(mixer.recordedDragGain.gain.value > 0);
+  g.paused = true;
+  mixer.update(g, .02);
+  assert.equal(mixer.recordedDragGain.gain.value, 0);
+  assert.equal(mixer.dragClickIndex, 0);
+});
+
+}
+
+test('missing recording falls back to synthesis in preview', async () => {
+  const { mixer, fetched } = await loadMixer('localhost');
+  assert.ok(fetched.includes('assets/audio/drag.mp3'));
+  assert.ok(!mixer.dragSource);
+  mixer.previewDrag();
+  mixer.update({phase: 'ready', clock: 0, lift: 0, reelRate: 0}, .02);
+  assert.ok(mixer.dragClickIndex > 0);
 });

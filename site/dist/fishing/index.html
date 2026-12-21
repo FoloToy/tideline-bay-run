@@ -13,7 +13,7 @@
     </details>
     <p id="latest-catch" role="status">暂无鱼获</p>
   </aside>
-  <section class="center"><div id="status-badge" class="badge">晨光正好，等你抛竿</div><div id="bite" class="bite" hidden><strong role="alert" id="bite-title"></strong><small id="bite-action"></small><div class="bite-track"><i id="bite-time"></i></div></div><div id="result" class="result" hidden></div></section>
+  <section class="center"><div id="status-badge" class="badge">晨光正好，等你抛竿</div><button id="first-manual" type="button" hidden></button><div id="bite" class="bite" hidden><strong role="alert" id="bite-title"></strong><small id="bite-action"></small><div class="bite-track"><i id="bite-time"></i></div></div><div id="result" class="result" hidden></div></section>
   <aside class="right"><div class="telemetry-head"><span>双手协作</span><span id="mode-label">键鼠试玩</span></div>
     <div class="hand"><span class="hand-icon">↗</span><div><small>RIGHT HAND / 鱼竿</small><strong id="rod-state">按住空格扬竿</strong><div class="bar"><i id="lift-bar"></i></div></div><b id="lift-value">0°</b></div>
     <div class="hand"><span class="hand-icon">↻</span><div><small>LEFT HAND / 转轮</small><strong id="reel-state">按住 R 模拟摇轮</strong><div class="bar"><i id="reel-bar"></i></div></div><b id="reel-value">0.0 圈/s</b></div>
@@ -42,9 +42,14 @@
       </section>
     </div>
     <div class="tackle-panel">
-      <div id="tuning" hidden><div class="method-settings"><label>钓法<select id="fishing-method"><option value="float">阿波浮漂</option><option value="lure">路亚</option></select></label><label id="lure-field" hidden>路亚饵<select id="lure-choice"></select></label></div><p id="lure-guide">观察漂相，等有效吃口再扬竿打口。</p><div class="method-settings"><label>收线方式<select id="retrieve-style"><option value="direct">自由摇轮 · 无需同时扬竿</option><option value="cooperative">扬竿配合收线</option></select></label></div><div class="tackle-settings"><label>泄力阈值 <b id="drag-value">32 N</b><input id="drag-setting" type="range" min="12" max="68" value="32"></label><label>声音音量<input id="volume-setting" type="range" min="0" max="85" value="42"></label></div><p class="fine">泄力越松，越容易出线。调得太紧，鱼线容易断。遛鱼时也可随时调档。</p>
+      <div id="tuning" hidden><div class="method-settings"><label>钓法<select id="fishing-method"><option value="float">阿波浮漂</option><option value="lure">路亚</option></select></label><label id="float-field"><span id="float-title">读漂方式</span><select id="float-choice"><option value="guided">辅助读漂</option><option value="manual" disabled>自主读漂</option></select></label><label id="lure-field" hidden>路亚饵<select id="lure-choice"></select></label></div><p id="lure-guide">观察漂相，等有效吃口再扬竿打口。</p><div class="method-settings"><label>收线方式<select id="retrieve-style"><option value="direct">自由摇轮 · 无需同时扬竿</option><option value="cooperative">扬竿配合收线</option></select></label></div><div class="tackle-settings"><label>泄力阈值 <b id="drag-value">32 N</b><input id="drag-setting" type="range" min="12" max="68" value="32"></label><label>声音音量<input id="volume-setting" type="range" min="0" max="85" value="42"></label></div><p class="fine">泄力越松，越容易出线。调得太紧，鱼线容易断。遛鱼时也可随时调档。</p>
   <div class="audio-check"><button id="sound-test">试听浪声</button><button id="drag-test">试听卸力</button><span id="audio-status" role="status">声音从电脑当前选择的扬声器或耳机播放。</span></div>
 
+        <details id="drag-credit" class="fine">
+          <summary>卸力录音与许可</summary>
+          <p><a href="https://freesound.org/people/HandroMyburg/sounds/763511/" target="_blank" rel="noopener noreferrer">Various Fishing Rod Sounds</a> · HandroMyburg · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a></p>
+          <p>截取 20.55–22.45 秒，做循环衔接、均衡、响度调整和变速播放。仅限非商业用途。</p>
+        </details>
         <details id="signal-details"><summary>连接诊断</summary><pre id="signal-log"></pre></details>
       </div>
       <div id="quick-setup">
@@ -72,11 +77,20 @@
             <p id="reel-cal-status" role="status"></p>
             <button id="connect-reel" class="play-primary">连接 P2 转轮</button>
             <button id="reel-start" class="play-primary" hidden>校准 P2</button>
+            <button id="restore-reel" type="button" hidden>沿用上次校准</button>
             <button id="skip-reel">只用 P1</button>
             <button id="recalibrate-rod" hidden>重新校准 P1</button>
           </div>
         </section>
       </div>
+      <fieldset id="hand-skins">
+        <legend>手部皮肤</legend>
+        <div class="skin-pair">
+          <label><span class="grip-thumb"><img alt=""></span><span>钓鱼手套</span><input type="radio" name="hand-skin" value="gloves" checked></label>
+          <label><span class="grip-thumb"><img alt=""></span><span>果冻美甲</span><input type="radio" name="hand-skin" value="manicure"></label>
+        </div>
+        <span id="skin-status" role="status"></span>
+      </fieldset>
       <button id="fish-drill" type="button" hidden>跟练抛竿</button>
       <div class="dialog-bottom"><span id="setup-message" role="status"></span><button id="watch-lesson" type="button">观看教学视频</button><button id="start" class="primary play-primary">开始钓鱼</button></div>
     </div>
