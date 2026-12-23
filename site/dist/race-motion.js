@@ -97,7 +97,7 @@ window.BayMotion = (() => {
         ring.emit(time - back, p.x + fx * (along - v * back) + rx * side, p.y + up, p.z + fz * (along - v * back) + rz * side, fx * va + rx * vs, vu, fz * va + rz * vs, life, kind, size, i);
       const wheels = mesh.userData.wheels, f = wheels?.[0], r = wheels?.[2], ft = Math.abs(f?.x ?? f?.mesh.position.x ?? .7), rt = Math.abs(r?.x ?? r?.mesh.position.x ?? .74), fz0 = -(f?.z ?? f?.mesh.position.z ?? -1.45), rz0 = -(r?.z ?? r?.mesh.position.z ?? 1.45);
       const push = smooth(6, 42, v), debt = this.debt[i] ||= {mist: 0, sheet: 0, fine: 0, fan: 0};
-      debt.mist += dt * 76 * push * thin * (own ? .8 : 1); debt.fan += dt * 92 * push * thin * (away > 60 ? 0 : 1); debt.sheet += dt * 130 * push * thin * (away > 60 ? 0 : 1); debt.fine += dt * 80 * push * thin * (away > 60 ? 0 : 1);
+      debt.mist += dt * 40 * push * thin * (own ? .8 : 1); debt.fan += dt * 48 * push * thin * (away > 60 ? 0 : 1); debt.sheet += dt * 90 * push * thin * (away > 60 ? 0 : 1); debt.fine += dt * 44 * push * thin * (away > 60 ? 0 : 1);
       while (debt.mist >= 1) {
         debt.mist--;
         const pick = Math.random();

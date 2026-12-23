@@ -152,7 +152,7 @@ window.BayView = (() => {
       c.shadowColor='rgba(3,6,10,.85)';c.shadowBlur=14;c.fillStyle='#fff';c.fillText((seat+1)+'P',93,84);c.fillText((seat+1)+'P',93,84);
       c.fillStyle='#'+seatLights[seat].getHexString();c.beginPath();c.moveTo(66,104);c.lineTo(126,104);c.lineTo(96,132);c.closePath();c.fill();
       const texture=new T.CanvasTexture(label);texture.colorSpace=T.SRGBColorSpace;
-      markerMaterials[seat]=new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false,fog:false});
+      markerMaterials[seat]=window.BayStorm.label(new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false,fog:false}));
     }
     const tag=new T.Sprite(markerMaterials[seat]);tag.name='Player '+(seat+1)+' roof tag';
     tag.center.set(.5,.06);tag.position.set(0,height+.10,0);
@@ -586,12 +586,12 @@ window.BayView = (() => {
   }
   // Pickups and hazards carry their own light so they read through spray at 200 km/h.
   function itemMesh(type){
-    const mesh=new T.Group(),S=window.BayStorm,lamps=new Map(),mirror=S?.air.mirror||{value:0},clock=S?.air.clock||{value:0};
+    const mesh=new T.Group(),S=window.BayStorm,lamps=new Map(),tagged=S?.air.tagged||{value:0},clock=S?.air.clock||{value:0};
     const TONE='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
     // Lit parts are marked like bodywork, which the shutter leaves sharp.
     const glow=(geometry,r,g,b)=>{
       const key=[r,g,b].join();
-      if(!lamps.has(key))lamps.set(key,new T.ShaderMaterial({uniforms:{mirror},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float mirror;void main(){gl_FragColor=vec4(${[r,g,b].map(n=>n.toFixed(3))},mix(1.,.75,mirror));`+TONE}));
+      if(!lamps.has(key))lamps.set(key,new T.ShaderMaterial({uniforms:{tagged},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float tagged;void main(){gl_FragColor=vec4(${[r,g,b].map(n=>n.toFixed(3))},mix(1.,.75,tagged));`+TONE}));
       return new T.Mesh(geometry,lamps.get(key));
     };
     const night=m=>S?S.relight(m):m;
@@ -620,14 +620,14 @@ window.BayView = (() => {
       }
       fuse(cube);
       // The mark keeps its face to whoever is looking and only sways, so it always reads the right way round.
-      const mark=add(new T.Mesh(queryMark(),new T.ShaderMaterial({uniforms:{clock,mirror},
+      const mark=add(new T.Mesh(queryMark(),new T.ShaderMaterial({uniforms:{clock,tagged},
         vertexShader:`uniform float clock;varying vec3 face,ray;varying float lift;
           void main(){vec3 heart=(modelMatrix*vec4(0.,0.,0.,1.)).xyz,to=cameraPosition-heart;float a=atan(to.x,to.z)+.30*sin(clock*1.9+heart.x),c=cos(a),s=sin(a);
             mat3 turn=mat3(c,0.,-s, 0.,1.,0., s,0.,c);vec3 w=heart+turn*position;lift=position.y;face=normal;ray=normalize(transpose(turn)*(cameraPosition-w));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-        fragmentShader:`uniform float mirror;varying vec3 face,ray;varying float lift;
+        fragmentShader:`uniform float tagged;varying vec3 face,ray;varying float lift;
           void main(){vec3 n=normalize(face);float front=smoothstep(.80,.98,n.z),edge=smoothstep(.25,.6,n.z)*(1.-front),shine=pow(max(dot(reflect(-ray,n),normalize(vec3(-.35,.8,.5))),0.),14.);
             vec3 c=mix(vec3(.80,.225,.025)*(.70+.5*n.y),mix(vec3(1.75,1.12,.50),vec3(2.5,2.15,1.55),smoothstep(-.30,.30,lift)),front)+vec3(2.6,1.05,.20)*edge*(.62+.38*n.y)+vec3(2.4)*shine*(1.-front);
-            gl_FragColor=vec4(c,mix(1.,.75,mirror));`+TONE})),0,1.02,0);
+            gl_FragColor=vec4(c,mix(1.,.75,tagged));`+TONE})),0,1.02,0);
       mark.name='问号';
       // It hovers over a ring of light let into the tarmac, with a faint shaft rising from it.
       const beam=(geometry,body)=>{const m=new T.Mesh(geometry,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:{clock},
@@ -713,7 +713,7 @@ window.BayView = (() => {
       yield;this.levels=yield* blocks(scene);
       yield;this.rain=S.rain();scene.add(this.rain);
       yield* S.puffing();
-      this.plumes=new window.BayMotion.Plumes(S);scene.add(this.plumes.ring.sharp,this.plumes.shards);
+      this.plumes=new window.BayMotion.Plumes(S);scene.add(this.plumes.ring.sharp,this.plumes.shards);this.loose=[this.rain,this.plumes.ring.sharp];
       this.shadowDirty=true;this.progress=.6;yield;
       yield* this.rehearse();
     }
@@ -736,9 +736,7 @@ window.BayView = (() => {
       for(const m of Object.values(this.pool))stage.add(m.clone());
       const first=cars.models[0],beacon=roofMarker(0,1),strip=seatStrip(0,{model:first.id,kit:'stock'});
       window.BayStorm.relight(strip.userData.light);stage.add(beacon,strip);this.spare=this.car({model:first.id,paint:first.paint,kit:'stock'},.5,17);stage.add(this.spare);
-      const aim=edges=>{if(!this.lens?.active)return r.setRenderTarget(null);if(!this.lens.frame)this.lens.prepare();if(edges!==undefined)this.lens.sample(edges);r.setRenderTarget(this.lens.frame);};
-      // Everything is drawn with hardware edge samples and without, so changing between the two never stops a race.
-      const samples=!this.lens?.active?[undefined]:this.lens.coarse?[0]:[4,0];
+      const aim=()=>{if(!this.lens?.active)return r.setRenderTarget(null);if(!this.lens.frame)this.lens.prepare();this.lens.sample(0);r.setRenderTarget(this.lens.frame);};
       const kept=[];scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isLine||o.isSprite)){kept.push(o);o.frustumCulled=false;}});
       try{
         // One finish at a time: each new shader costs a few milliseconds here and the driver builds it elsewhere.
@@ -755,19 +753,19 @@ window.BayView = (() => {
         yield* this.drying(.62,.88);
         const drawn=[];scene.traverse(o=>{if((o.isMesh||o.isPoints||o.isLine||o.isSprite)&&o.visible)drawn.push(o);});
         for(const o of drawn)o.layers.disable(0);
-        for(const edges of samples)for(let i=0,weight=0;i<drawn.length;i++){
+        for(let i=0,weight=0;i<drawn.length;i++){
           drawn[i].layers.enable(0);weight+=1+(drawn[i].geometry?.attributes.position?.count||0)/2500;
           if(weight<24&&i<drawn.length-1)continue;
-          weight=0;aim(edges);r.shadowMap.needsUpdate=false;r.render(scene,cam);r.setRenderTarget(null);
+          weight=0;aim();r.shadowMap.needsUpdate=false;r.render(scene,cam);r.setRenderTarget(null);
           for(const o of drawn)o.layers.disable(0);
           yield true;
         }
         for(const o of drawn)o.layers.enable(0);
         aim();r.shadowMap.needsUpdate=true;r.render(scene,cam);this.shadowDirty=false;r.setRenderTarget(null);yield true;
-        this.lens.render(scene,this.plumes,cam,{seat:0,panels:1,dt:0,beacon:this.beacon,drops:.7});this.lens.cut();
+        this.lens.render(scene,this.plumes,cam,{loose:[...this.loose,beacon],seat:0,panels:1,dt:0,beacon:this.beacon,drops:.7});this.lens.cut();
         if(!this.urgent&&!this.lens.known){
           yield true;r.setPixelRatio(1);r.setSize(1220,820,false);
-          this.lens.gauge(()=>this.lens.render(scene,this.plumes,cam,{seat:0,panels:1,dt:.016,beacon:this.beacon,drops:.7}));
+          this.lens.gauge(()=>this.lens.render(scene,this.plumes,cam,{loose:[...this.loose,beacon],seat:0,panels:1,dt:.016,beacon:this.beacon,drops:.7}));
         }
       }catch(e){}
       r.setRenderTarget(null);
@@ -789,11 +787,9 @@ window.BayView = (() => {
       yield* this.drying(.92,.97);
       this.spare.visible=false;for(const g of field)g.visible=false;
       for(const g of field){
-        for(const edges of samples){
-          yield true;g.visible=true;
-          try{aim(edges);r.shadowMap.needsUpdate=false;r.render(scene,eye);}catch(e){}
-          r.setRenderTarget(null);g.visible=false;
-        }
+        yield true;g.visible=true;
+        try{aim();r.shadowMap.needsUpdate=false;r.render(scene,eye);}catch(e){}
+        r.setRenderTarget(null);g.visible=false;
       }
       // Shaders outlive the cars they were made for. Without this the glass of a rival is built again in the middle of a race.
       for(const p of r.info.programs||[])p.usedTimes++;
@@ -1160,8 +1156,8 @@ window.BayView = (() => {
     // Draw one seat's picture: tags, weather and the lens that finishes it.
     expose(race,i,cam,pose,panel,dt,simTime,count,h){
       const r=this.r,track=this.track;
-      // The far model takes over once a car is small in the picture actually drawn, so little pictures switch sooner.
-      const reach=20*Math.max(.45,Math.min(1.1,(this.lens?.active&&this.lens.frame?.height||panel.h)/900));
+      // The far model takes over once a car is small in the picture shown, so little pictures switch sooner.
+      const reach=20*Math.max(.45,Math.min(1.1,panel.h*(this.lens?.active?r.getPixelRatio():1)/900));
       for(let j=0;j<this.vehicles.length;j++){
         const car=this.vehicles[j],hero=this.cuts?.[i]===3&&this.aside?.[i];
         // Nor may a later finisher roll through the lens.
@@ -1193,7 +1189,7 @@ window.BayView = (() => {
       this.rain.material.uniforms.travel.value.copy(eye.drift);this.plumes.uniforms.travel.value.copy(eye.drift);
       const tilt=d=>{const f=track.sample(d),s=(track.sample(d+2).y-track.sample(d-2).y)/4;return new T.Vector3(Math.sin(f.heading)*s,1,Math.cos(f.heading)*s).normalize();};
       const turn=simTime*.42;this.beacon.dir.set(Math.cos(turn),-.012,Math.sin(turn)).normalize();
-      this.lens.render(this.scene,this.plumes,cam,{seat:i,panels:count,last:i===count-1,dt,near:count===1&&this.cuts?.[i]>0,beacon:this.beacon,drops:count===1?.7:0,rush:this.cuts?.[i]?0:this.rigs?.[i]?.rush||0,
+      this.lens.render(this.scene,this.plumes,cam,{cars:this.vehicles,loose:[...this.loose,...this.vehicles.map(car=>car.userData.marker).filter(tag=>tag?.visible)],seat:i,panels:count,last:i===count-1,dt,near:count===1&&this.cuts?.[i]>0,beacon:this.beacon,drops:count===1?.7:0,rush:this.cuts?.[i]?0:this.rigs?.[i]?.rush||0,
         up:[tilt(pose.d+4),tilt(pose.d+60)],view:count>1?{x:panel.x*ratio,y:bottom*ratio,w:panel.w*ratio,h:panel.h*ratio}:null});
     }
     topDown(race,poses,seat,panel){
