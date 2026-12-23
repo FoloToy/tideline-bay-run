@@ -8,11 +8,26 @@ window.BayStorm = (() => {
   // One set of uniforms is shared by every material that is lit at night.
   const air = {
     lampPos: {value: vec4s(LAMPS)}, lampCol: {value: vec3s(LAMPS)}, tailPos: {value: vec4s(CARS)}, beamPos: {value: vec4s(CARS)}, beamDir: {value: vec3s(CARS)},
-    carPos: {value: vec4s(CARS)}, seatGlow: {value: vec3s(CARS)}, clock: {value: 0}, mirror: {value: 0}, night: {value: 0}, skyMap: {value: null}, own: {value: -1},
+    carPos: {value: vec4s(CARS)}, seatGlow: {value: vec3s(CARS)}, clock: {value: 0}, mirror: {value: 0}, tagged: {value: 0}, night: {value: 0}, skyMap: {value: null}, own: {value: -1},
     fogTint: {value: new T.Color(.021, .026, .033)}, fogRate: {value: .0064}, zero: {value: 0}, most: {value: CARS},
     // The same lights as the camera sees them. Car paint is worked out in that space, pixel by pixel.
     lampEye: {value: vec4s(LAMPS)}, tailEye: {value: vec4s(CARS)}, beamEye: {value: vec4s(CARS)}, beamRun: {value: vec3s(CARS)}
   };
+  // What is drawn over the finished picture instead of into it has no depth buffer of its own: it asks the scene's whether it is hidden.
+  // gateBox: size of the picture, and how far off its middle the scene was drawn.
+  const gate = {gate: {value: null}, gateOn: {value: 0}, gateBox: {value: new T.Vector4(1, 1, 0, 0)}, gateRange: {value: new T.Vector2(.18, 1600)}};
+  const GATE = `uniform highp sampler2D gate;uniform float gateOn;uniform vec4 gateBox;uniform vec2 gateRange;
+    bool hidden(float deep){if(gateOn<.5)return false;float z=textureLod(gate,gl_FragCoord.xy/gateBox.xy-gateBox.zw,0.).r;return deep>gateRange.x*gateRange.y/(gateRange.y-z*(gateRange.y-gateRange.x))+.01;}`;
+  // A label that is drawn that way, too, so its lettering has every pixel of the canvas.
+  function label(material) {
+    Object.assign(material, {blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor});
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, gate);
+      shader.vertexShader = 'varying float deep;\n' + shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\ndeep=-mvPosition.z;');
+      shader.fragmentShader = `varying float deep;${GATE}\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(hidden(deep))discard;');
+    };
+    return material;
+  }
   // Loops over the lamps start from "zero", which is always 0. The compiler behind Chrome on Windows cannot tell, so it keeps the loop
   // instead of writing out every lamp in full, and that is the difference between a short wait and a very long one.
   const LIGHT = `
@@ -331,19 +346,20 @@ window.BayStorm = (() => {
       fragmentShader: `${LIGHT}${NOISE}${SKY_UV}
         uniform sampler2D map,relief,skyMap;uniform vec3 fogTint;uniform float fogRate,mirror;uniform vec4 carPos[${CARS}];uniform vec3 seatGlow[${CARS}];
         varying vec3 wp,tint,vGlow;varying vec2 at;varying float deep;
-        // Expanding rings where drops land, only drawn close enough to resolve them.
-        vec2 rings(vec2 p,float t){
+        // Expanding rings where drops land, only drawn while a pixel can still tell crest from trough: beyond that they are just specks.
+        vec2 rings(vec2 p,float t,float foot){
           vec2 g=vec2(0.);
           for(int k=0;k<2;k++){
+            float told=1.-smoothstep(.22,.55,foot*(k==0?21.5:35.6));if(told<=0.)continue;
             vec2 q=p*(k==0?2.6:4.3)+float(k)*17.3,c=floor(q);float ph=h21(c+float(k)),beat=t*(1.25+.5*ph)+ph*9.,life=fract(beat);
             vec2 o=vec2(h21(c+floor(beat)),h21(c+31.7))*.5+.25,d=fract(q)-o;float l=length(d);
-            g+=d/max(l,.001)*sin((l-life*.42)*52.)*exp(-sq((l-life*.42)*17.))*(1.-life);
+            g+=d/max(l,.001)*sin((l-life*.42)*52.)*exp(-sq((l-life*.42)*17.))*(1.-life)*told;
           }
           return g;
         }
         void main(){
           vec3 eye=cameraPosition-wp;float dist=length(eye);eye/=dist;
-          float near=1.-smoothstep(9.,34.,dist);
+          float near=1.-smoothstep(9.,34.,dist),foot=length(fwidth(wp.xz))*.7;
           vec3 a=texture2D(map,at).rgb,b=texture2D(map,at*.37+vec2(.31,.17)).rgb;
           vec3 grain=texture2D(relief,at).rgb*2.-1.;
           float speck=dot(mix(a,b,.45),vec3(.333));
@@ -363,7 +379,7 @@ window.BayStorm = (() => {
           #endif
           base*=mix(1.,.55,water);
           vec2 slope=grain.xy*mix(.15,.010,water)*near;
-          if(near>.01)slope+=rings(wp.xz,clock)*.15*near*(.3+.7*water);
+          if(near>.01)slope+=rings(wp.xz,clock,foot)*.15*near*(.3+.7*water);
           slope+=(vec2(vnoise(wp.xz*3.1+clock*.9),vnoise(wp.zx*3.3-clock*.8))-.5)*.022*(1.-smoothstep(20.,90.,dist));
           vec3 n=normalize(vec3(slope.x,1.,slope.y));
           float rough=mix(.36,.11,water),a2=rough*rough;a2*=a2;
@@ -404,7 +420,7 @@ window.BayStorm = (() => {
 
   // Cars take the nearest lamps, the headlights behind them and the brake lights ahead as real light sources.
   const LAMPLIT = `uniform vec4 lampEye[${LAMPS}];uniform vec3 lampCol[${LAMPS}];uniform vec4 tailEye[${CARS}];uniform vec4 beamEye[${CARS}];uniform vec3 beamRun[${CARS}];
-    uniform float clock,night,most,mirror;uniform int zero;
+    uniform float clock,night,most,tagged;uniform int zero;
     float sq(float x){return x*x;}\n`;
   const LIVE = `#include <lights_fragment_begin>
     if(night>0.){
@@ -433,11 +449,11 @@ window.BayStorm = (() => {
     const before = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material), solid = !material.transparent;
     material.onBeforeCompile = (shader, r) => {
       before.call(material, shader, r);
-      for (const name of ['lampEye', 'lampCol', 'tailEye', 'beamEye', 'beamRun', 'clock', 'night', 'zero', 'most', 'mirror']) shader.uniforms[name] = air[name];
+      for (const name of ['lampEye', 'lampCol', 'tailEye', 'beamEye', 'beamRun', 'clock', 'night', 'zero', 'most', 'tagged']) shader.uniforms[name] = air[name];
       let f = shader.fragmentShader;
       if (material.isMeshStandardMaterial) f = f.replace('#include <lights_fragment_begin>', LIVE);
       // Alpha .75 marks bodywork: it moves with the lens, so camera blur leaves it alone.
-      if (solid) f = f.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=mix(1.,.75,mirror);');
+      if (solid) f = f.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=mix(1.,.75,tagged);');
       shader.fragmentShader = LAMPLIT + f;
     };
     material.customProgramCacheKey = () => key() + '|night' + (solid ? 1 : 0);
@@ -453,9 +469,9 @@ window.BayStorm = (() => {
     for (let i = 0; i < seeds.length; i++) seeds[i] = roll();
     g.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('seed', new T.InstancedBufferAttribute(seeds, 4)); g.instanceCount = count;
-    const uniforms = {...air, drift: {value: new T.Vector3()}, travel: {value: new T.Vector3()}, strength: {value: 1}};
+    const uniforms = {...air, ...gate, drift: {value: new T.Vector3()}, travel: {value: new T.Vector3()}, strength: {value: 1}};
     const mesh = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, uniforms,
-      vertexShader: `${LIGHT}attribute vec4 seed;uniform vec3 drift,travel;varying vec3 lit;varying vec2 at;
+      vertexShader: `${LIGHT}attribute vec4 seed;uniform vec3 drift,travel;varying vec3 lit;varying vec2 at;varying float deep;
         void main(){
           vec3 box=vec3(26.,13.,26.);vec3 fall=vec3(-1.6,-11.5,.9)*(.85+.3*seed.w);
           vec3 p=mod(seed.xyz*box+fall*clock-cameraPosition,box)-box*.5;p.y+=2.;
@@ -468,10 +484,10 @@ window.BayStorm = (() => {
           for(int i=zero;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-w;float d2=dot(l,l);float back=max(dot(normalize(w-cameraPosition),l/sqrt(d2)),0.);e+=lampCol[i]*lampPos[i].w/(d2+30.)*(.14+1.5*pow(back,5.));}
           for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;vec3 r=w-beamPos[i].xyz;float run=dot(r,beamDir[i]),off=length(r-beamDir[i]*run);e+=vec3(1.,.95,.86)*beamPos[i].w*smoothstep(.2,2.,run)*exp(-sq(off/(.35+run*.2)))/(1.+run*run*.02)*.35;vec3 q=tailPos[i].xyz-w;e+=vec3(1.,.05,.03)*tailPos[i].w*.35/(dot(q,q)+.4);}
           float fade=smoothstep(.6,2.4,d)*(1.-smoothstep(9.,13.,d));lit=min(e,vec3(3.))*fade;at=position.xy;
-          gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+          vec4 v0=viewMatrix*vec4(w,1.);deep=-v0.z;gl_Position=projectionMatrix*v0;
         }`,
-      fragmentShader: `uniform float strength;varying vec3 lit;varying vec2 at;
-        void main(){float a=(1.-at.x*at.x)*smoothstep(0.,.35,at.y)*(1.-smoothstep(.6,1.,at.y))*.34*strength;gl_FragColor=vec4(lit*a,a*.25);
+      fragmentShader: `${GATE}uniform float strength;varying vec3 lit;varying vec2 at;varying float deep;
+        void main(){if(hidden(deep))discard;float a=(1.-at.x*at.x)*smoothstep(0.,.35,at.y)*(1.-smoothstep(.6,1.,at.y))*.34*strength;gl_FragColor=vec4(lit*a,a*.25);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`}));
@@ -542,7 +558,7 @@ window.BayStorm = (() => {
   }
   function spray(hanging, flying, burning) {
     const pools = [pool(hanging), pool(flying), pool(burning)];
-    const uniforms = {...air, puff: {value: puffMap()}, depth: {value: null}, soft: {value: 0}, screen: {value: new T.Vector2(1, 1)}, range: {value: new T.Vector2(.18, 1600)}, thin: {value: 1}, travel: {value: new T.Vector3()}};
+    const uniforms = {...air, ...gate, puff: {value: puffMap()}, depth: {value: null}, soft: {value: 0}, screen: {value: new T.Vector2(1, 1)}, range: {value: new T.Vector2(.18, 1600)}, thin: {value: 1}, travel: {value: new T.Vector3()}};
     // Sparks already carry their own streak: they are tagged like bodywork, which the shutter leaves alone.
     const layer = (crisp) => new T.Mesh(pools[crisp].g, new T.ShaderMaterial({transparent: true, depthWrite: false, side: T.DoubleSide, defines: {CRISP: crisp}, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: crisp > 1 ? T.OneFactor : T.OneMinusSrcAlphaFactor,
       blendSrcAlpha: crisp > 1 ? T.ConstantAlphaFactor : crisp ? T.ZeroFactor : T.OneFactor, blendDstAlpha: crisp === 1 ? T.OneFactor : T.OneMinusSrcAlphaFactor, blendAlpha: .75, uniforms,
@@ -586,7 +602,7 @@ window.BayStorm = (() => {
           float fade=kind<.5?smoothstep(0.,.06,u)*pow(1.-u,1.7):kind<1.5?1.-smoothstep(.55,1.,u):kind<2.5?1.-u*u:kind<3.5?(1.-u)*smoothstep(0.,.08,u):smoothstep(0.,.12,u)*pow(1.-u,1.2);
           float mine=1.-step(.5,abs(own-look.w*8.));
           fade*=smoothstep(kind>.5&&kind<2.5?1.4:.9,kind<.5?mix(4.6,3.4,mine):kind<1.5?6.:kind<2.5?3.6:1.6,d);
-          float a=(kind<.5?.125*(1.-.55*smoothstep(14.,48.,d)):kind<1.5?.42:kind<2.5?1.:kind<3.5?.42:.55)*fade*thin*thinned;
+          float a=(kind<.5?.060*(1.-.55*smoothstep(14.,48.,d)):kind<1.5?.42:kind<2.5?1.:kind<3.5?.42:.34)*fade*thin*thinned;
           if(mine>.5)a*=kind<.5?.72:sheet>.5?.8:1.;
           else if(kind<.5||sheet>.5){
             // Other cars' spray thins along the driver's own line of sight, so neither car nor corner is ever lost in it.
@@ -611,9 +627,14 @@ window.BayStorm = (() => {
         }`,
       fragmentShader: `uniform sampler2D puff;uniform float soft;uniform vec2 screen,range;varying vec4 lit;varying vec2 at;varying float haze;varying float deep,kind,seed;
         #if CRISP==0
-        uniform sampler2D depth;
+        uniform highp sampler2D depth;
+        #else
+        ${GATE}
         #endif
         void main(){
+          #if CRISP>0
+          if(hidden(deep))discard;
+          #endif
           float a=lit.a;vec3 c=lit.rgb;
           if(kind<.5||kind>2.5){vec4 q=texture2D(puff,at*.5+.5);if(kind>3.5){a*=q.b;c*=1.25;}else{float fine=texture2D(puff,at*vec2(1.15,.75)+vec2(seed*7.3,seed*3.1)).g;fine=mix(fine,.42,haze);a*=q.a*(kind<.5?(.62+.62*fine)*(1.-.12*haze):1.);c*=.66+.42*q.r+(kind<.5?.34*fine:0.);if(kind>2.5)c*=vec3(.75,.72,.70);}}
           else{float r=dot(at*vec2(1.,.86),at*vec2(1.,.86));a*=pow(max(0.,1.-r),1.4);}
@@ -629,11 +650,13 @@ window.BayStorm = (() => {
         }`}));
     const mesh = layer(0), sharp = layer(1), embers = layer(2);
     sharp.add(embers);
+    // Over the finished picture bodywork is marked with 0, in the scene itself with .75.
+    embers.onBeforeRender = () => { embers.material.blendAlpha = gate.gateOn.value ? 0 : .75; };
     for (const [m, name] of [[mesh, '水雾'], [sharp, '水花'], [embers, '火星']]) { m.frustumCulled = false; m.renderOrder = 5; m.name = name; }
     return {mesh, sharp, uniforms,
       emit(...of) { pools[of[8] === 1 ? 1 : of[8] === 2 ? 2 : 0].emit(...of); },
       flush() { for (const p of pools) p.flush(); }, reset() { for (const p of pools) p.reset(); }};
   }
 
-  return {air, LIGHT, NOISE, SKY_UV, TRAFFIC, LAMPS, CARS, gritMap, lantern, sky, dome, environment, lampSpots, raising, puffing, bake, baking, aim, traffic, queue, look, flux, reachOf, wetMaterial, relight, KEEP, rain, spray, EMBER};
+  return {air, gate, label, LIGHT, NOISE, SKY_UV, TRAFFIC, LAMPS, CARS, gritMap, lantern, sky, dome, environment, lampSpots, raising, puffing, bake, baking, aim, traffic, queue, look, flux, reachOf, wetMaterial, relight, KEEP, rain, spray, EMBER};
 })();
