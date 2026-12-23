@@ -214,7 +214,7 @@ window.BayPit = (() => {
       // Lamps far across the lane would burn holes in the floor: their reflections are held back.
       this.held = []; this.glow.traverse((m) => { if (m.userData.wet) this.held.push([m.material.color, m.material.color.clone(), m.userData.wet]); });
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
-      this.lens = window.BayLens ? new window.BayLens.Lens(renderer) : null; if (this.lens) this.lens.exposure = 1.12;
+      this.lens = window.BayLens ? new window.BayLens.Lens(renderer) : null; if (this.lens) {this.lens.exposure = 1.12; this.lens.room = true;}
     }
     advance(dt) { clock.value = (clock.value + dt) % 600; }
     render(camera, power = 1) {

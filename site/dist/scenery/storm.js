@@ -560,7 +560,7 @@ window.BayStorm = (() => {
           p.y=max(p.y,born.y-.12);
           // Strands belong to the water leaving the tyre; what climbs or lingers is plain vapour.
           haze=mist*max(smoothstep(.35,1.7,p.y-born.y),smoothstep(.10,.36,u));
-          float size=look.y*(kind<.5?.50+2.5*(1.-exp(-1.35*t)):kind<2.5?1.:kind<3.5?.6+2.6*u:.55+1.5*u);
+          float size=look.y*(kind<.5?.50+2.0*(1.-exp(-1.5*t)):kind<2.5?1.:kind<3.5?.6+2.6*u:.55+1.5*u);
           vec3 view=p-cameraPosition;float d=length(view);view/=d;
           vec3 right=normalize(cross(view,vec3(0.,1.,0.))),up=cross(right,view);
           vec2 q=position.xy;float thinned=1.;
@@ -577,7 +577,7 @@ window.BayStorm = (() => {
             vec3 side=normalize(cross(axis,view));float wide=size*(kind<1.5?.42:.34),least=kind<1.5?wide:max(wide,d*.0019);thinned=sqrt(wide/least);p+=side*q.x*least+axis*q.y;
           }
           vec3 e=(sheet>.5?vec3(.16,.175,.20):vec3(.052,.060,.074))*night;
-          for(int i=zero;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-p;float d2=dot(l,l),c=dot(view,l/sqrt(d2));e+=lampCol[i]*lampPos[i].w/(d2+60.)*(.040+.30*pow(max(c,0.),4.)+.03*max(-c,0.));}
+          for(int i=zero;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-p;float d2=dot(l,l),c=dot(view,l/sqrt(d2));e+=lampCol[i]*lampPos[i].w/(d2+60.)*(.040+(kind<.5?.15:.27)*pow(max(c,0.),4.)+.03*max(-c,0.));}
           for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;
             vec3 r=p-beamPos[i].xyz;float run=dot(r,beamDir[i]),off=length(r-beamDir[i]*run);
             e+=vec3(1.,.96,.88)*beamPos[i].w*smoothstep(-.2,2.2,run)*exp(-sq(off/(.55+run*.26)))/(1.+run*run*.018)*.045;
@@ -586,12 +586,23 @@ window.BayStorm = (() => {
           float fade=kind<.5?smoothstep(0.,.06,u)*pow(1.-u,1.7):kind<1.5?1.-smoothstep(.55,1.,u):kind<2.5?1.-u*u:kind<3.5?(1.-u)*smoothstep(0.,.08,u):smoothstep(0.,.12,u)*pow(1.-u,1.2);
           float mine=1.-step(.5,abs(own-look.w*8.));
           fade*=smoothstep(kind>.5&&kind<2.5?1.4:.9,kind<.5?mix(4.6,3.4,mine):kind<1.5?6.:kind<2.5?3.6:1.6,d);
-          float a=(kind<.5?.15:kind<1.5?.42:kind<2.5?1.:kind<3.5?.42:.55)*fade*thin*thinned;
-          if(mine>.5)a*=kind<.5?.72:1.;
+          float a=(kind<.5?.125*(1.-.55*smoothstep(14.,48.,d)):kind<1.5?.42:kind<2.5?1.:kind<3.5?.42:.55)*fade*thin*thinned;
+          if(mine>.5)a*=kind<.5?.72:sheet>.5?.8:1.;
           else if(kind<.5||sheet>.5){
             // Other cars' spray thins along the driver's own line of sight, so neither car nor corner is ever lost in it.
             vec2 c=carPos[int(own+.5)].xy-cameraPosition.xz,s=p.xz-cameraPosition.xz;float l=max(length(c),.1);
             a*=1.-.52*(1.-smoothstep(l+4.,l+26.,dot(s,c)/l))*(1.-smoothstep(1.7,5.2,abs(s.x*c.y-s.y*c.x)/l));
+          }
+          // Water that hangs between the lens and a car, on the line to its bodywork, opens up: every car can be read through the spray of the one ahead.
+          if(kind<.5||sheet>.5){
+            float veil=0.;vec2 s=p.xz-cameraPosition.xz;
+            for(int i=zero;i<${CARS};i++){
+              if(dot(carPos[i].zw,carPos[i].zw)<.5)continue;
+              vec2 c=carPos[i].xy-cameraPosition.xz;float l=max(length(c),.1),run=dot(s,c)/l;if(run<.3)continue;
+              float throwTo=l/run,off=abs(s.x*c.y-s.y*c.x)/l*throwTo,high=(p.y-cameraPosition.y)*throwTo;
+              veil=max(veil,(1.-smoothstep(l-1.2,l+2.6,run))*(1.-smoothstep(1.1,3.,off))*smoothstep(-3.1,-1.9,high));
+            }
+            a*=1.-(sheet>.5?.62:.84)*veil;
           }
           if(kind<1.5||sheet>.5){float g=dot(e,vec3(.3,.5,.2));e=mix(e,vec3(g)*vec3(.97,1.,1.05),.62);
             int id=int(look.w*8.+.5);if(id<${CARS}&&seatGlow[id].x+seatGlow[id].y>0.){float far=max(length(p.xz-carPos[id].xy)-1.7,0.);e+=seatGlow[id]*.085/(1.+far*far*.8);}}

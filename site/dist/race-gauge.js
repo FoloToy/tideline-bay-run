@@ -28,7 +28,7 @@ window.BayGauge = (() => {
       '浏览器  ' + browser() + ' · ' + (navigator.hardwareConcurrency || '?') + ' 线程',
       '帧率  ' + (n * 1000 / sum).toFixed(0) + ' · 95% 帧 ' + one(g[Math.floor(n * .95)]) + 'ms · 最长 ' + one(g[n - 1]) + 'ms',
       '屏幕  ' + (1000 / (p.tick || 16.7)).toFixed(0) + 'Hz · 每 ' + (p.skip || 1) + ' 次刷新画一帧 · ' + innerWidth + '×' + innerHeight + ' @' + devicePixelRatio,
-      '画面  ' + (lens?.active ? (lens.rung < 0 ? '电影' : '第 ' + lens.rung + ' 档') + ' · ' + (lens.frame?.width || 0) + '×' + (lens.frame?.height || 0) : '简化画面') + ' · 着色器 ' + (course.r?.info.programs?.length ?? '-'),
+      '画面  ' + (lens?.active ? (lens.rung < 0 ? '电影' : (lens.clear ? '流畅 ' : '') + '第 ' + lens.rung + ' 档') + ' · ' + (lens.frame?.width || 0) + '×' + (lens.frame?.height || 0) : '简化画面') + ' · 着色器 ' + (course.r?.info.programs?.length ?? '-'),
       '耗时  显卡 ' + one(load.gpu) + 'ms · 脚本 ' + one(load.work) + 'ms · 晚到 ' + (load.missed == null ? '-' : Math.round(load.missed * 100) + '%'),
       '卡顿  ' + (stalls.length ? stalls.slice(-6).map((s) => s.join('s ') + 'ms').join('，') : '无')
     ].join('\n');

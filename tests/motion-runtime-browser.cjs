@@ -13,7 +13,9 @@ function injection(path,platform,id){
   };
   const ios=platform==='ios';
   const runtime=block(ios?'static func gameRuntimeBootstrapJs':'fun gameRuntimeBootstrapJs')
-    .replace(ios?'\\(quotedId)':'$quotedId',JSON.stringify(id));
+    .replace(ios?'\\(quotedId)':'$quotedId',JSON.stringify(id))
+    .replace(ios?'\\(quotedRegion)':'$quotedRegion','"cn"')
+    .replace(ios?'\\(dynamicLiteral)':'$dynamicFlag','false');
   const ble=block(ios?'static func webBluetoothPolyfill':'val WEB_BLUETOOTH_POLYFILL')
     .replace('\\(initialConnectedJson)','[]');
   const adapt=block(ios?'static let mobileWebViewAdaptJs':'val MOBILE_WEBVIEW_ADAPT_JS');
@@ -65,7 +67,10 @@ async function exercise(browser,id,platform,source){
   const page=(id==='race'?'':id+'/')+'index.html';
   await p.goto(base+page+'?lang=zh');
   await p.evaluate(adapt);
+  await p.evaluate(()=>document.documentElement.setAttribute('data-theme','light'));
   await p.evaluate(()=>__apGameLifecycle('enter'));
+  // The race keeps its night scene and its own phone layout inside the apps; the other games take the app's.
+  assert.deepEqual(await p.evaluate(()=>[document.documentElement.dataset.theme,document.documentElement.classList.contains('ap-mobile-app')]),id==='race'?['dark',false]:['light',true]);
   await p.waitForFunction(()=>window.testLog.ready===1);
   const check=await p.evaluate(()=>[PassportGame.getEnv().platform,MotionRuntime.phase,MotionRuntime.hosted,document.documentElement.scrollWidth-innerWidth]);
   assert.deepEqual(check.slice(0,3),[platform,'active',true]);
