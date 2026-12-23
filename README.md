@@ -6,6 +6,8 @@
 
 从 [AI Agent 体感游戏开发指南](kit/README.md) 开始，运行横握示例、接入已连接手柄、校准与练习、生成 ZIP，按 [通用验收表](kit/ACCEPTANCE.md) 自测后提交 [游戏 PR](.github/PULL_REQUEST_TEMPLATE/motion-game.md)。
 
+要把已有的游戏打磨到成品，先读 [打磨手册](docs/motion/polish-playbook.md)，再用 [画面与性能实验工具](tools/lab/README.md) 录制、对比和测帧率。
+
 ## 试玩和开发
 
 在[下载页](https://github.com/FoloToy/tideline-bay-run/releases)获取离线试玩包，解压后用桌面 Chrome 或 Edge 打开 `Bay-Run.html`（赛车）或 `Tideline-Club.html`（羽球）。两款游戏都可在本机运行，手柄也在本机配对。用 iPad 玩羽球时，先在同一局域网的 Mac 运行包内的 `iPad球场.command`，再到 iPad 球场选择一至四人。
