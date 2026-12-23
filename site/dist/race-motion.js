@@ -97,12 +97,12 @@ window.BayMotion = (() => {
         ring.emit(time - back, p.x + fx * (along - v * back) + rx * side, p.y + up, p.z + fz * (along - v * back) + rz * side, fx * va + rx * vs, vu, fz * va + rz * vs, life, kind, size, i);
       const wheels = mesh.userData.wheels, f = wheels?.[0], r = wheels?.[2], ft = Math.abs(f?.x ?? f?.mesh.position.x ?? .7), rt = Math.abs(r?.x ?? r?.mesh.position.x ?? .74), fz0 = -(f?.z ?? f?.mesh.position.z ?? -1.45), rz0 = -(r?.z ?? r?.mesh.position.z ?? 1.45);
       const push = smooth(6, 42, v), debt = this.debt[i] ||= {mist: 0, sheet: 0, fine: 0, fan: 0};
-      debt.mist += dt * 118 * push * thin * (own ? .8 : 1); debt.fan += dt * 100 * push * thin * (away > 60 ? 0 : 1); debt.sheet += dt * 130 * push * thin * (away > 60 ? 0 : 1); debt.fine += dt * 80 * push * thin * (away > 60 ? 0 : 1);
+      debt.mist += dt * 40 * push * thin * (own ? .8 : 1); debt.fan += dt * 48 * push * thin * (away > 60 ? 0 : 1); debt.sheet += dt * 90 * push * thin * (away > 60 ? 0 : 1); debt.fine += dt * 44 * push * thin * (away > 60 ? 0 : 1);
       while (debt.mist >= 1) {
         debt.mist--;
         const pick = Math.random();
-        if (pick < .62) {const s = Math.random() < .5 ? -1 : 1; put(rz0 - .35 - Math.random() * .3, s * (rt + rand() * .26), .22 + Math.random() * .5, v * (.50 + .16 * rand()), s * (own ? 1.5 : .5) + rand() * 1.5, 2.3 + Math.random() * 3.1 * push, 1.5 + Math.random() * 1.2, 0, .40 + .32 * Math.random());}
-        else if (pick < .84) put(rz0 - 1.05, rand() * .9, .28 + Math.random() * .2, v * (.42 + .16 * rand()), rand() * 1.8, 3.2 + Math.random() * 3.2 * push, 1.7 + Math.random() * 1.1, 0, .46 + .3 * Math.random());
+        if (pick < .62) {const s = Math.random() < .5 ? -1 : 1; put(rz0 - .35 - Math.random() * .3, s * (rt + rand() * .26), .18 + Math.random() * .34, v * (.50 + .16 * rand()), s * (own ? 1.7 : .9) + rand() * 1.3, 1.1 + Math.random() * 1.7 * push, .75 + Math.random() * .7, 0, .34 + .28 * Math.random());}
+        else if (pick < .84) put(rz0 - 1.05, rand() * .9, .24 + Math.random() * .16, v * (.42 + .16 * rand()), rand() * 1.8, 1.4 + Math.random() * 1.9 * push, .8 + Math.random() * .7, 0, .38 + .26 * Math.random());
         else {const s = Math.random() < .5 ? -1 : 1; put(fz0 - .4, s * (ft + .1), .15, v * (.62 + .1 * rand()), s * (1.8 + Math.random() * 1.6), 1. + Math.random() * 1.4, .9 + Math.random() * .6, 0, .24 + .16 * Math.random());}
       }
       // White water peels off both shoulders of every tyre before it breaks into mist.
