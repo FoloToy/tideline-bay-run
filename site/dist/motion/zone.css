@@ -78,7 +78,7 @@ body.passport-ui{--zone-accent:var(--passport-green,#20e47c);--zone-on-accent:va
 body.is-playing{overflow:hidden}
 body.is-playing .site-header,body.is-playing .site-footer{display:none}
 body.is-playing .page-main{min-height:0;padding-top:0}
-body.is-playing .zone-bar{position:fixed;top:0;left:0;right:0;z-index:130;width:auto;height:var(--zone-bar-h);margin:0;padding:0 clamp(14px,3vw,32px);background:#0c0c0df2;border-bottom:1px solid var(--zone-line);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+body.is-playing .zone-bar{position:fixed;top:0;left:0;right:0;z-index:130;width:auto;height:var(--zone-bar-h);margin:0;padding:0 clamp(14px,3vw,32px);background:#0c0c0d;border-bottom:1px solid var(--zone-line);-webkit-backdrop-filter:none;backdrop-filter:none}
 body.is-playing .zone-title{display:none}
 body.is-playing .zone-tabs{position:absolute;left:50%;transform:translateX(-50%)}
 body.is-playing .zone-page .back{min-height:40px;padding:0 14px}

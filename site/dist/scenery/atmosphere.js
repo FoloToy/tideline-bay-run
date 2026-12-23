@@ -190,7 +190,7 @@ window.BayAtmosphere = (() => {
           c=mix(c,sky,clamp(fres,0.,.82));
           // Every lamp on the shore draws its own broken path across the swell.
           vec3 lit=vec3(.045,.058,.080)*night;
-          for(int i=0;i<${S.LAMPS};i++){
+          for(int i=zero;i<${S.LAMPS};i++){
             vec3 l=lampPos[i].xyz-surface;float d2=dot(l,l),k=lampPos[i].w;if(k<=0.)continue;l/=sqrt(d2);
             float nh=max(dot(N,normalize(l+eye)),0.);c+=lampCol[i]*k*(pow(nh,190.)*.10+pow(nh,40.)*.004)/(d2*.10+120.);lit+=lampCol[i]*k/(d2+30.)*.16;
           }

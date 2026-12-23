@@ -276,7 +276,7 @@ window.BayView = (() => {
       sky.color.set(0xcfe0f5);sky.groundColor.set(0x23262b);sky.intensity=.75;
       key.color.set(0xe9f1ff);key.intensity=2.1;key.position.set(-2.4,8,-3.4);
     }
-    shift(gear){this.gear=gear;this.pace=[];this.beatGap=GEARS[gear][1];if(this.pit.lens)this.pit.lens.ease=GEARS[gear][0];}
+    shift(gear){this.gear=gear;this.pace=[];this.beatGap=GEARS[gear][1];if(this.pit.lens)this.pit.lens.ease=GEARS[gear][0];this.canvas.closest('#garage')?.toggleAttribute('data-plain',gear>0);}
     hold(seconds=4){this.rest=seconds;this.spin=0;this.aim=null;}
     face(side,glide=false){
       const yaw=ANGLES[side]??ANGLES.front;this.hold(side==='front'?2.6:5);
@@ -421,8 +421,25 @@ window.BayView = (() => {
       this.draw();
       return url;
     }
+    // The first picture waits for the driver to compile the box, which takes seconds on some machines. The page answers meanwhile.
+    async prime(){
+      if(this.priming)return;
+      this.priming=true;const began=performance.now(),{r,pit}=this,note=document.createElement('p');
+      note.className='stage-wait';note.textContent='车辆加载中';this.canvas.closest('.studio')?.querySelector('.stage-window')?.append(note);
+      try{
+        if(this.car.parent!==pit.scene)pit.scene.add(this.car);
+        for(const target of pit.lens?.active?[pit.mirror]:[pit.mirror,null]){r.setRenderTarget(target);r.compile(pit.scene,this.camera);}
+        r.setRenderTarget(null);pit.lens?.compile(null,this.camera);
+      }catch(e){}
+      r.setRenderTarget(null);
+      while(performance.now()-began<15000&&(r.info.programs||[]).some(p=>p.isReady&&!p.isReady()))await new Promise(done=>setTimeout(done,30));
+      this.primed=true;note.remove();
+      if(performance.now()-began>400&&this.lively)this.enter=0;
+      this.draw();this.wake();
+    }
     draw(){
       if(!this.car||!this.canvas.clientWidth||!this.canvas.clientHeight)return;
+      if(this.pit&&!this.primed){this.prime();return;}
       const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
       if(this.pit?.lens?.active){
         const ratio=Math.max(.5,Math.min(devicePixelRatio||1,1.6,Math.sqrt(this.pit.lens.stage/(w*h))));
@@ -447,8 +464,9 @@ window.BayView = (() => {
       if(gap&&(!this.stall||this.stall>2)){
         this.pace.push(gap);
         if(this.pace.length>=40||this.pace.length>=12&&this.pace.reduce((a,b)=>a+b)>1500){
-          const usual=this.pace.sort((a,b)=>a-b)[this.pace.length>>1];this.pace=[];
-          if(usual>(this.beatGap<30?20:41)){
+          // Every third frame late looks as bad as all of them late, though the usual one is on time.
+          const usual=this.pace.sort((a,b)=>a-b)[this.pace.length>>1],late=this.pace.filter(g=>g>(this.beatGap<30?25:42)).length/this.pace.length;this.pace=[];
+          if(usual>(this.beatGap<30?20:41)||late>.3){
             this.calm=0;if(this.trial&&!this.busy?.())this.patience=Math.min(16,this.patience*2);this.trial=false;
             if(this.gear<GEARS.length-1)this.shift(Math.min(GEARS.length-1,this.gear+(usual>70?2:1)));
             else if(usual>90&&++this.slow>2){this.shift(1);this.lively=false;this.enter=1;this.sway.x=this.sway.y=0;if(this.aim!==null)this.yaw=this.aim;this.aim=null;this.draw();return;}
@@ -607,7 +625,7 @@ window.BayView = (() => {
       this.track=BayCircuit.create();
       this.camera=new T.PerspectiveCamera(59,1,.18,1600);
       this.pool={box:itemMesh('box'),disc:itemMesh('disc'),buoy:itemMesh('buoy')};
-      this.objects=new Map();this.vehicles=[];this.crates=[];
+      this.objects=new Map();this.vehicles=[];this.crates=[];this.progress=0;
     }
     // The coast, in steps. Each yield is a place where the page can take its turn; a true one asks for it.
     *steps(){
@@ -617,13 +635,13 @@ window.BayView = (() => {
       if(!this.r)return;
       const scene=this.scene,r=this.r,S=window.BayStorm;
       r.toneMappingExposure=1;
-      this.lens=new window.BayLens.Lens(r);
-      yield;yield* BayTerrain.adding(scene,this.track);
+      this.lens=new window.BayLens.Lens(r);window.BayGauge?.ready();
+      yield;yield* BayTerrain.adding(scene,this.track);this.progress=.12;
       yield;this.weather=yield* BayAtmosphere.adding(scene,this.track,r);
-      yield;yield* BayRoad.adding(scene,this.track,r);
-      yield;yield* BayLandmarks.adding(scene,this.track);
+      yield;yield* BayRoad.adding(scene,this.track,r);this.progress=.25;
+      yield;yield* BayLandmarks.adding(scene,this.track);this.progress=.35;
       this.beacon=BayLandmarks.beacon(this.track);
-      yield;this.trackside=window.BayTrackside?yield* window.BayTrackside.adding(scene,this.track):null;
+      yield;this.trackside=window.BayTrackside?yield* window.BayTrackside.adding(scene,this.track):null;this.progress=.45;
       yield;this.lamps=S.lampSpots(this.track);scene.add(...yield* S.raising(this.lamps));
       scene.add(new T.HemisphereLight(0x7f93b0,0x262b30,1.35));
       // What is left of the sunset rakes in low across the water.
@@ -644,8 +662,18 @@ window.BayView = (() => {
       yield;this.rain=S.rain();scene.add(this.rain);
       yield* S.puffing();
       this.plumes=new window.BayMotion.Plumes(S);scene.add(this.plumes.ring.sharp,this.plumes.shards);
-      this.shadowDirty=true;yield;
+      this.shadowDirty=true;this.progress=.6;yield;
       yield* this.rehearse();
+    }
+    // Wait for the driver to finish compiling, unless the race cannot wait any longer. On Windows this is most of the work.
+    *drying(from,to){
+      const until=performance.now()+45000;
+      while(!this.urgent&&performance.now()<until){
+        const all=(this.r.info.programs||[]).filter(p=>p.isReady),wet=all.filter(p=>!p.isReady()).length;
+        this.progress=from+(to-from)*(1-wet/Math.max(1,all.length));
+        if(!wet)return;
+        yield true;
+      }
     }
     // Hand everything to the graphics card before it is needed: shaders first, then meshes and textures a few at a time.
     *rehearse(){
@@ -656,8 +684,10 @@ window.BayView = (() => {
       for(const m of Object.values(this.pool))stage.add(m.clone());
       const first=cars.models[0],beacon=roofMarker(0,1),strip=seatStrip(0,{model:first.id,kit:'stock'});
       window.BayStorm.relight(strip.userData.light);stage.add(beacon,strip);this.spare=this.car({model:first.id,paint:first.paint,kit:'stock'},.5,17);stage.add(this.spare);
-      const aim=()=>{if(!this.lens?.active)return r.setRenderTarget(null);if(!this.lens.frame)this.lens.prepare();r.setRenderTarget(this.lens.frame);};
-      const kept=[];scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isLine)){kept.push(o);o.frustumCulled=false;}});
+      const aim=edges=>{if(!this.lens?.active)return r.setRenderTarget(null);if(!this.lens.frame)this.lens.prepare();if(edges!==undefined)this.lens.sample(edges);r.setRenderTarget(this.lens.frame);};
+      // Everything is drawn with hardware edge samples and without, so changing between the two never stops a race.
+      const samples=!this.lens?.active?[undefined]:this.lens.coarse?[0]:[4,0];
+      const kept=[];scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isLine||o.isSprite)){kept.push(o);o.frustumCulled=false;}});
       try{
         // One finish at a time: each new shader costs a few milliseconds here and the driver builds it elsewhere.
         const finishes=new Map();
@@ -670,14 +700,13 @@ window.BayView = (() => {
         }
         yield true;
         this.lens.compile(this.plumes.scene,cam);yield true;
-        // Wait for the driver to finish compiling, unless the race has been asked for.
-        for(let i=0;i<200&&!this.urgent&&(r.info.programs||[]).some(p=>p.isReady&&!p.isReady());i++)yield true;
+        yield* this.drying(.62,.88);
         const drawn=[];scene.traverse(o=>{if((o.isMesh||o.isPoints||o.isLine||o.isSprite)&&o.visible)drawn.push(o);});
         for(const o of drawn)o.layers.disable(0);
-        for(let i=0,weight=0;i<drawn.length;i++){
+        for(const edges of samples)for(let i=0,weight=0;i<drawn.length;i++){
           drawn[i].layers.enable(0);weight+=1+(drawn[i].geometry?.attributes.position?.count||0)/2500;
           if(weight<24&&i<drawn.length-1)continue;
-          weight=0;aim();r.shadowMap.needsUpdate=false;r.render(scene,cam);r.setRenderTarget(null);
+          weight=0;aim(edges);r.shadowMap.needsUpdate=false;r.render(scene,cam);r.setRenderTarget(null);
           for(const o of drawn)o.layers.disable(0);
           yield true;
         }
@@ -696,13 +725,29 @@ window.BayView = (() => {
       // Shape the rivals and leave their bodies on the graphics card.
       scene.add(stage);stage.clear();stage.add(this.spare);
       const eye=new T.PerspectiveCamera(50,1,.1,60);eye.position.set(0,-497,9);eye.lookAt(0,-500,0);eye.updateMatrixWorld();
+      const field=[];
       for(const [id,quality,kit] of rivals()){
-        yield true;const g=this.car({model:id,paint:cars.models[0].paint,kit},quality,1);stage.add(g);
-        yield true;
-        try{this.spare.visible=false;if(g.userData.far)g.userData.far.visible=true;aim();r.shadowMap.needsUpdate=false;r.render(scene,eye);}catch(e){}
-        r.setRenderTarget(null);this.spare.visible=true;release(g);
+        yield true;const g=this.car({model:id,paint:cars.models[0].paint,kit},quality,1);if(g.userData.far)g.userData.far.visible=true;
+        // One axle turns as it does at speed, with smeared rubber and blurred spokes, so that is ready too.
+        for(const w of g.userData.wheels)if(w.axle)w.mesh.traverse(o=>{if(o.name==='tyre')o.material=g.userData.spec.materials.smear;if(o.name==='whirl')o.visible=true;});
+        stage.add(g);field.push(g);yield true;
+        try{aim();r.compile(g,eye,scene);}catch(e){}
+        r.setRenderTarget(null);
       }
-      stage.removeFromParent();
+      yield* this.drying(.92,.97);
+      this.spare.visible=false;for(const g of field)g.visible=false;
+      for(const g of field){
+        for(const edges of samples){
+          yield true;g.visible=true;
+          try{aim(edges);r.shadowMap.needsUpdate=false;r.render(scene,eye);}catch(e){}
+          r.setRenderTarget(null);g.visible=false;
+        }
+      }
+      // Shaders outlive the cars they were made for. Without this the glass of a rival is built again in the middle of a race.
+      for(const p of r.info.programs||[])p.usedTimes++;
+      for(const g of field)release(g);
+      this.spare.visible=true;stage.removeFromParent();
+      this.progress=1;
     }
     // Finish the coast now, whatever is left of it.
     prepare(){
@@ -710,6 +755,12 @@ window.BayView = (() => {
       this.urgent=true;this.work||=this.steps();
       while(!this.work.next().done);
       this.built=true;
+    }
+    // Work on it for a moment longer. True once there is nothing left to do.
+    push(ms){
+      const until=performance.now()+ms;this.work||=this.steps();
+      while(!this.built&&performance.now()<until)if(this.work.next().done)this.built=true;
+      return !!this.built;
     }
     // Build the coast ahead of time in idle moments, so pressing start does not freeze the page.
     ahead(idle,hold=()=>false,still=()=>false){
@@ -723,7 +774,7 @@ window.BayView = (() => {
           if(done){this.built=true;return;}
           if(value||performance.now()>until)break;
         }
-        idle(turn,{timeout:900});
+        idle(turn,{timeout:still()?50:900});
       };
       idle(turn,{timeout:4000});
     }
@@ -759,7 +810,7 @@ window.BayView = (() => {
       this.cameras=Array.from({length:this.count},(_,i)=>i?this.camera.clone():this.camera);
       this.rigs=[];
       const level=window.MotionFilm?.quality;
-      if(this.r)this.r.setPixelRatio(Math.min(devicePixelRatio||1,this.count>1?1:level==='film'?1.6:1.3));
+      if(this.r)this.r.setPixelRatio(Math.min(devicePixelRatio||1,this.count>1?1:level==='film'&&!this.lens?.active?1.6:1.3));
       this.vehicles=this.r?setup.map((b,i)=>{
         const g=this.car(b,i<this.count?detail(this.count):.5,i<this.count?undefined:[17,24,36,48,71][(i-this.count)%5]);
         if(i<this.count){
@@ -804,12 +855,12 @@ window.BayView = (() => {
       const target={
         lane:lane*.88,
         rush:boost,
-        back:back+(blocked?1.35:0)+T.MathUtils.clamp((body?.accel||0)*.022,-.42,.42),
-        rise:(portrait?3.3:2.12)+(blocked?.95:0),
-        dip:blocked?.55:0,
+        back:back+T.MathUtils.clamp((body?.accel||0)*.022,-.42,.42),
+        rise:portrait?3.3:2.12,
+        dip:0,
         fov:56+fast*6+boost*6,
         roll:-p.steer*(.010+.028*fast),
-        shake:Math.max(p.edgeLoad>.15?p.edgeLoad*fast:0,boost*.35,wash*fast*.5,(p.impact||0)*1.6)
+        shake:Math.max(p.edgeLoad>.15?p.edgeLoad*fast:0,boost*.3,wash*fast*.12,(p.impact||0)*1.2)
       };
       // Narrow screens keep at least ~62° horizontally so the road ahead stays in view.
       const minH=portrait?58:62;
@@ -818,10 +869,13 @@ window.BayView = (() => {
       this.rigs||=[];
       const rig=this.rigs[seat]||(this.rigs[seat]={...target});
       const k=rate=>1-Math.exp(-rate*dt);
+      // Eased twice over: the crane starts and stops gently instead of setting off at full speed.
+      rig.crowd=(rig.crowd||0)+((blocked?1:0)-(rig.crowd||0))*k(4);
+      target.back+=rig.crowd*1.35;target.rise+=rig.crowd*.95;target.dip=rig.crowd*.55;
       rig.lane+=(target.lane-rig.lane)*k(5.2);
-      rig.back+=(target.back-rig.back)*k(2.4);
-      rig.rise+=(target.rise-rig.rise)*k(3.4);
-      rig.dip+=(target.dip-rig.dip)*k(3.4);
+      rig.back+=(target.back-rig.back)*k(3.4);
+      rig.rise+=(target.rise-rig.rise)*k(4);
+      rig.dip+=(target.dip-rig.dip)*k(4);
       rig.fov+=(target.fov-rig.fov)*k(boost?5:2.4);
       rig.rush+=(target.rush-rig.rush)*k(boost?7:3);
       rig.roll+=(target.roll-rig.roll)*k(5);
@@ -830,12 +884,31 @@ window.BayView = (() => {
       const hit=(p.impact||0)-(rig.knock||0);rig.knock=p.impact||0;
       rig.sway||=[0,0,0,0];
       const s=rig.sway;
-      if(hit>.04){s[1]-=(p.impactSide||0)*hit*7;s[3]+=(p.impactFore||0)*hit*8;}
+      if(hit>.10){s[1]-=(p.impactSide||0)*(hit-.06)*5;s[3]+=(p.impactFore||0)*(hit-.06)*4;}
       for(let left=Math.min(dt,.1);left>1e-6;left-=.012){
         const h=Math.min(left,.012);
-        for(const n of [0,2]){s[n+1]-=(s[n]*210+s[n+1]*13)*h;s[n]+=s[n+1]*h;}
+        for(const n of [0,2]){s[n+1]-=(s[n]*150+s[n+1]*19)*h;s[n]+=s[n+1]*h;}
       }
+      Course.prototype.follow.call(this,rig,d,lane,dt);
       return rig;
+    }
+    // Where the operator rides. A shove changes the car's speed within one step; the operator has weight and catches up over the
+    // next half second. He turns with the road ahead of the car at his own pace, so the car keeps its place in the picture through a bend.
+    follow(rig,d,lane,dt){
+      const track=this.track,car=track.sample(d,lane),ahead=track.sample(d+10,lane),turn=Math.atan2(car.x-ahead.x,car.z-ahead.z);
+      const run=d-rig.at;
+      if(rig.at===undefined||Math.abs(run)>12){Object.assign(rig,{at:d,pace:0,slack:0,turn,swing:0});return;}
+      rig.at=d;
+      if(dt<=0)return;
+      const speed=run/dt;
+      if(!rig.pace)rig.pace=speed;
+      let off=Math.atan2(Math.sin(turn-rig.turn),Math.cos(turn-rig.turn));
+      for(let left=Math.min(dt,.25);left>1e-6;left-=.008){
+        const h=Math.min(left,.008);
+        rig.pace+=(rig.slack*49+(speed-rig.pace)*14)*h;rig.slack+=(speed-rig.pace)*h;
+        rig.swing+=(off*144-rig.swing*24)*h;rig.turn+=rig.swing*h;off-=rig.swing*h;
+      }
+      rig.slack=T.MathUtils.clamp(rig.slack,-1.1,1.1);
     }
     // The race is over for a car at the line, not for the cameras: it runs on and falls into parade order.
     rollOn(car,i,since){
@@ -860,17 +933,17 @@ window.BayView = (() => {
     }
     // Lamps, brake lights and headlights as the shaders see them.
     illuminate(race,simTime=race.time){
-      const air=window.BayStorm.air,v=new T.Vector3();
+      const {air,traffic}=window.BayStorm,v=new T.Vector3();
       for(let i=0;i<window.BayStorm.CARS;i++){
-        const mesh=this.vehicles[i],car=race.cars[i],on=!!mesh&&(i<this.count||car.finishTime==null||car.rolling),spec=mesh?.userData.spec;
-        if(!on){air.tailPos.value[i].set(0,-99,0,0);air.beamPos.value[i].set(0,-99,0,0);air.carPos.value[i].set(0,0,0,0);air.seatGlow.value[i].set(0,0,0);continue;}
+        const mesh=this.vehicles[i],car=race.cars[i],on=!!mesh&&(i<this.count||car.finishTime==null||car.rolling),spec=mesh?.userData.spec,{tail,beam,dir}=traffic[i];
+        if(!on){tail.set(0,-99,0,0);beam.set(0,-99,0,0);air.carPos.value[i].set(0,0,0,0);air.seatGlow.value[i].set(0,0,0);continue;}
         const h=mesh.rotation.y,body=this.chassis[i];
         air.carPos.value[i].set(mesh.position.x,mesh.position.z,-Math.sin(h),-Math.cos(h));
         mesh.updateMatrixWorld();
         v.fromArray(spec?.tails?.[0]||[0,.4,2.3]).applyMatrix4(mesh.matrixWorld);
         // Rain lights blink at speed in spray and burn steadily under braking.
         const blink=(Math.sin(simTime*25+i)>-.2?1:.25)*.62,level=Math.max(blink,body.brake*1.5);
-        air.tailPos.value[i].set(v.x,v.y,v.z,level);
+        tail.set(v.x,v.y,v.z,level);
         const lamp=spec?.materials?.taillight;if(lamp)lamp.color.setScalar(2.2+level*4.6);
         // The seat light swells under boost and for a moment after a knock.
         if(mesh.userData.strip){
@@ -879,8 +952,8 @@ window.BayView = (() => {
           air.seatGlow.value[i].set(mesh.userData.seatLight.r,mesh.userData.seatLight.g,mesh.userData.seatLight.b).multiplyScalar(.50+.42*lift);
         }else air.seatGlow.value[i].set(0,0,0);
         v.fromArray(spec?.lamps?.[0]||[0,.3,-2.3]);v.x=0;v.applyMatrix4(mesh.matrixWorld);
-        air.beamPos.value[i].set(v.x,v.y,v.z,i<this.count?7:9);
-        air.beamDir.value[i].set(-Math.sin(h),-.035,-Math.cos(h)).normalize();
+        beam.set(v.x,v.y,v.z,i<this.count?7:9);
+        dir.set(-Math.sin(h),-.035,-Math.cos(h)).normalize();
       }
     }
     // How far a car's bodywork runs ahead of its middle, behind it and to each side.
@@ -992,8 +1065,10 @@ window.BayView = (() => {
         const aspect=panel.w/panel.h;
         if(cam.aspect!==aspect){cam.aspect=aspect;cam.updateProjectionMatrix();}
         const rig=Course.prototype.chase.call(this,p,pose.d,pose.lane,dt,cast,i,cam);
-        const focus=track.sample(pose.d+10,pose.lane*.72),mount=track.sample(pose.d-rig.back,rig.lane);
-        const t=simTime,shake=rig.shake*.045,ride=.010*Math.min(1,p.speed/45),head=mount.heading||0,[push,,lunge]=rig.sway;
+        const here=pose.d-rig.slack,car=track.sample(here,pose.lane),fx=-Math.sin(rig.turn),fz=-Math.cos(rig.turn);
+        const at=(along,across,y)=>({x:car.x+fx*along-fz*across,y,z:car.z+fz*along+fx*across});
+        const focus=at(10,-pose.lane*.28,track.sample(here+10).y),mount=at(-rig.back,rig.lane-pose.lane,track.sample(here-rig.back).y);
+        const t=simTime,shake=rig.shake*.045,ride=.010*Math.min(1,p.speed/45),head=rig.turn,[push,,lunge]=rig.sway;
         cam.position.set(mount.x+Math.sin(t*41)*shake+Math.cos(head)*push-Math.sin(head)*lunge,mount.y+rig.rise+Math.sin(t*53+1.3)*shake+Math.sin(t*17.3)*ride,mount.z+Math.sin(t*37+.7)*shake-Math.sin(head)*push-Math.cos(head)*lunge);
         const eyes=new T.Vector3(focus.x,focus.y+.98-rig.dip,focus.z);
         let lean=rig.roll-push*.05,fov=rig.fov;
@@ -1061,13 +1136,13 @@ window.BayView = (() => {
       if(count>1){r.setViewport(panel.x,bottom,panel.w,panel.h);r.setScissor(panel.x,bottom,panel.w,panel.h);}
       if(!this.lens){r.render(this.scene,cam);return;}
       const S=window.BayStorm,ahead=track.sample(pose.d+16);
-      S.aim(this.lamps,ahead.x,ahead.y,ahead.z);S.air.own.value=i;
+      S.air.most.value=this.lens.heed;S.aim(this.lamps,ahead.x,ahead.y,ahead.z);S.queue(this.vehicles[i].position.x,this.vehicles[i].position.z);S.air.own.value=i;
       const eyes=this.eyes||(this.eyes=[]),eye=eyes[i]||(eyes[i]={at:cam.position.clone(),drift:new T.Vector3()});
       if(dt>0){eye.drift.subVectors(cam.position,eye.at).divideScalar(dt);if(eye.drift.length()>120)eye.drift.set(0,0,0);eye.at.copy(cam.position);}
       this.rain.material.uniforms.travel.value.copy(eye.drift);this.plumes.uniforms.travel.value.copy(eye.drift);
       const tilt=d=>{const f=track.sample(d),s=(track.sample(d+2).y-track.sample(d-2).y)/4;return new T.Vector3(Math.sin(f.heading)*s,1,Math.cos(f.heading)*s).normalize();};
       const turn=simTime*.42;this.beacon.dir.set(Math.cos(turn),-.012,Math.sin(turn)).normalize();
-      this.lens.render(this.scene,this.plumes,cam,{seat:i,panels:count,last:i===count-1,dt,beacon:this.beacon,drops:count===1?.7:0,rush:this.cuts?.[i]?0:this.rigs?.[i]?.rush||0,
+      this.lens.render(this.scene,this.plumes,cam,{seat:i,panels:count,last:i===count-1,dt,near:count===1&&this.cuts?.[i]>0,beacon:this.beacon,drops:count===1?.7:0,rush:this.cuts?.[i]?0:this.rigs?.[i]?.rush||0,
         up:[tilt(pose.d+4),tilt(pose.d+60)],view:count>1?{x:panel.x*ratio,y:bottom*ratio,w:panel.w*ratio,h:panel.h*ratio}:null});
     }
     topDown(race,poses,seat,panel){
