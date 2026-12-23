@@ -29,7 +29,19 @@
     if (meta) meta.setAttribute("content", theme === "light" ? "#f6f7f5" : "#0c0c0d");
   }
 
+  // The phone apps write data-theme themselves and add a phone stylesheet made for the older lobbies (every rule starts with
+  // html.ap-mobile-app). A night scene takes its theme back; a game that lays out its own phone screens (<html data-own-layout>)
+  // trades that class for html.in-app and styles the app's extras itself.
+  function hold() {
+    if (html.hasAttribute("data-own-layout") && html.classList.contains("ap-mobile-app")) html.classList.replace("ap-mobile-app", "in-app");
+    if (html.hasAttribute("data-night") && html.getAttribute("data-theme") !== "dark") apply();
+  }
+
+  hold();
   apply();
+  if (window.MutationObserver && (html.hasAttribute("data-night") || html.hasAttribute("data-own-layout"))) {
+    new MutationObserver(hold).observe(html, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  }
   if (parentHtml && window.MutationObserver) {
     new MutationObserver(apply).observe(parentHtml, { attributes: true, attributeFilter: ["data-theme"] });
   }

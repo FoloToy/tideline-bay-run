@@ -563,52 +563,104 @@ window.BayView = (() => {
       const m=new T.Mesh(g,s.material);m.renderOrder=s.order;holder.add(m);
     }
   }
+  // The question mark as a solid: a swept stroke and its dot, bevelled so the edges catch light, leaning the way the race runs.
+  function queryMark(){
+    const line=[],W=.052;
+    for(let k=0;k<=26;k++){const a=(176-k*8.4)*Math.PI/180;line.push([Math.cos(a)*.140,.120+Math.sin(a)*.140,Math.cos(a),Math.sin(a)]);}
+    const from=line[line.length-1],to=[0,-.075];
+    for(let k=1;k<=9;k++){
+      const t=k/9,u=1-t,mid=[.012,-.018],x=u*u*from[0]+2*u*t*mid[0]+t*t*to[0],y=u*u*from[1]+2*u*t*mid[1]+t*t*to[1];
+      const dx=2*u*(mid[0]-from[0])+2*t*(to[0]-mid[0]),dy=2*u*(mid[1]-from[1])+2*t*(to[1]-mid[1]),l=Math.hypot(dx,dy);line.push([x,y,-dy/l,dx/l]);
+    }
+    line.push([0,-.112,1,0]);
+    const lean=([x,y])=>new T.Vector2((x+y*.17)*1.28,(y+.035)*1.28);
+    const hook=new T.Shape([...line.map(([x,y,nx,ny])=>lean([x+nx*W,y+ny*W])),...line.slice().reverse().map(([x,y,nx,ny])=>lean([x-nx*W,y-ny*W]))]);
+    const dot=new T.Shape(Array.from({length:28},(_,k)=>{const a=k/28*Math.PI*2,c=Math.cos(a),n=Math.sin(a),q=(Math.abs(c)**4+Math.abs(n)**4)**-.25;return lean([c*q*.054,-.235+n*q*.054]);}));
+    const g=new T.ExtrudeGeometry([hook,dot],{depth:.070,bevelEnabled:true,bevelThickness:.016,bevelSize:.012,bevelSegments:2,curveSegments:1});
+    g.translate(0,0,-.035);return g;
+  }
+  // A box with its edges cut, so each one holds a thin highlight.
+  function chamfer(w,h,d,cut){
+    const x=w/2-cut,y=h/2-cut,g=new T.ExtrudeGeometry(new T.Shape([[-x,-y],[x,-y],[x,y],[-x,y]].map(p=>new T.Vector2(...p))),{depth:d-2*cut,bevelEnabled:true,bevelThickness:cut,bevelSize:cut,bevelSegments:1,curveSegments:1});
+    g.translate(0,0,cut-d/2);return g;
+  }
   // Pickups and hazards carry their own light so they read through spray at 200 km/h.
   function itemMesh(type){
-    const mesh=new T.Group(),S=window.BayStorm;
-    const glow=(geometry,r,g,b)=>new T.Mesh(geometry,new T.MeshBasicMaterial({color:new T.Color(r,g,b),toneMapped:false,fog:false}));
-    const solid=(geometry,color,o)=>new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.32,metalness:.35,...o}));
+    const mesh=new T.Group(),S=window.BayStorm,lamps=new Map(),mirror=S?.air.mirror||{value:0},clock=S?.air.clock||{value:0};
+    const TONE='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+    // Lit parts are marked like bodywork, which the shutter leaves sharp.
+    const glow=(geometry,r,g,b)=>{
+      const key=[r,g,b].join();
+      if(!lamps.has(key))lamps.set(key,new T.ShaderMaterial({uniforms:{mirror},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float mirror;void main(){gl_FragColor=vec4(${[r,g,b].map(n=>n.toFixed(3))},mix(1.,.75,mirror));`+TONE}));
+      return new T.Mesh(geometry,lamps.get(key));
+    };
+    const night=m=>S?S.relight(m):m;
+    const solid=(geometry,color,o)=>new T.Mesh(geometry,night(new T.MeshStandardMaterial({color,roughness:.32,metalness:.35,...o})));
     const add=(m,x=0,y=0,z=0,o={})=>{m.position.set(x,y,z);if(o.rx)m.rotation.x=o.rx;if(o.ry)m.rotation.y=o.ry;if(o.rz)m.rotation.z=o.rz;(o.on||mesh).add(m);return m;};
     if(type==='box'){
-      const cube=new T.Group(),half=.43,bar=new T.CylinderGeometry(.016,.016,half*2,6),joint=new T.IcosahedronGeometry(.034,1);cube.position.y=1.02;cube.rotation.set(.10,0,.14);mesh.add(cube);
-      const pane=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,...(S?.KEEP||{}),uniforms:{clock:S?.air.clock||{value:0}},
-        vertexShader:'varying vec3 at,face,ray;void main(){at=position;face=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);ray=normalize(-q.xyz);gl_Position=projectionMatrix*q;}',
-        fragmentShader:`varying vec3 at,face,ray;uniform float clock;
-          void main(){vec3 a=abs(at)/.417;float edge=max(max(min(a.x,a.y),min(a.y,a.z)),min(a.x,a.z)),rim=pow(1.-abs(dot(face,ray)),2.5);
-            float lift=smoothstep(-.42,.42,at.y);
-            vec3 c=vec3(1.,.42,.07)*(.16+.70*pow(edge,7.)+.7*rim+.22*(1.-lift));
-            gl_FragColor=vec4(c*1.5,clamp(.20+.5*pow(edge,7.)+.5*rim,0.,.86));
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }`});
-      const glass=new T.Mesh(new T.BoxGeometry(half*1.94,half*1.94,half*1.94),pane);glass.renderOrder=4;cube.add(glass);
+      const cube=new T.Group(),half=.44,arm=.16,tube=new T.CylinderGeometry(.017,.017,half*2-.1,10),post=new T.CylinderGeometry(.040,.040,arm,8),corner=chamfer(.094,.094,.094,.016);cube.position.y=1.02;cube.rotation.set(.10,0,.14);mesh.add(cube);
+      // Smoked glass: the far panes darken what is behind the mark, the near ones carry a line of light just inside the frame.
+      const pane=(side,body)=>new T.ShaderMaterial({transparent:true,depthWrite:false,side,...(S?.KEEP||{}),uniforms:{clock},
+        vertexShader:'varying vec3 at,face,ray,flat0;void main(){at=position;flat0=normal;face=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);ray=normalize(-q.xyz);gl_Position=projectionMatrix*q;}',
+        fragmentShader:`varying vec3 at,face,ray,flat0;uniform float clock;
+          void main(){vec3 a=abs(at)/${(half*.97).toFixed(4)},n=abs(flat0);vec2 q=n.x>.5?a.yz:n.y>.5?a.xz:a.xy;float reach=max(q.x,q.y),lift=at.y*1.2;
+            float rim=pow(1.-abs(dot(face,ray)),3.),w=max(fwidth(reach),.0015),line=1.-smoothstep(.010,.010+w*1.5,abs(reach-.80));line*=min(1.,.020/w)*smoothstep(.02,.16,min(q.x,q.y)+max(0.,reach-.8)+.12);
+            vec3 c;float o;${body}
+            gl_FragColor=vec4(c,o);`+TONE});
+      const shell=new T.BoxGeometry(half*1.94,half*1.94,half*1.94);
+      const back=new T.Mesh(shell,pane(T.BackSide,'c=vec3(.16,.052,.008)*(1.-.5*lift)+vec3(1.3,.44,.05)*pow(reach,6.)*.30;o=.62;')),front=new T.Mesh(shell,pane(T.FrontSide,'float sweep=exp(-pow((q.x-q.y*.35-fract(clock*.22+at.x*.1)*4.+1.)/.10,2.))*.10;c=vec3(1.5,.66,.13)*(.35+.65*reach)+vec3(2.9,.95,.12)*line+vec3(1.6,1.5,1.35)*(rim*.8+sweep);o=clamp(.05+.13*pow(reach,4.)+.62*line+.42*rim+sweep*.6,0.,.9);'));
+      back.renderOrder=3;front.renderOrder=4;cube.add(back,front);
       for(const a of [-half,half])for(const b of [-half,half]){
-        add(glow(bar,3.4,.92,.10),a,0,b,{on:cube});add(glow(bar,3.4,.92,.10),0,a,b,{on:cube,rz:Math.PI/2});add(glow(bar,3.4,.92,.10),a,b,0,{on:cube,rx:Math.PI/2});
-        for(const c of [-half,half])add(solid(joint,0xd8dde0,{metalness:.9,roughness:.25}),a,b,c,{on:cube});
+        add(glow(tube,3.2,.82,.075),a,0,b,{on:cube});add(glow(tube,3.2,.82,.075),0,a,b,{on:cube,rz:Math.PI/2});add(glow(tube,3.2,.82,.075),a,b,0,{on:cube,rx:Math.PI/2});
+        for(const c of [-half,half]){
+          const metal={metalness:.62,roughness:.30,flatShading:true},s=Math.sign(c),off=c-s*arm*.5;
+          add(solid(corner,0xc9ced4,metal),a,b,c,{on:cube});
+          add(solid(post,0x828b95,metal),a,off,b,{on:cube});add(solid(post,0x828b95,metal),off,a,b,{on:cube,rz:Math.PI/2});add(solid(post,0x828b95,metal),a,b,off,{on:cube,rx:Math.PI/2});
+        }
       }
-      const face=document.createElement('canvas');face.width=face.height=128;const ctx=face.getContext('2d');
-      ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='italic 900 118px "Arial Narrow",Arial,sans-serif';ctx.fillStyle='#fff';ctx.fillText('?',62,70);
-      const ink=new T.CanvasTexture(face);ink.anisotropy=4;
-      const mark=new T.Mesh(new T.PlaneGeometry(.62,.62),new T.MeshBasicMaterial({map:ink,color:new T.Color(5.4,3.6,1.7),alphaTest:.5,side:T.DoubleSide,toneMapped:false,fog:false}));
-      cube.add(mark);const cross=mark.clone();cross.rotation.y=Math.PI/2;cube.add(cross);fuse(cube);
+      fuse(cube);
+      // The mark keeps its face to whoever is looking and only sways, so it always reads the right way round.
+      const mark=add(new T.Mesh(queryMark(),new T.ShaderMaterial({uniforms:{clock,mirror},
+        vertexShader:`uniform float clock;varying vec3 face,ray;varying float lift;
+          void main(){vec3 heart=(modelMatrix*vec4(0.,0.,0.,1.)).xyz,to=cameraPosition-heart;float a=atan(to.x,to.z)+.30*sin(clock*1.9+heart.x),c=cos(a),s=sin(a);
+            mat3 turn=mat3(c,0.,-s, 0.,1.,0., s,0.,c);vec3 w=heart+turn*position;lift=position.y;face=normal;ray=normalize(transpose(turn)*(cameraPosition-w));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+        fragmentShader:`uniform float mirror;varying vec3 face,ray;varying float lift;
+          void main(){vec3 n=normalize(face);float front=smoothstep(.80,.98,n.z),edge=smoothstep(.25,.6,n.z)*(1.-front),shine=pow(max(dot(reflect(-ray,n),normalize(vec3(-.35,.8,.5))),0.),14.);
+            vec3 c=mix(vec3(.80,.225,.025)*(.70+.5*n.y),mix(vec3(1.75,1.12,.50),vec3(2.5,2.15,1.55),smoothstep(-.30,.30,lift)),front)+vec3(2.6,1.05,.20)*edge*(.62+.38*n.y)+vec3(2.4)*shine*(1.-front);
+            gl_FragColor=vec4(c,mix(1.,.75,mirror));`+TONE})),0,1.02,0);
+      mark.name='问号';
       // It hovers over a ring of light let into the tarmac, with a faint shaft rising from it.
-      const beam=(geometry,body)=>{const m=new T.Mesh(geometry,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
-        vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 at;void main(){vec3 c=vec3(1.,.46,.09)*('+body+');gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));m.renderOrder=3;return m;};
+      const beam=(geometry,body)=>{const m=new T.Mesh(geometry,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:{clock},
+        vertexShader:'varying vec2 at;varying float turned;void main(){at=uv;vec4 q=modelViewMatrix*vec4(position,1.);turned=abs(dot(normalize(normalMatrix*normal),normalize(q.xyz)));gl_Position=projectionMatrix*q;}',fragmentShader:'uniform float clock;varying vec2 at;varying float turned;void main(){vec3 c;'+body+'gl_FragColor=vec4(c,1.);'+TONE}));m.renderOrder=3;return m;};
       const base=mesh.userData.base=new T.Group();mesh.add(base);base.name='光环';
-      add(beam(new T.PlaneGeometry(2.6,2.6),'1.5*exp(-pow((length(at-.5)*2.6-.80)/.045,2.))+.20*exp(-pow(length(at-.5)*2.6/.72,2.))'),0,.035,0,{on:base,rx:-Math.PI/2});
-      add(beam(new T.CylinderGeometry(.80,.80,1.5,28,1,true),'.16*pow(1.-at.y,2.)'),0,.78,0,{on:base});
+      add(beam(new T.PlaneGeometry(2.6,2.6),`vec2 p=(at-.5)*2.6;float r=length(p),w=fwidth(r)*.8,turn=atan(p.y,p.x)/6.2831853*24.+clock*1.4;
+        float ring=exp(-pow((r-.80)/(.026+w),2.))*.026/(.026+w)*1.7,dash=exp(-pow((r-.95)/(.018+w),2.))*.018/(.018+w)*smoothstep(.22,.30,abs(fract(turn)-.5));
+        c=vec3(1.,.44,.08)*(1.25*ring+.8*dash+.17*exp(-pow(r/.70,2.)));`),0,.035,0,{on:base,rx:-Math.PI/2});
+      add(beam(new T.CylinderGeometry(.80,.80,1.5,40,1,true),'c=vec3(1.,.44,.08)*.17*pow(1.-at.y,2.)*turned*turned;'),0,.78,0,{on:base});
     }else if(type==='disc'){
       const top=new T.Group();top.position.y=.62;top.rotation.x=.16;mesh.add(top);
-      add(solid(new T.CylinderGeometry(.30,.42,.20,20),0x1a1d21,{metalness:.8}),0,0,0,{on:top});add(glow(new T.TorusGeometry(.66,.05,8,40),7,1.5,.25),0,0,0,{on:top,rx:Math.PI/2});add(glow(new T.TorusGeometry(.26,.03,6,24),5,2.6,.8),0,.12,0,{on:top,rx:Math.PI/2});
-      const blade=new T.BoxGeometry(.40,.035,.20);for(let k=0;k<5;k++){const a=k*Math.PI*.4,arm=new T.Group();arm.rotation.y=a;top.add(arm);add(solid(blade,0xc8ced2,{metalness:.9,roughness:.22}),.46,0,0,{on:arm,rx:.45});}
+      const turn=(points,n)=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),n);
+      add(solid(turn([[.001,.145],[.13,.140],[.215,.115],[.265,.065],[.285,0],[.36,-.045],[.40,-.085],[.39,-.115],[.001,-.125]].reverse(),36),0x30363d,{metalness:.65,roughness:.28}),0,0,0,{on:top});
+      add(glow(new T.TorusGeometry(.66,.042,12,64),4.6,.34,.05),0,0,0,{on:top,rx:Math.PI/2});add(solid(new T.TorusGeometry(.595,.022,8,64),0xc3c9cf,{metalness:.7,roughness:.24}),0,0,0,{on:top,rx:Math.PI/2});
+      add(glow(new T.TorusGeometry(.200,.016,8,40),3.6,.55,.10),0,.128,0,{on:top,rx:Math.PI/2});
+      // Swept vanes with a cut edge.
+      const vane=new T.Shape();vane.moveTo(.27,-.085);vane.quadraticCurveTo(.46,-.13,.60,-.02);vane.lineTo(.60,.075);vane.quadraticCurveTo(.44,.02,.27,.095);
+      const blade=new T.ExtrudeGeometry(vane,{depth:.016,bevelEnabled:true,bevelThickness:.007,bevelSize:.007,bevelSegments:1,curveSegments:8});
+      for(let k=0;k<6;k++){const hub=new T.Group();hub.rotation.y=k*Math.PI/3;top.add(hub);add(solid(blade,0xaeb6bd,{metalness:.7,roughness:.24}),0,0,0,{on:hub,rx:-Math.PI/2+.30});}
       fuse(top);
     }else{
       // A channel marker that has come adrift.
-      add(new T.Mesh(new T.LatheGeometry([[0,-.05],[.52,-.02],[.74,.14],[.74,.34],[.56,.46],[.34,.54]].map(p=>new T.Vector2(...p)),22),new T.MeshStandardMaterial({color:0xc2280f,roughness:.35})));
-      add(solid(new T.CylinderGeometry(.745,.745,.07,22,1,true),0xe9e6da,{metalness:0,side:T.DoubleSide}),0,.24,0);
-      for(let k=0;k<4;k++){const a=k*Math.PI/2+.4;const leg=add(solid(new T.CylinderGeometry(.026,.030,.98,6),0x2b2f33,{}),Math.cos(a)*.235,.98,Math.sin(a)*.235);leg.rotation.set(Math.sin(a)*-.20,0,Math.cos(a)*.20);}
-      for(const [y,r] of [[.78,.29],[1.1,.225]])add(solid(new T.TorusGeometry(r,.018,5,18),0x2b2f33,{}),0,y,0,{rx:Math.PI/2});
-      add(solid(new T.CylinderGeometry(.15,.17,.10,12),0x1a1d21,{}),0,1.44,0);add(glow(new T.SphereGeometry(.13,12,8),9,1.1,.3),0,1.57,0);fuse(mesh);
+      const paint={roughness:.34,metalness:.05};
+      add(solid(new T.LatheGeometry([[.001,-.05],[.44,-.045],[.56,-.01],[.68,.075],[.735,.155],[.745,.24],[.735,.325],[.69,.395],[.60,.445],[.50,.475],[.40,.505],[.345,.545],[.30,.552],[.001,.555]].map(p=>new T.Vector2(...p)),44),0xc92c10,paint));
+      add(solid(new T.LatheGeometry([[.742,.185],[.752,.195],[.752,.285],[.742,.295]].map(p=>new T.Vector2(...p)),44),0xece9de,{...paint,roughness:.5}));
+      const steel={metalness:.55,roughness:.34};
+      for(let k=0;k<4;k++){
+        const a=k*Math.PI/2+.4,leg=add(solid(new T.CylinderGeometry(.022,.028,.98,10),0x4a5158,steel),Math.cos(a)*.235,.98,Math.sin(a)*.235);leg.rotation.set(Math.sin(a)*-.20,0,Math.cos(a)*.20);
+        add(solid(new T.TorusGeometry(.070,.016,8,18,Math.PI),0x4a5158,steel),Math.cos(a+.78)*.56,.445,Math.sin(a+.78)*.56,{ry:-a-.78+Math.PI/2});
+      }
+      for(const [y,r] of [[.78,.29],[1.1,.225]])add(solid(new T.TorusGeometry(r,.016,8,36),0x4a5158,steel),0,y,0,{rx:Math.PI/2});
+      add(solid(new T.LatheGeometry([[.001,-.055],[.155,-.055],[.172,-.035],[.172,.025],[.150,.05],[.001,.05]].map(p=>new T.Vector2(...p)),28),0x30363d,steel),0,1.44,0);
+      add(glow(new T.SphereGeometry(.125,24,16),5.2,.36,.07),0,1.57,0);add(solid(new T.TorusGeometry(.130,.010,6,28),0x4a5158,steel),0,1.57,0,{rx:Math.PI/2});add(solid(new T.CylinderGeometry(.03,.06,.03,16),0x30363d,steel),0,1.70,0);fuse(mesh);
     }
     return mesh;
   }
@@ -630,8 +682,8 @@ window.BayView = (() => {
     // The coast, in steps. Each yield is a place where the page can take its turn; a true one asks for it.
     *steps(){
       cars.prepare?.(rivals());
-      // The finishing lens smooths its own edges; only the plain picture needs the canvas to do it.
-      this.r=renderer(this.canvas,false,window.MotionFilm?.quality==='light');
+      // The finishing lens smooths its own edges; only a machine without it needs the canvas to do that.
+      this.r=renderer(this.canvas,false,!window.BayLens.able());
       if(!this.r)return;
       const scene=this.scene,r=this.r,S=window.BayStorm;
       r.toneMappingExposure=1;
@@ -809,8 +861,7 @@ window.BayView = (() => {
       this.rivalColors=this.paints.slice(1);
       this.cameras=Array.from({length:this.count},(_,i)=>i?this.camera.clone():this.camera);
       this.rigs=[];
-      const level=window.MotionFilm?.quality;
-      if(this.r)this.r.setPixelRatio(Math.min(devicePixelRatio||1,this.count>1?1:level==='film'&&!this.lens?.active?1.6:1.3));
+      if(this.r)this.r.setPixelRatio(Math.min(devicePixelRatio||1,this.count>1?1:1.3));
       this.vehicles=this.r?setup.map((b,i)=>{
         const g=this.car(b,i<this.count?detail(this.count):.5,i<this.count?undefined:[17,24,36,48,71][(i-this.count)%5]);
         if(i<this.count){
@@ -1041,8 +1092,8 @@ window.BayView = (() => {
       const show=cast===race.cars?race:Object.create(race,{cars:{value:cast}});
       if(this.lamps)this.illuminate(show,simTime);
       this.trackside?.update(race,this);
-      const calm=window.MotionFilm?.reduced,lite=window.MotionFilm?.quality==='light';
-      this.plumes?.update(simTime,cast,this.vehicles,count,this.vehicles[0]?.position,(calm?.5:1)*(lite?.4:this.lens?.spec.spray||1)/(count>2?1.6:1));
+      const calm=window.MotionFilm?.reduced;
+      this.plumes?.update(simTime,cast,this.vehicles,count,this.vehicles[0]?.position,(calm?.5:1)*(this.lens?.active?this.lens.spec.spray:.4)/(count>2?1.6:1));
       this.crates.forEach((m,i)=>{m.visible=race.time>=race.boxes[i].next&&race.phase!=='finished';m.rotation.y=simTime*1.6+i*.5;const lift=Math.sin(simTime*3+i)*.09,base=m.children.find(o=>o.name==='光环');m.position.y=track.sample(race.boxes[i].d).y+lift;if(base)base.position.y=-lift;});
       const alive=new Set();
       race.objects.forEach(o=>{

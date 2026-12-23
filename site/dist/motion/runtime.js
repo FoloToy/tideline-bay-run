@@ -1,4 +1,4 @@
-/* PassportGame v1 client. The native wrapper owns BLE, media suspension and
+/* PassportGame client: v1, and v2, which keeps every v1 call. The native wrapper owns BLE, media suspension and
  * WebView destruction. This scope owns only work started by the game itself.
  * Never replace global timers: the bridge has its own promises and timeouts. */
 (() => {
@@ -101,7 +101,7 @@
   const events=["enter","pause","resume","exit"];
   function connect(){
     const host=window.PassportGame;
-    if(sdk||!host||phase==="exited"||String(host.version).split(".")[0]!=="1")return;
+    if(sdk||!host||phase==="exited"||!["1","2"].includes(String(host.version).split(".")[0]))return;
     sdk=host;
     for(const event of events){
       const key="on"+event[0].toUpperCase()+event.slice(1);

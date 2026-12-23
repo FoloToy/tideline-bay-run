@@ -73,9 +73,9 @@ window.BayLens = (() => {
       }
       gl_FragColor=vec4(sum.rgb/w,o.a);
     }`;
-  const COMBINE = `${SPACE}${S.NOISE}uniform sampler2D frame,refl,mist;uniform float clock;uniform vec2 texel;
+  const COMBINE = `${SPACE}${S.NOISE}uniform sampler2D frame,refl,mist;uniform float clock,sheen;uniform vec2 texel;
     void main(){
-      vec4 f=texture2D(frame,uv0);vec3 c=f.rgb;float road=smoothstep(.56,.48,f.a);
+      vec4 f=texture2D(frame,uv0);vec3 c=f.rgb;float road=smoothstep(.56,.48,f.a)*sheen;
       if(road>0.){
         vec3 p=worldAt(uv0),v=p-eye;float dist=length(v);v/=dist;float water=waterOf(f.a),nv=max(dot(-v,roadUp(dist)),.012);
         float near=1.-smoothstep(12.,60.,dist);
@@ -167,7 +167,10 @@ window.BayLens = (() => {
   ], LAST = RUNGS.length - 1, FILM = {...RUNGS[0], px: 41e5, cap: 99e5, toll: 6.8}, KEY = 'motion.bay.pace.v1-b';
   // The rung above the first, for a player who asks for cinema and a machine that holds it. One that cannot gets the ordinary ladder:
   // whatever was asked for, an even race comes first.
-  const CINEMA = -1, tollOf = (k) => (k < 0 ? FILM : RUNGS[k]).toll;
+  const CINEMA = -1;
+  // Smooth: the same picture without the passes that cost most. No reflections, no haze, no blur and little spray, so on any rung it is
+  // lighter than the ordinary picture, and it uses the shaders that are already built.
+  const CLEAR = RUNGS.map((r, i) => ({...r, px: Math.min(r.px, 13e5), cap: Math.min(r.cap, 14e5), msaa: 0, blur: 0, march: 0, part: 3, spray: r.spray * .5, cars: i < 4 ? 3 : i < 6 ? 2 : 1, toll: [1.33, 1.33, 1.33, 1.08, .9, .7, .42, .28][i]}));
   // Three or four pictures a frame: resolving hardware edge samples that often costs more than the pixels themselves.
   const PARTY = RUNGS.map((r) => ({...r, msaa: 0, blur: 0, march: Math.min(r.march, 20), part: Math.max(r.part, 2.5), cars: Math.min(r.cars, 4)}));
   // The shortest average over eight frames running. Single gaps jitter; eight of them cannot beat the screen.
@@ -178,14 +181,18 @@ window.BayLens = (() => {
     constructor(renderer) {
       this.r = renderer; this.seats = [];
       this.coarse = !!window.matchMedia?.('(pointer: coarse)')?.matches;
-      this.top = this.coarse ? 3 : 0; this.rung = this.coarse ? 4 : 0; this.known = false; this.cost = 0; this.modest = false;
-      try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Number.isInteger(kept?.rung)) { this.rung = Math.min(LAST, Math.max(this.top, kept.rung)); this.known = true; } } catch (e) {}
+      this.room = false; this.mode = ''; this.rung = this.coarse ? 4 : 0; this.known = false; this.cost = 0; this.modest = false;
+      try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Number.isInteger(kept?.rung)) { this.rung = Math.min(LAST, Math.max(this.coarse ? 3 : 0, kept.rung)); this.known = true; } } catch (e) {}
       this.pace = {frames: 0, sum: 0, gaps: [], work: 0, gpu: [], since: 0, late: 0, wait: 12000, trial: -1e9, started: 0, vain: 0, fall: null, test: 0, tested: false, tick: 16.7, skip: 1, shown: 0, stuck: 0, barred: false, half: false, back: null, cap: Infinity, rest: 0};
       this.supported = !!renderer?.capabilities?.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
       this.exposure = 1;
     }
-    get active() {return this.supported && window.MotionFilm?.quality !== 'light';}
-    get spec() {return this.rung < 0 && !(this.panels > 2) ? FILM : (this.panels > 2 ? PARTY : RUNGS)[Math.max(0, this.rung)];}
+    get clear() {return !this.sizing && window.MotionFilm?.quality === 'light';}
+    // The showroom is one still car: in the smooth setting it is drawn straight to the page.
+    get active() {return this.supported && !(this.room && this.clear);}
+    get top() {return this.coarse ? 3 : this.clear ? 2 : 0;}
+    toll(k) {return (k < 0 ? FILM : (this.clear ? CLEAR : RUNGS)[k]).toll;}
+    get spec() {if (this.clear) return CLEAR[Math.max(0, this.rung)]; return this.rung < 0 && !(this.panels > 2) ? FILM : (this.panels > 2 ? PARTY : RUNGS)[Math.max(0, this.rung)];}
     // How many cars, nearest first, throw light on the road, the walls and each other.
     get heed() {return this.active ? this.spec.cars : 3;}
     // Pixels drawn for the showroom.
@@ -212,7 +219,7 @@ window.BayLens = (() => {
       this.haze = make(HAZE, {...S.air, beacon: {value: new T.Vector4()}, sweep: {value: new T.Vector3(1, 0, 0)}});
       this.bounce = make(REFLECT, {frame, mist: tex(this.mist), skyMap: S.air.skyMap, zero: S.air.zero, march: {value: 30}, stride: {value: 1.235}});
       this.streak = make(STREAK, {frame, refl: {value: null}, height: {value: 1}, axis: {value: new T.Vector2()}});
-      this.combine = make(COMBINE, {frame, refl: tex(this.refl), mist: tex(this.mist), texel});
+      this.combine = make(COMBINE, {frame, refl: tex(this.refl), mist: tex(this.mist), sheen: {value: 1}, texel});
       this.down = make(DOWN, {frame: {value: null}, texel: {value: new T.Vector2()}, knee: {value: 0}});
       this.up = make(UP, {frame: {value: null}, texel: {value: new T.Vector2()}, gain: {value: 1}}, {transparent: true, blending: T.AdditiveBlending, premultipliedAlpha: true});
       this.finish = make(FINISH, {frame: tex(this.lit), glow: tex(this.chain[0]), before: {value: new T.Matrix4()}, shutter: {value: 0}, exposure: {value: 1}, drops: {value: 0}, rush: {value: 0}, enlarge: {value: 1}, texel});
@@ -287,13 +294,13 @@ window.BayLens = (() => {
         if (this.rung === LAST) { if (!p.tested && p.fall < 5 && !(gpu > beat * .7)) { p.tested = true; p.test = mean; this.rung = Math.max(p.fall, 3); } else halve(); return; }
         // How far down: as far as the chip's own clock says a frame fits, three rungs at most, or by how late the frames are.
         let to = this.rung + (mean > beat * 2.6 ? 3 : mean > beat * 1.7 ? 2 : 1);
-        if (gpu > beat * .5) for (to = this.rung + 1; to < (this.rung < 0 ? LAST : this.rung + 3) && to < LAST && gpu * tollOf(to) / tollOf(this.rung) > beat * .8;) to++;
+        if (gpu > beat * .5) for (to = this.rung + 1; to < (this.rung < 0 ? LAST : this.rung + 3) && to < LAST && gpu * this.toll(to) / this.toll(this.rung) > beat * .8;) to++;
         this.rung = Math.min(LAST, to);
         return;
       }
       p.late = p.vain = 0; p.fall = null;
       if (!p.kept && now - p.since > 5000) this.keep();
-      if (p.half && !p.barred && gpu !== null && now - p.since > wait && gpu * tollOf(LAST) / tollOf(this.rung) < beat * .3) {
+      if (p.half && !p.barred && gpu !== null && now - p.since > wait && gpu * this.toll(LAST) / this.toll(this.rung) < beat * .3) {
         // Every refresh again, once, if the plainest picture would now fit into one with room to spare.
         p.skip /= 2; p.half = false; p.back = this.rung; this.rung = LAST; p.since = p.trial = now; return;
       }
@@ -301,7 +308,7 @@ window.BayLens = (() => {
       if (this.rung <= this.top || p.barred || now - p.since < (gpu === null ? p.wait * 3 : wait)) return;
       let to = this.rung - 1;
       if (gpu !== null) {
-        const fits = (k) => gpu * tollOf(k) / tollOf(this.rung) < beat * .74;
+        const fits = (k) => gpu * this.toll(k) / this.toll(this.rung) < beat * (this.clear && k < 4 ? .6 : .74);
         if (!fits(to)) { p.since = now; return; }
         while (to > this.top && fits(to - 1)) to--;
       }
@@ -318,18 +325,28 @@ window.BayLens = (() => {
       if (p.skip > 1 && this.active && now - p.shown < (p.skip - .5) * p.tick) return true;
       p.shown = now; return false;
     }
-    keep() { this.pace.kept = this.known = true; try { localStorage.setItem(KEY, JSON.stringify({rung: Math.max(0, this.rung)})); } catch (e) {} }
+    // What the smooth setting holds says nothing about the ordinary picture.
+    keep() { this.pace.kept = true; if (this.clear) return; this.known = true; try { localStorage.setItem(KEY, JSON.stringify({rung: Math.max(0, this.rung)})); } catch (e) {} }
     // A new race: forget the pace of whatever ran before it.
-    begin() { this.rung = window.MotionFilm?.quality === 'film' && !this.modest && this.rung <= 0 ? CINEMA : Math.max(0, this.rung); const tick = this.refresh || 16.7, half = this.pace.half && !!this.pace.timer; Object.assign(this.pace, {near: false, close: false, odd: 0, prior: 99, began: performance.now(), sum: 0, gaps: [], work: 0, late: 0, stuck: 0, barred: false, started: 0, since: performance.now(), fall: null, vain: 0, test: 0, tested: false, gpu: [], tick, skip: half ? Math.floor(34 / tick) : 1, shown: 0, half, back: null, cap: Infinity, rest: 10}); this.last = this.stamp = 0; this.cut(); }
+    begin() {
+      const mode = window.MotionFilm?.quality || 'auto';
+      if (mode !== this.mode) {if (mode === 'light') this.full = this.rung; else if (this.mode === 'light' && this.full !== undefined) this.rung = this.full; this.mode = mode;}
+      this.rung = window.MotionFilm?.quality === 'film' && !this.modest && this.rung <= 0 ? CINEMA : Math.max(this.top, this.rung);
+      const tick = this.refresh || 16.7, half = this.pace.half && !!this.pace.timer; Object.assign(this.pace, {near: false, close: false, odd: 0, prior: 99, began: performance.now(), sum: 0, gaps: [], work: 0, late: 0, stuck: 0, barred: false, started: 0, since: performance.now(), fall: null, vain: 0, test: 0, tested: false, gpu: [], tick, skip: half ? Math.floor(34 / tick) : 1, shown: 0, half, back: null, cap: Infinity, rest: 10}); this.last = this.stamp = 0; this.cut();
+    }
     // First visit: time a couple of finished frames before anyone is racing, and start from the rung they suggest.
     // A cold chip on an empty road is about three times as quick as a warm one in a pack, so the guess is a cautious one: a rung given
     // back during the race goes unnoticed, a rung lost does not.
     gauge(paint) {
       if (this.known || !this.active) return;
       const gl = this.r.getContext(), px = new Uint8Array(4), read = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      this.rung = 2; paint(); read();
-      const from = performance.now(); paint(); read(); let each = performance.now() - from;
-      if (each < 60) { const again = performance.now(); paint(); paint(); read(); each = Math.min(each, (performance.now() - again) / 2); }
+      let each = 0;
+      this.sizing = true;
+      try {
+        this.rung = 2; paint(); read();
+        const from = performance.now(); paint(); read(); each = performance.now() - from;
+        if (each < 60) { const again = performance.now(); paint(); paint(); read(); each = Math.min(each, (performance.now() - again) / 2); }
+      } finally { this.sizing = false; }
       this.cost = each;
       this.rung = Math.max(this.coarse ? 4 : 0, each < 4 ? 0 : each < 6 ? 1 : each < 9 ? 3 : each < 15 ? 4 : each < 25 ? 5 : 6);
     }
@@ -366,23 +383,28 @@ window.BayLens = (() => {
       else if (o.dt > 0) {seat.before.copy(seat.now); seat.now.copy(project); seat.dt = o.dt;}
       const auto = r.autoClear, scissor = r.getScissorTest();
       r.setScissorTest(false); r.autoClear = true;
-      air.mirror.value = o.plain ? 0 : 1;
+      const wet = spec.march > 0;
+      air.mirror.value = o.plain || !wet ? 0 : 1;
       r.setRenderTarget(this.frame); r.render(scene, camera);
       const calls = r.info.render.calls, triangles = r.info.render.triangles;
       if (o.plain) {
         // Showroom: no rain between lens and car, and the floor brings its own mirror. The picture is finished as drawn.
       } else {
       if (o.beacon) {this.haze.uniforms.beacon.value.copy(o.beacon.at); this.haze.uniforms.sweep.value.copy(o.beacon.dir);} else this.haze.uniforms.beacon.value.w = 0;
-      this.pass(this.haze, this.mist);
+      if (wet) this.pass(this.haze, this.mist);
+      else {const a = r.getClearAlpha(); r.setClearAlpha(0); r.setRenderTarget(this.mist); r.clear(true, false, false); r.setClearAlpha(a);}
       if (fx) {
         const u = fx.uniforms; u.depth.value = this.frame.depthTexture; u.soft.value = 1; u.screen.value.set(this.mist.width, this.mist.height); u.range.value.copy(cam.range.value);
         r.autoClear = false; r.setRenderTarget(this.mist); r.render(fx.scene, camera); r.autoClear = true;
       }
+      this.combine.uniforms.sheen.value = wet ? 1 : 0;
+      if (wet) {
       this.bounce.uniforms.march.value = spec.march; this.bounce.uniforms.stride.value = strideOf(spec.march);
       this.pass(this.bounce, this.refl);
       const s = this.streak.uniforms;
       s.height.value = this.refl.height; s.refl.value = this.refl.texture; s.axis.value.set(0, 1 / this.refl.height); this.pass(this.streak, this.smear);
       s.refl.value = this.smear.texture; s.axis.value.set(1 / this.refl.width, 0); this.pass(this.streak, this.refl);
+      }
       this.pass(this.combine, this.lit);
       }
       const whole = o.plain ? this.frame : this.lit;
@@ -418,5 +440,12 @@ window.BayLens = (() => {
       this.frame = null; this.seats = [];
     }
   }
-  return {Lens};
+  // Can this browser run the finishing passes at all? Asked before the race canvas exists.
+  const able = () => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const yes = !!gl?.getExtension('EXT_color_buffer_float');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return yes;
+  };
+  return {Lens, able};
 })();

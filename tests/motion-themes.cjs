@@ -44,6 +44,26 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
       await p.locator("html[data-theme="+shown("light")+"]").waitFor({timeout:2200});
       await p.setViewportSize({width:390,height:810});
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      if(id==="race"){
+        // The phone apps write the light theme and their own page class, then add a phone stylesheet scoped to that class. The race keeps its night scene and layout.
+        const look=()=>p.evaluate(()=>{
+          const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.width,r.height].map(Math.round);};
+          return {boxes:[".studio-stage","#model-en","#go"].map(box),ink:getComputedStyle(document.querySelector("#model-en")).color};
+        });
+        await p.waitForFunction(()=>!document.querySelector(".studio").getAnimations({subtree:true}).some(a=>a.playState==="running"&&Number.isFinite(a.effect.getComputedTiming().endTime)));
+        const before=await look();
+        await p.evaluate(()=>{
+          const html=document.documentElement;html.classList.add("ap-mobile-app");html.setAttribute("data-theme","light");
+          html.style.backgroundColor=document.body.style.backgroundColor="#f5f7f6";
+          const style=document.createElement("style");style.id="app-look";
+          style.textContent="html.ap-mobile-app .garage-grid{display:flex!important;flex-direction:column!important}html.ap-mobile-app .studio-stage{height:214px!important}html.ap-mobile-app .garage-launch{display:flex!important}";
+          document.head.append(style);
+        });
+        await p.locator("html.in-app[data-theme=dark]").waitFor({timeout:2200});
+        assert.deepEqual(await look(),before);
+        assert.equal(await p.evaluate(()=>getComputedStyle(document.body).backgroundColor),"rgb(5, 7, 10)");
+        await p.evaluate(()=>{document.querySelector("#app-look").remove();document.documentElement.classList.remove("in-app");document.documentElement.style.backgroundColor=document.body.style.backgroundColor="";});
+      }
       assert.deepEqual(errors,[]);
       console.log(id,"theme, contrast, mobile layout, host switch and system changes OK");
       for (const lang of ["zh","en"]) {
