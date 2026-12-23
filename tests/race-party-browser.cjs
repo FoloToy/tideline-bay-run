@@ -65,11 +65,11 @@ async function main(){
       await wait(i=>document.querySelectorAll('.grid-seat')[i].dataset.state==='editing',i);
       await page.evaluate(()=>{for(const pad of rigs)if(pad.mode)pad.drive();});
       const carBefore=await seat(i).locator('.grid-model b').textContent();
-      await key(i,1);
+      await key(i,2);
       assert.notEqual(await seat(i).locator('.grid-model b').textContent(),carBefore);
-      await key(i,2); // confirm car, select paint
-      await key(i,1);await key(i,2); // paint → kit
-      await key(i,1);await key(i,2); // kit → ready
+      await key(i,4); // confirm car, select paint
+      await key(i,2);await key(i,4); // paint → kit
+      await key(i,2);await key(i,4); // kit → ready
       assert.equal(await seat(i).locator('.grid-focus').getAttribute('data-action'),'ready');
       assert.equal(await page.evaluate(()=>rig.chooserCount),i+1);
     }
@@ -82,7 +82,7 @@ async function main(){
       await action(n-1,'undo').click();
       assert(await launch.isDisabled());
       await action(n-1,'ready').click();
-      await key(n-1,2); // Start from the last player's own pad.
+      await key(n-1,4); // Start from the last player's own pad.
       await wait(n=>rig.state?.playerCount===n && !document.querySelector('#sheet').open,n);
       await page.evaluate(()=>{
         const r=rig.state;

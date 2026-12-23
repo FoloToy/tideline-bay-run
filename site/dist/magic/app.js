@@ -16,7 +16,7 @@
   const E = window.MagicElements;
   const ORDER = SPELLS.map(spell => spell.id);
   const MAX_STROKE_MS = 4200;
-  // The middle key casts and confirms. The bottom key is OK: holding it for 3 s leaves Gamepad mode.
+  // The middle key casts. The bottom key is OK and confirms in menus; holding it for 3 s leaves Gamepad mode.
   const KEY_TOP = 1, KEY_MIDDLE = 2, KEY_OK = 4;
   const HOLD_MS = 900;
   // Seconds until the clash beams lock (world3d CAST + LOCK).
@@ -448,8 +448,19 @@
         target.click();
       }
     }
+    // The bottom key confirms in every menu, as it does on the pad itself.
+    if (!ending && okDown && target && !state.stroke && !trigger) {
+      target.click();
+      return;
+    }
+    // With the light on nothing, the bottom key takes the lobby's main button.
+    const main = $("btn-connect-wand");
+    if (lobby && okDown && !target && !main.disabled && main.getClientRects().length && !document.querySelector("dialog[open]")) {
+      main.click();
+      return;
+    }
     if (menuPress || lobby || $("sheet").open) return;
-    if (okDown) setHud(T("施法和确认都用中间键，长按最下面的键会退出手柄模式", "Use the middle key to cast and confirm. Holding the bottom key exits Gamepad."));
+    if (okDown) setHud(T("光点对准按钮再按下键确认，施法用中键", "Aim at a button and tap the bottom key to confirm. Cast with the middle key."));
     if (house) {
       if (click && target?.matches(".house-banner")) lockedHouse = target;
       if (lockedHouse && !state.houseBusy && holdKey(trigger, s)) {
@@ -1516,9 +1527,9 @@
     showStep("step-house");
     world.setCameraMode("wand_reveal");
     world.showRevealedWand(state.wand);
-    setHud(usePad ? T("光点对准学院徽章，按住中键 1 秒确认", "Aim at a crest and hold the middle key for 1 second") : T("点选一种学院颜色", "Tap a house colour"));
+    setHud(usePad ? T("光点对准学院徽章，按下键确认", "Aim at a crest and tap the bottom key") : T("点选一种学院颜色", "Tap a house colour"));
     $("house-sub").textContent = usePad
-      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章，按住中键直到光条走满，之后开始学习魔咒。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and hold the middle key until the bar fills, then learn the spells.`)
+      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章按下键，之后开始学习魔咒。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and tap the bottom key, then learn the spells.`)
       : padSN() ? T("点选你喜欢的学院颜色，随后开始学习魔咒。手柄已连接，这次选择会计入学院人数。", "Tap your house colour, then start spell lessons. Your connected pad counts towards its house.")
         : T("选一种喜欢的颜色，随后开始学习魔咒。你的魔杖与学院会保存在当前浏览器。", "Choose a colour, then start spell lessons. Your wand and house are saved in this browser.");
     $("house-banners").innerHTML = HOUSES.map((h, i) => `
@@ -1547,7 +1558,7 @@
     world.setHouseGlow(h.hex);
     overlay.pointer.color = h.color;
     if (!force) AudioFX.playChime(440 + idx * 110, 0.18, "sine", 0.06);
-    lcd(["选择学院", `< ${h.name.zh} >`, "按住中键确认"], ["CHOOSE HOUSE", `< ${h.name.en.toUpperCase()} >`, "HOLD MID TO PICK"]);
+    lcd(["选择学院", `< ${h.name.zh} >`, "按下键确认"], ["CHOOSE HOUSE", `< ${h.name.en.toUpperCase()} >`, "BOTTOM KEY: OK"]);
   }
 
   function confirmHouse(idx, immediate = false) {

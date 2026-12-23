@@ -44,6 +44,7 @@
     resetLink() { this.synth?.reset(); this.axes = false; this.pose = null; this.requested = 0; this.fallback = false; }
     get dual() { return !!(this.flags & 32); }
     get ready() { return this.phase === "paired" && this.dual && !(this.flags & 4) && !!this.axes; }
+    rejoin() { this.requested = 0; return super.rejoin(); }
     ping() {
       if (this.requested && performance.now() - this.requested > 1700) this.fallback = true;
       if ((this.flags & 128) && root.MagicGesture?.MotionPose && !this.fallback) {

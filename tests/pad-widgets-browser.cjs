@@ -28,7 +28,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.locator('#close').click();
 
     // Garage: landscape, live tilt bars, menu keys, case orientation measured relative to the three-keys-down grip.
-    await waitKeys('上|确认|下');
+    await waitKeys('确认|下|上');
     const garage=await p.evaluate(()=>rig.layout);
     assert.equal(garage.rotation,1);
     assert.deepEqual(garage.widgets.map(w=>w.type),[3,3,5,6]);
@@ -83,7 +83,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
 
     // Pause: the screen keeps the landscape grip and shows only the menu keys.
     await p.keyboard.press('Escape');await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
-    await waitKeys('上|确认|下');
+    await waitKeys('确认|下|上');
     assert.equal(await p.evaluate(()=>rig.layout.widgets.length),1);
     await p.getByRole('button',{name:'返回车库'}).click();
 

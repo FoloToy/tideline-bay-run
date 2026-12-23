@@ -237,7 +237,7 @@
     else if(pads[side].ready){
       if(active&&sheet.open&&(paused||match.phase==="over")){if(button)menuKey(key,side);}
       else if(!active){
-        if(button && (!setup||setup.kind!=="test"||key===1))menuKey(key,side);
+        if(button && (!setup||setup.kind!=="test"||key===2))menuKey(key,side);
         if(!button && setup?.kind==="drill" && setup.id===side)drillSwing(power,aim,speed);
         if(setup?.kind==="test" && setup.id===side){
           const log=$("test-live");if(log)log.textContent="P"+(side+1)+" · 挥拍 "+data.swings+" 次 · "+data.speed+" °/s · 按键 "+data.buttons+" 次";
@@ -273,17 +273,17 @@
     if(!sheet.open){
       // The lobby belongs to P1. Picking up a second racket must not
       // send both players back to solo. Each pad can still open its setup.
-      if(key===1)showReady(side);
-      else if(side===0 && (key===0||key===2))setCount((count-1+(key===2?3:1))%4+1);
+      if(key===2)showReady(side);
+      else if(side===0)setCount((count-1+(key===0?3:1))%4+1);
       return;
     }
     const buttons=menuButtons();if(!buttons.length)return;
-    if(key===1){buttons[menuIndex]?.click();return;}
-    menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
+    if(key===2){buttons[menuIndex]?.click();return;}
+    menuIndex=(menuIndex+(key===0?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
   }
   function menu(kind,id,title,description,actions){
     if (kind!==setup?.kind || id!==setup.id) window.CalibrationVoice?.stop();
-    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>横握手柄，USB-C 在上、三键在底。左 / 右键选择，中键确认。</p>");
+    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>上键、中键选择，下键确认。</p>");
     content.querySelector("h2").textContent=title;content.querySelector("p").textContent=description;
     const bar=content.querySelector(".dialog-actions");
     for(const [label,lcd,action] of actions){
@@ -341,7 +341,7 @@
       "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。":
       "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。",actions);
     window.CalibrationVoice?.say("racket",sound,id);
-    content.querySelector(".menu-hint").textContent="中键确认，左 / 右键切换选项。";
+    content.querySelector(".menu-hint").textContent="上键、中键切换选项，下键确认。";
     const log=document.createElement("p");log.className="test-reading";log.id="test-live";
     log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
   }
@@ -355,7 +355,7 @@
     const panel=document.createElement("div");panel.className="drill";
     panel.innerHTML="<ol class='drill-steps'></ol><div class='drill-scenes'><div class='drill-demo'></div><canvas class='drill-court' width='416' height='176' aria-label='挥拍落点'></canvas></div><p class='test-reading' id='drill-live' aria-live='polite'>挥动手柄开始练习</p>";
     content.querySelector(".dialog-actions").before(panel);
-    content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。";
+    content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握。上键、中键选择，下键确认。";
     for(const step of SwingDrill.STEPS){
       const li=document.createElement("li");li.dataset.step=step.id;
       li.innerHTML="<b></b><span></span><i aria-hidden='true'></i>";
@@ -517,7 +517,7 @@
       const b=$(id);b.classList.add("pad-choice");b.dataset.lcd=action;
       b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i>=0&&i!==menuIndex){menuIndex=i;markMenu();}};
     }
-    const hint=document.createElement("p");hint.className="menu-hint";hint.textContent="底边左右键选择，中键确认。";content.append(hint);
+    const hint=document.createElement("p");hint.className="menu-hint";hint.textContent="上键、中键选择，下键确认。";content.append(hint);
     menuIndex=0;markMenu();
   }
   function pause(title="比赛暂停") {

@@ -1,4 +1,4 @@
-/* Arrow keys browse a draft build. The centre button fits the selected part. */
+/* Top and middle keys browse a draft build. The bottom key fits the selected part, as in the pad's own menu. */
 window.GaragePad=class GaragePad {
   constructor({root,config,lists,builds,show,commit,start,sync}){
     Object.assign(this,{root,config,lists,builds,show,commit,start,sync});
@@ -18,8 +18,8 @@ window.GaragePad=class GaragePad {
     const name=this.draft?this.lists[key].find(o=>o.id===this.draft[key]).name:'';
     root.dataset.mode=this.draft?'edit':'browse';root.dataset.section=key;
     Array.from(root.querySelectorAll('nav button')).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===this.index)));
-    root.querySelector('output').textContent=this.draft?title+' · '+name:key==='go'?'准备发车':this.notice||'左右选项目';
-    root.querySelector('small').textContent=this.draft?'左右预览 · 中键确认':key==='go'?'按中键开始比赛':'中键进入';
+    root.querySelector('output').textContent=this.draft?title+' · '+name:key==='go'?'准备发车':this.notice||'上键、中键选项目';
+    root.querySelector('small').textContent=this.draft?'上键、中键预览 · 下键确认':key==='go'?'按下键开始比赛':'下键进入';
   }
   turn(delta){
     this.notice='';
@@ -53,10 +53,10 @@ window.GaragePad=class GaragePad {
   }
   lcd(){
     const [key,,title]=this.section;
-    if(!this.draft)return ['海湾车库',title,key==='go'?'中键发车':'中键进入'];
+    if(!this.draft)return ['海湾车库',title,key==='go'?'下键发车':'下键进入'];
     const i=this.lists[key].findIndex(o=>o.id===this.draft[key]);
     const item=this.lists[key][i];
     const label=(item&&item.name)||this.draft[key];
-    return ['车库 · '+title,(i+1)+'/'+this.lists[key].length+' '+label,'中键确认'];
+    return ['车库 · '+title,(i+1)+'/'+this.lists[key].length+' '+label,'下键确认'];
   }
 };

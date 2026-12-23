@@ -26,7 +26,7 @@
   const motion = { rod: new MotionInput(), reel: new MotionInput({eitherDirection:true}) };
   const keys = new Set(), REEL_GESTURE = 'cone';
   let mode = 'keyboard', wheel = 0, lastTime = performance.now(), lastPhase = '', sound = true, uiTime = 0;
-  let lastButton = 0, lastTopButton = 0, visualTurns=0, reelOrigin=null, lastStrikeSerial=0,rodCaptureTask=null;
+  let lastButton = 0, lastTopButton = 0, lastOkButton = true, visualTurns=0, reelOrigin=null, lastStrikeSerial=0,rodCaptureTask=null;
   let castHold=null,lastPointerCast=-Infinity,lcdTime=0;
   const swing = new Tide.CastSwing(), practiceSwing = new Tide.CastSwing();
   let practice = null, preferSingle = false;
@@ -394,6 +394,9 @@
     if (!m.ready) { swing.reset();castHold=null;return; }
     const down=m.buttons & 4, pressed=down && !lastButton, released=!down && lastButton;
     lastButton=down;
+    // The bottom key confirms menus and grip steps; it never casts.
+    const okDown=!!((frame?.keys ?? 0) & 4), okPressed=okDown && !lastOkButton;
+    lastOkButton=okDown;
     const topDown=m.buttons & 1, topPressed=topDown && !lastTopButton;
     lastTopButton=topDown;
     // A short tap can arrive together with the very first pose, before
@@ -414,7 +417,7 @@
       const opening=rodCaptureTask.openingTap;
       const tapped=released && opening!=null && now-opening<650;
       if (!down) rodCaptureTask.openingTap=null;
-      checkCalibration(now,pressed || tapped || deferredClick>now);
+      checkCalibration(now,pressed || okPressed || tapped || deferredClick>now);
       deferredClick=0;
       swing.reset();
       return;
@@ -424,7 +427,7 @@
       return;
     }
     if ($('setup').open) {
-      if (!pressed || !$('tuning').hidden) return;
+      if (!(pressed || okPressed) || !$('tuning').hidden) return;
       startFishing();
       return; // starting and casting need separate presses
     }
@@ -494,7 +497,7 @@
       return [heading,cue==='retry'?T('握稳后重试','HOLD STILL'):T('姿势合适','GOOD POSITION'),
         T('按中键确认','TAP MIDDLE')];
     }
-    if (!motion.rod.rodCalibrated || $('setup').open) return [T('鱼竿','ROD'), motion.rod.rodCalibrated ? T('握姿已记录','GRIP SAVED') : T('等待校准','CALIBRATE'), canPlay()?T('中键开始','MID: START'):T('看屏幕提示','SEE SCREEN')];
+    if (!motion.rod.rodCalibrated || $('setup').open) return [T('鱼竿','ROD'), motion.rod.rodCalibrated ? T('握姿已记录','GRIP SAVED') : T('等待校准','CALIBRATE'), canPlay()?T('下键开始','BOTTOM: START'):T('看屏幕提示','SEE SCREEN')];
     if (game.paused) return [T('暂停', 'PAUSED'), T('电脑上继续', 'RESUME ON PC'), ''];
     if (castHold) return [T('蓄力', 'CHARGE'), Math.round(clamp((now - castHold.start) / 1800, 0, 1) * 10) * 10 + '%', T('松开抛竿', 'RELEASE')];
     switch (cuePhase()) {
@@ -756,6 +759,7 @@
     if (mode === 'keyboard' && !$('setup').open && !$('fish-catalog').open && !$('locations').open && !game.paused) { event.preventDefault(); wheel = Math.min(3, wheel + Math.min(.5, Math.abs(event.deltaY) / 300)); }
   }, { passive: false });
   window.addEventListener('blur', () => {
+    if (window.MotionRuntime?.running === false) return;
     castHold=null;
     keys.clear(); wheel = 0;
     if (!['ready', 'caught', 'lost'].includes(game.phase) && !$('setup').open) paused('窗口已失去焦点，点击继续。');

@@ -23,19 +23,19 @@ const verifyLCD=require('./lcd.cjs');
     for(let i=0;i<count;i++){
       await page.getByRole('heading',{name:'P'+(i+1)+' 已准备'}).waitFor();
       if(i===0){
-        await page.evaluate(()=>rig.devices.A001.notify([3,1]));
+        await page.evaluate(()=>rig.devices.A001.notify([3,2]));
         await page.getByRole('heading',{name:'测试 P1 的手柄'}).waitFor();
         await page.evaluate(()=>rig.devices.A001.swing(320));
         await page.waitForFunction(()=>document.querySelector('#test-live')?.textContent.includes('320'));
-        await page.evaluate(()=>rig.devices.A001.notify([3,1]));
+        await page.evaluate(()=>rig.devices.A001.notify([3,2]));
         await page.getByRole('heading',{name:'P1 已准备'}).waitFor();
       }
       if(i+1<count){
-        await page.evaluate(name=>{rig.selected=name;rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);},device(i+1));
+        await page.evaluate(name=>{rig.selected=name;rig.devices.A001.notify([3,1]);rig.devices.A001.notify([3,2]);},device(i+1));
       }else{
         // When everyone is connected the default action is Play.
         assert.equal(await page.locator('#sheet-content [aria-current=true]').getAttribute('data-lcd'),'play');
-        await page.evaluate(()=>rig.devices.A001.notify([3,1]));
+        await page.evaluate(()=>rig.devices.A001.notify([3,2]));
       }
     }
     await page.locator('#court').waitFor({state:'visible'});

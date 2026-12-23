@@ -171,7 +171,7 @@
       await access.calibrate(this,channels,gen);
       if (gen !== this.generation) return;
       this.onNotify = e => {
-        if (gen === this.generation && root.MotionRuntime?.running !== false) this.handlePacket(e.target.value);
+        if (gen === this.generation && root.MotionRuntime?.listening !== false) this.handlePacket(e.target.value);
       };
       this.input.addEventListener("characteristicvaluechanged", this.onNotify);
       if (gen !== this.generation) return;
@@ -487,9 +487,19 @@
   window.addEventListener("pagehide", () => PassportPad.leaveZone());
 
   root.MotionRuntime?.manage({
+    // The arcade's menu used this pad and its screen. Take both back.
+    wake(){
+      for(const link of zoneLinks)if(link.out){
+        const lines=link.screenKey && JSON.parse(link.screenKey);
+        // Silence while paused is not an old pad: ask for full motion again.
+        link.lastAck=link.lastTimed=performance.now();link.motionRequested=0;link.sendClaim();
+        link.screenKey="";
+        if(lines)link.displayLines(lines);
+      }
+    },
     resume(){
       for(const link of zoneLinks)if(link.out){
-        link.lastAck=performance.now();link.sendClaim();
+        link.lastAck=link.lastTimed=performance.now();link.motionRequested=0;link.sendClaim();
       }
     },
     exit(){for(const link of zoneLinks)link.close();}

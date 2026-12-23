@@ -291,7 +291,7 @@
         return;
       }
       if(sheetKind==='school'&&school.mode==='capture'){
-        if(this===school.ui.pad && this.valid)school.captureFrame(this.sample,edge===(dual?2:4));
+        if(this===school.ui.pad && this.valid)school.captureFrame(this.sample,edge===4);
         return;
       }
       if(sheetKind){
@@ -302,8 +302,8 @@
       if(!race){
         if(!edge || MotionLessons.open)return;
         if(this!==pad){openGrid();return;}
-        if(edge===2)garagePad.confirm();
-        if(edge===4||edge===1)garagePad.turn(edge===4?-1:1);
+        if(edge===4)garagePad.confirm();
+        if(edge===1||edge===2)garagePad.turn(edge===1?-1:1);
         return;
       }
       const seat=racePads.indexOf(this);
@@ -356,16 +356,16 @@
     padAction?.removeAttribute('data-pad-selected');
     padAction=target;target.dataset.padSelected='true';
     if(!hint){hint=document.createElement('p');hint.className='pad-menu-hint';body.querySelector('h2').after(hint);}
-    hint.textContent='左右键选择，按中键「'+target.textContent+'」';
+    hint.textContent='上键、中键选择，按下键「'+target.textContent+'」';
     syncPad();
   }
   function navigatePadMenu(edge){
     const buttons=padButtons();
     if(!buttons.length)return;
     if(!buttons.includes(padAction))selectPadAction();
-    if(edge===2){padAction?.click();return;}
-    if(edge!==1&&edge!==4)return;
-    const next=buttons[(buttons.indexOf(padAction)+(edge===1?1:-1)+buttons.length)%buttons.length];
+    if(edge===4){padAction?.click();return;}
+    if(edge!==1&&edge!==2)return;
+    const next=buttons[(buttons.indexOf(padAction)+(edge===2?1:-1)+buttons.length)%buttons.length];
     selectPadAction(next);next.focus();
   }
   body.addEventListener('focusin',e=>{
@@ -450,7 +450,7 @@
     if(link.ready&&!wasReady){
       link.recall();link.ignoreHeld=true;
       if(paused&&resumeReason.includes('中断')&&racePads.every(p=>p.ready))
-        resumeReason='手柄已重新连接，按中键「继续比赛」回到赛道。';
+        resumeReason='手柄已重新连接，按下键「继续比赛」回到赛道。';
     }
     if(!race){
       const members=joined();
@@ -461,7 +461,7 @@
     if(link.phase==='idle'){link.tested=false;link.manageExtras=false;}
     startingGrid.changed(link);updateCrew();
     if(wasReady&&!link.ready&&racePads.includes(link)&&race&&race.phase!=='finished'&&!paused){
-      pause(seatName(link)+' 手柄连接中断。重新连接后按中键继续。');
+      pause(seatName(link)+' 手柄连接中断。重新连接后按下键继续。');
     }else if(sheetKind==='school'&&school.ui.pad===link)school.connectionChanged();
     else if(sheetKind==='test'&&panelPad===link){if(!link.ready)tester.reset();testSheet();}
     else if((sheetKind==='pad'||sheetKind==='keycheck'&&!link.ready)&&panelPad===link)pairSheet();
@@ -473,26 +473,26 @@
     for(const link of pads){
       if(link.phase!=='paired'||link.flags&4)continue;
       const i=racePads.indexOf(link),id=seatName(link);
-      let lines=[id+' 海湾车库','车库','左右选 确认'];
+      let lines=[id+' 海湾车库','车库','中选 下确认'];
       if(!race&&!sheet.open){
         if(link===pad){lines=garagePad.lcd();lines[0]=id+' 海湾车库';}
-        else lines=[id+' 海湾车库',link.build.model,'中键选车'];
+        else lines=[id+' 海湾车库',link.build.model,'下键选车'];
       }
       if(sheetKind==='grid')lines=startingGrid.lcd(link);
-      if(sheetKind==='pad')lines=[id+' 体感手柄','已连接',link===panelPad?'左右选 确认':'请在网页操作'];
+      if(sheetKind==='pad')lines=[id+' 体感手柄','已连接',link===panelPad?'中选 下确认':'请在网页操作'];
       if(race&&i>=0){
         const car=race.cars[i],rank=race.rankOf(i),lap=race.lapOf(i);
         if(car.finishTime!==null)lines=[id+' 冲线','第 '+rank+' / 6 名',timeText(car.finishTime)];
-        else if(paused)lines=[id+' 暂停','已暂停','中键继续'];
+        else if(paused)lines=[id+' 暂停','已暂停','下键继续'];
         else if(race.phase==='countdown')lines=[id+' 准备发车',String(Math.ceil(race.countdown)),link.inverted?'三键朝下横握':'保持方向'];
         else{const itemNames={boost:'加速',disc:'飞盘',buoy:'浮标'};lines=[id+' '+lap+'/3圈 第'+rank+'名',Math.round(car.speed*3.6)+' 公里/时',car.item?'道具：'+(itemNames[car.item]||car.item):'拾取道具箱'];}
         if(tutorialMode&&!paused&&!practiceComplete)lines=coach.lcd();
         else if(practice&&!paused)lines=[id+' 自由练习',Math.max(0,20-Math.floor(race.time))+' 秒','倾斜控制方向'];
-        if(practiceComplete)lines=[id+' 练习完成','已完成','中键发车'];
+        if(practiceComplete)lines=[id+' 练习完成','已完成','下键发车'];
       }
       if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)lines=[id+' 手柄校准',school.lcd||'保持居中','请保持静止'];
       if(sheetKind==='keycheck')lines=link===panelPad?[id+' 按键检测',[4,2,1].map(m=>checkMask&m?'好':'--').join('  '),'请逐个按三键']:[id+' 等待中','检测 '+seatName(panelPad),'请稍候'];
-      if(sheet.open&&hasPadMenu()&&padAction?.isConnected)lines[2]='中键 '+(padAction.dataset.padLcd||'确认');
+      if(sheet.open&&hasPadMenu()&&padAction?.isConnected)lines[2]='下键 '+(padAction.dataset.padLcd||'确认');
       if(sheetKind==='test'&&link===panelPad)lines=[id+' 手柄测试',tester.code||'测试输入',tester.code?'核对网页显示':'倾斜或按键'];
       link.display(lines);
     }
@@ -505,9 +505,9 @@
     if(!link.dual)return [];
     const bars=[{type:W.BAR,src:0,range:100,label:'转向'},{type:W.BAR,src:1,range:100,label:'油门'}];
     const guard={type:W.GUARD,src:3,range:50,label:'三键朝下'};
-    const menu={type:W.KEYS,label:'上|确认|下'};
+    const menu={type:W.KEYS,label:'确认|下|上'};
     if(sheetKind==='grid'&&startingGrid.seats[link.slot].practice)return [];
-    if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'-|保存|-'}];
+    if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'保存|-|-'}];
     if(['test','keycheck'].includes(sheetKind)&&link===panelPad)return [...bars,{type:W.KEYS,label:'1|2|3'}];
     if(race&&!paused&&!sheet.open&&racePads.includes(link))return [...bars,{type:W.NUMBER,src:2,label:'时速'},{type:W.KEYS,label:'道具|右|左'},guard];
     if(sheet.open)return [menu];
@@ -543,8 +543,9 @@
   }
   function keyLegend(dual){
     const grid=document.createElement('div');grid.className='crew-keymap';
-    const labels=dual?[['左键','上一项',4],['中键','确认',2],['右键','下一项',1]]:
-      [['下键','上一项',4],['中键','确认',2],['上键','下一项',1]];
+    // In the order they sit in the hand: along the bottom edge, or down the side.
+    const labels=[['下键','确认',4],['中键','下一项',2],['上键','上一项',1]];
+    if(!dual)labels.reverse();
     for(const [key,action,mask] of labels){
       const cell=document.createElement('div'),cap=document.createElement('kbd'),hint=document.createElement('span');
       cap.textContent=key;hint.textContent=action;cell.dataset.key=mask;cell.append(cap,hint);grid.append(cell);
@@ -562,12 +563,12 @@
     para(panelPad.dual?'屏幕朝自己，三键在下。每个键按一下。':'每个键按一下，看看对应的菜单动作。');
     keyLegend(panelPad.dual);
     const hint=para('已测试 0 / 3');hint.id='keycheck-count';
-    para('长按中键 1 秒可跳过。').className='crew-step';
+    para('长按下键 1 秒可跳过。').className='crew-step';
     button(actions(),'跳过测试',afterSetup,true,'SKIP');syncPad();
   }
   function readKeys(link,edge){
-    if(edge===2)checkHoldAt=performance.now();
-    if(link.held!==2)checkHoldAt=null;
+    if(edge===4)checkHoldAt=performance.now();
+    if(link.held!==4)checkHoldAt=null;
     if(checkHoldAt!==null&&performance.now()-checkHoldAt>=1000){afterSetup();return;}
     if([1,2,4].includes(edge)){checkMask|=edge;syncPad();}
     lightKeys(link.held);
@@ -973,7 +974,7 @@
     if(key===' '){if(!e.repeat)useItem();}else keys.add(key);
   });
   document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur',()=>{stopPreview();clearInput();if(!sheet.open)pause('窗口已切换，比赛进度已暂停。');});
+  window.addEventListener('blur',()=>{stopPreview();clearInput();if(!sheet.open&&window.MotionRuntime?.running!==false)pause('窗口已切换，比赛进度已暂停。');});
   window.MotionRuntime?.manage({
     pause(){clearInput();stopPreview();},
     resume(){lastTime=performance.now();accumulator=0;},

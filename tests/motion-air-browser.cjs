@@ -772,8 +772,8 @@ test("two court controllers serve and exchange real swing notifications in split
     }
     await p.waitForTimeout(180);
     assert.deepEqual(await p.evaluate(()=>pads.map(d=>d.mode??0)),[0,0]);
-    // A pickup key on another court must not silently change the lobby to solo.
-    await p.evaluate(()=>pads[1].send([3,2]));
+    // The second pad's next key must not silently change how many people play.
+    await p.evaluate(()=>pads[1].send([3,1]));
     assert.equal(await p.getAttribute('[data-mode=duel]','aria-pressed'),'true');
     await p.click("#play");
     await playCourtRally(p,false);
@@ -858,6 +858,34 @@ test("P2 uses six-axis motion and its visible handle follows a left-hand circle 
   }finally{await p.close();}
 });
 
+test("the bottom key confirms both grip steps and starts, and never casts",async()=>{
+  const p=await pageFor("fishing");
+  try{
+    await p.click("#connect-rod");
+    await p.waitForFunction(()=>pads[0].mode===2);
+    await p.evaluate(()=>{
+      window.angle=0;window.key=0;
+      window.tapRod=k=>{key=k;pads[0].rod(angle,key);key=0;pads[0].rod(angle,key);};
+      window.stream=setInterval(()=>pads[0].rod(angle,key),40);
+    });
+    await p.waitForSelector('#rod-class[data-stage="level"]');
+    await p.waitForTimeout(1000);
+    await p.evaluate(()=>tapRod(4));
+    await p.waitForSelector('#rod-class[data-stage="lift"]');
+    await p.evaluate(()=>{angle=41;});
+    await p.waitForTimeout(1150);
+    await p.evaluate(()=>tapRod(4));
+    await p.waitForSelector("#start",{state:"visible"});
+    await p.waitForTimeout(700);
+    await p.evaluate(()=>tapRod(4));
+    await p.waitForFunction(()=>!document.getElementById("setup").open);
+    await p.waitForTimeout(300);
+    await p.evaluate(()=>tapRod(4));
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(()=>Lakeside.game.phase),"ready","the bottom key never casts");
+  }finally{await p.close();}
+});
+
 test("P1 side grip needs two distinct middle taps, never triggers a cast, and can be retried safely",async()=>{
   const p=await pageFor("fishing");
   try{
@@ -879,7 +907,7 @@ test("P1 side grip needs two distinct middle taps, never triggers a cast, and ca
     assert(!wrongGrip.join('').includes('确认'));
     assert(wrongGrip.every(line=>Buffer.byteLength(line)<=18));
     assert.equal(await p.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
-    await p.evaluate(()=>{flat=false;tapRod(1);tapRod(4);});
+    await p.evaluate(()=>{flat=false;tapRod(1);});
     await p.waitForTimeout(1000);
     assert.equal(await p.evaluate(()=>Lakeside.motion.rod.pendingRodNeutral),null);
     assert(await p.isVisible("#watch-lesson"));

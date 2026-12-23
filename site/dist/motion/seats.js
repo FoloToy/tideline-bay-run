@@ -202,7 +202,11 @@
     zone.seatError=i=>errors[i]||"";
     refresh();
     return {
-      show,refresh,
+      show,refresh,drop,
+      // Plain facts for a page that draws its own controller screen.
+      state:i=>({connected:live(i),name:device(i)?.name||"AI PASSPORT",
+        busy:i?busy[i]?.text||"":primary.state==="connecting"?primary.text:"",
+        error:i?errors[i]||"":primary.state==="error"||primary.state==="idle"&&zone.lastError?primary.text:""}),
       update(state,text){primary={state,text};refresh();},
       destroy(){
         closed=true;

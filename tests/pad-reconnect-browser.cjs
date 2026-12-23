@@ -37,13 +37,13 @@ const gamepadMock=require('./race-pad-mock.cjs');
     assert.equal(await connectLabel(),'手柄已连接');
     assert.equal(await p.evaluate(()=>rig.connects),1);
 
-    // A short dropout pauses the race, reconnects without the chooser, and the middle key resumes.
+    // A short dropout pauses the race, reconnects without the chooser, and the bottom key resumes.
     await p.evaluate(()=>rig.blip());
     await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
-    await p.getByText('手柄已重新连接，按中键「继续比赛」回到赛道。').waitFor();
+    await p.getByText('手柄已重新连接，按下键「继续比赛」回到赛道。').waitFor();
     assert.equal(await p.evaluate(()=>rig.connects),2);
     assert.equal(await connectLabel(),'手柄已连接');
-    await p.evaluate(()=>{rig.mask=2;});await p.waitForTimeout(120);await p.evaluate(()=>{rig.mask=0;});
+    await p.evaluate(()=>{rig.mask=4;});await p.waitForTimeout(120);await p.evaluate(()=>{rig.mask=0;});
     await p.locator('#sheet').waitFor({state:'hidden'});
     await p.waitForFunction(()=>rig.state?.phase==='running');
 

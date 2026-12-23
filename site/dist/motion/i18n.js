@@ -83,13 +83,13 @@
     "先回到中位，再把右手那侧压低，左手那侧抬高。": "Return to center, then lower your right hand and raise your left.",
     "两手保持同高，转动手腕，让顶部 USB-C 边向赛道前压或向自己回拉。": "Keep both hands level. Tilt the USB-C edge away from you or pull it toward you.",
     "先回到中位，再把顶部 USB-C 边向自己回拉。": "Return to center, then pull the USB-C edge toward you.",
-    "选择空位加入，左右选车，中键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with left/right, then confirm with the middle key. Before Ready, hold each wheel steady for half a second, keys down.",
-    "已按握姿回正 · 中键开始比赛": "Centered · Press the middle key to start",
+    "选择空位加入，上键、中键选车，下键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with the top and middle keys, then confirm with the bottom key. Before Ready, hold each wheel steady for half a second, keys down.",
+    "已按握姿回正 · 下键开始比赛": "Centered · Press the bottom key to start",
     "翻转手柄，三键朝下": "Turn the controller so the buttons face down",
     "保持方向": "Hold steady",
     "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。": "On-device detection · Hold upright like a racket and swing forward. Check the count and speed.",
     "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。": "Light swings · Hold upright and still, then swing gently. Check the count and speed.",
-    "中键确认，左 / 右键切换选项。": "Middle to confirm, left / right to select.",
+    "上键、中键切换选项，下键确认。": "Top / middle to select, bottom to confirm.",
     "试用轻挥模式": "Try Light Swings",
     "切回手柄识别": "Use On-device Detection",
     "横握拿稳半秒，自动回正": "Hold the wheel steady for half a second to center",
@@ -353,8 +353,8 @@
     "（自动重连未成功）": "(Auto-reconnect failed)",
     "已返回专区": "Returned to Arcade",
     "未找到上次的手柄，请确认手柄停在「体感手柄」页，或点「配对手柄」重新选择": "Previous controller not found. Open \"Gamepad\" on Passport or pair again.",
-    "挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。": "Hold upright like a racket to swing; hold sideways (UP/DOWN select, MID OK) for menus.",
-    "底边左右键选择，中键确认。": "Use UP/DOWN to select, MID to confirm.",
+    "挥拍时像握球拍一样竖握。上键、中键选择，下键确认。": "Hold upright like a racket to swing. In menus, top / middle select and bottom confirms.",
+    "上键、中键选择，下键确认。": "Top / middle select, bottom confirms.",
     "挥动手柄开始练习": "Swing your controller to start the drill",
     "人物会自动移动到来球附近": "Player moves toward incoming shuttle automatically",
     "留意对面的发球方向": "Watch your opponent's serve direction",
@@ -454,14 +454,16 @@
     "更换": "Change",
     "切换": "Browse",
     "选项目": "Move",
+    "上": "T",
+    "下": "B",
     "左": "L",
     "右": "R",
     "中": "M",
     "可以开始比赛": "Ready to race",
     "等待其他车手准备": "Waiting for the other drivers",
-    "左右切换发车或添加手柄": "L / R: start, or add a controller",
+    "上键、中键切换发车或添加手柄": "Top / middle: start, or add a controller",
     "点左右箭头更换": "Tap the arrows to change",
-    "中键返回本席": "Middle key: back to your seat",
+    "下键返回本席": "Bottom key: back to your seat",
     "请在电脑上点此席的「添加手柄」打开蓝牙列表。": "On the computer, press Add a controller on this seat to open the Bluetooth list.",
     "回到赛道后从当前位置继续。": "You rejoin exactly where you stopped.",
     "驾驶调校": "Driving setup",
@@ -543,17 +545,23 @@
     "停止重连": "Stop reconnecting",
     "已停止自动重连": "Stopped reconnecting",
     "手柄已断开": "Controller disconnected",
-    "手柄已重新连接，按中键「继续比赛」回到赛道。": "Controller is back. Press the middle key to rejoin.",
+    "手柄已重新连接，按下键「继续比赛」回到赛道。": "Controller is back. Press the bottom key to rejoin.",
     "等待有效体感数据": "Waiting for motion data",
     "已将当前握姿设为直行与巡航": "This grip is now straight ahead at cruising speed",
     "前压加速，回拉刹车。": "Press forward to accelerate, pull back to brake.",
     "单轴转向，自动巡航。": "Tilt to steer. Speed is automatic.",
     "准备发车": "Ready to race",
-    "左右选项目": "L / R: move",
-    "左右预览 · 中键确认": "L / R: preview · Middle: select",
-    "按中键开始比赛": "Middle key: start",
-    "中键进入": "Middle key: open",
-    "中键确认": "Middle key: select",
+    "上键、中键选项目": "Top / middle: move",
+    "上键": "Top key",
+    "中键": "Middle key",
+    "下键": "Bottom key",
+    "上一项": "Previous",
+    "下一项": "Next",
+    "长按下键 1 秒可跳过。": "Hold the bottom key for one second to skip.",
+    "上键、中键预览 · 下键确认": "Top / middle: preview · Bottom: select",
+    "按下键开始比赛": "Bottom key: start",
+    "下键进入": "Bottom key: open",
+    "下键确认": "Bottom key: select",
     "左手那端往下压": "Lower your left hand",
     "像方向盘一样向左转": "Turn it left like a wheel",
     "把左侧往下压": "Lower the left side",
@@ -663,17 +671,17 @@
       .replace(/^(直行|左转 \d+%|右转 \d+%)　·　(自动巡航|加速 \d+%|刹车 \d+%)( · 路肩减速)?$/, (_,turn,pace,kerb)=>turn.replace("直行","Straight").replace("左转","Left").replace("右转","Right")+"　·　"+pace.replace("自动巡航","Cruising").replace("加速","Throttle").replace("刹车","Brake")+(kerb?" · On the kerb":""))
       .replace(/^(.+手柄) · 等待体感$/, (_,pad)=>(DICT[pad]||pad)+" · waiting for motion")
       .replace(/^(\d)P · 第 (\d) 名$/, "$1P · P$2")
-      .replace(/^(← → 换|左右换)(车型|车漆|配件) · (回车|中键)确定$/, (_,keys,what,ok)=>(keys[0]==="←"?"← →":"L / R")+" change "+({"车型":"car","车漆":"paint","配件":"kit"}[what])+" · "+(ok==="回车"?"Enter":"Middle key")+" to confirm")
-      .replace(/^(?:练习完成 · )?(↑ ↓ 选项目 · |左右选项目 · )?(回车|中键)(车型|车漆|配件|练习模式|准备|取消准备|开始比赛|确定)$/, (_,move,ok,what)=>(move?(move[0]==="↑"?"↑ ↓ move":"L / R move")+" · ":"")+(ok==="回车"?"Enter":"Middle key")+": "+({"车型":"car","车漆":"paint","配件":"kit","练习模式":"practice","准备":"ready","取消准备":"not ready","开始比赛":"start","确定":"select"}[what]))
-      .replace(/^中键选择 (\d)P 空位$/, "Middle key: open seat $1P")
+      .replace(/^(← → 换|上、中键换)(车型|车漆|配件) · (回车|下键)确定$/, (_,keys,what,ok)=>(keys[0]==="←"?"← →":"Top / middle")+" change "+({"车型":"car","车漆":"paint","配件":"kit"}[what])+" · "+(ok==="回车"?"Enter":"Bottom key")+" to confirm")
+      .replace(/^(?:练习完成 · )?(↑ ↓ 选项目 · |上、中键选项目 · )?(回车|下键)(车型|车漆|配件|练习模式|准备|取消准备|开始比赛|确定)$/, (_,move,ok,what)=>(move?(move[0]==="↑"?"↑ ↓ move":"Top / middle move")+" · ":"")+(ok==="回车"?"Enter":"Bottom key")+": "+({"车型":"car","车漆":"paint","配件":"kit","练习模式":"practice","准备":"ready","取消准备":"not ready","开始比赛":"start","确定":"select"}[what]))
+      .replace(/^下键选择 (\d)P 空位$/, "Bottom key: open seat $1P")
       .replace(/^(\dP(?: \/ \dP)*) 选中了这个空位$/, "$1 is pointing here")
-      .replace(/^中键重连 (.+)$/, "Middle key: reconnect $1")
+      .replace(/^下键重连 (.+)$/, "Bottom key: reconnect $1")
       .replace(/^重连 (.+)$/, "Reconnect $1")
       .replace(/^还剩? ?(\d+) 米$/, "$1 m to go")
       .replace(/^最近的补给箱还有 (\d+) 米$/, "Nearest crate: $1 m")
       .replace(/^(.+) · (.+)$/, (all,a,b)=>DICT[a]&&DICT[b]?DICT[a]+" · "+DICT[b]:all)
       .replace(/^(\d+) 位车手已连接$/, "$1 drivers connected")
-      .replace(/^(\d)P 手柄连接中断。重新连接后按中键继续。$/, "$1P lost its controller. Reconnect, then press the middle key.")
+      .replace(/^(\d)P 手柄连接中断。重新连接后按下键继续。$/, "$1P lost its controller. Reconnect, then press the bottom key.")
       .replace(/^跳过测试，连接下一只\s*P(\d+)$/, "Skip & Pair P$1")
       .replace(/^连接下一只手柄\s*P(\d+)$/, "Pair Next Pad P$1")
       .replace(/^(\d+)\s*只手柄已就绪$/, "$1 Pad(s) Ready")
@@ -727,7 +735,7 @@
   // English. These are the strings the firmware's passport_pad_zh.c maps back to Chinese,
   // so an overseas pad set to Chinese still shows Chinese.
   const LCD_EN = {
-    "左右选 确认": "L/R PICK  MID OK", "左右选 保存": "L/R PICK  MID SAVE",
+    "中选 下确认": "MID PICK  BOT OK", "中换 下保存": "MID PICK BOT SAVE",
     "挥拍练习": "SWING DRILL", "跳过练习": "SKIP STEP", "完成练习": "DONE DRILL", "练习完成": "PRACTICE DONE",
     "测试挥拍": "TEST SWING", "完成测试": "DONE TEST", "开始比赛": "START MATCH", "下一手柄": "NEXT PAD",
     "返回主页": "HOME", "配对手柄": "PAIR PAD", "继续比赛": "RESUME", "重新开始": "RESTART", "再来一局": "PLAY AGAIN",
@@ -751,8 +759,8 @@
     "向左转向": "STEER LEFT", "右手压低右转": "RIGHT HAND DOWN", "右侧压低右转": "RIGHT EDGE DOWN", "向右转向": "STEER RIGHT",
     "上边前压加速": "PUSH TOP FORWARD", "上边回拉刹车": "PULL TOP BACK", "最左键用道具": "LEFT KEY = ITEM",
     "撞问号补给箱": "DRIVE THRU ? BOX", "跑完3圈获胜": "3 LAPS, BE FIRST",
-    "中键设置": "MID: SETUP", "中键完成": "MID: DONE", "中键进入": "MID: ENTER", "中键发车": "MID: START",
-    "中键确认": "MID: CONFIRM", "中键选车": "MID: SELECT CAR", "中键继续": "MID: RESUME",
+    "下键设置": "BOT: SETUP", "下键完成": "BOT: DONE", "下键进入": "BOT: ENTER", "下键发车": "BOT: START",
+    "下键确认": "BOT: CONFIRM", "下键选车": "BOT: SELECT CAR", "下键继续": "BOT: RESUME",
     "教学": "TUTORIAL", "回库": "GARAGE", "再跑": "RACE AGAIN", "报告": "REPORT", "调校": "TUNING", "声音": "SOUND",
     "手柄": "CONTROLLER", "结束": "END PRACTICE", "继续": "RESUME", "确认": "SELECT",
     "潮汐 F07": "TIDE F-07", "极光 LP8": "AURORA LP-8", "珊瑚 67": "CORAL 67", "雷霆 RS": "THUNDER RS", "蔚蓝 E9": "AZURE E-9",
@@ -771,7 +779,7 @@
   const LCD_ITEMS = { "加速": "BOOST", "飞盘": "DISC", "浮标": "BUOY" };
   const LCD_WIDGET_EN = {
     "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|右|左": "ITEM|R >|< L", "三键朝下": "KEYS DOWN!",
-    "上|确认|下": "PREV|OK|NEXT", "-|保存|-": "-|SAVE|-"
+    "确认|下|上": "OK|NEXT|PREV", "保存|-|-": "SAVE|-|-"
   };
   // A few action labels are still English in the game code; the .cn edition shows them in Chinese.
   const LCD_ZH = {
@@ -806,7 +814,7 @@
     if ((m = s.match(/^教学 (\d+\/\d+)$/))) return `TUTORIAL ${m[1]}`;
     if ((m = s.match(/^道具：(.+)$/))) return `ITEM: ${LCD_ITEMS[m[1]] || m[1]}`;
     if ((m = s.match(/^车库 · (.+)$/))) return `GARAGE / ${LCD_EN[m[1]] || m[1]}`;
-    if ((m = s.match(/^(?:中键 |中:)(.+)$/))) return `MID: ${lcdEn(m[1])}`;
+    if ((m = s.match(/^(?:下键 |下:)(.+)$/))) return `BOT: ${lcdEn(m[1])}`;
     if ((m = s.match(/^(\d+\/\d+) (.+)$/))) return `${m[1]} ${LCD_EN[m[2]] || m[2]}`;
     if ((m = s.match(/^(.+) (\d+\/\d+)$/)) && LCD_EN[m[1]]) return `${LCD_EN[m[1]]} ${m[2]}`;
     if (/^[好\-\s]+$/.test(s)) return s.replace(/好/g, "OK");
@@ -816,8 +824,8 @@
   function lcdZh(line) {
     const s = String(line == null ? "" : line);
     if (LCD_ZH[s]) return LCD_ZH[s];
-    const m = s.match(/^中键 ([A-Z ]+)$/);
-    if (m && LCD_ZH[m[1]]) return "中键 " + LCD_ZH[m[1]];
+    const m = s.match(/^下键 ([A-Z ]+)$/);
+    if (m && LCD_ZH[m[1]]) return "下键 " + LCD_ZH[m[1]];
     return s;
   }
 
