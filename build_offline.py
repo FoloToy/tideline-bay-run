@@ -16,7 +16,7 @@ def bundle(folder, root):
         return '<script>'+re.sub(r'</script',r'<\\/script',source,flags=re.I)+'</script>'
     def css(m):
         source=(folder/m[1]).read_text()
-        for photo in ('coast.jpg','pit-garage.jpg'):
+        for photo in ('coast.jpg','pit-night.jpg','scenery/night/arc.jpg'):
             url='url("'+photo+'")'
             if url in source:
                 source=source.replace(url,'url("'+embed(folder/photo,'image/jpeg')+'")')
@@ -27,9 +27,9 @@ def bundle(folder, root):
         html=html.replace('src="assets/keyart.webp"', 'src="'+embed(folder/'assets/keyart.webp','image/webp')+'"')
     html=html.replace('href="../index.html"','href="Bay-Run.html"').replace('href="badminton/index.html"','href="Tideline-Club.html"').replace('href="index.html"','href="Bay-Run.html"')
     if folder==root:
-        thumbnails={p.stem:embed(p,'image/webp') for p in (root/'thumbnails').glob('*.webp')}
+        thumbnails={p.stem:embed(p,'image/webp') for p in (root/'showroom').glob('*.webp')}
         html=html.replace('</head>','<script>window.BayThumbnails='+json.dumps(thumbnails)+';</script></head>')
-        views={p.stem:embed(p,'image/jpeg') for p in (root/'scenery/views').glob('*.jpg')}
+        views={p.stem:embed(p,'image/jpeg') for p in (root/'scenery/night').glob('*.jpg')}
         html=html.replace('</head>','<script>window.BayVenueImages='+json.dumps(views)+';</script></head>')
     # Inline only the movie and practice poses that belong to this game.
     game='race' if folder==root else 'badminton'
@@ -54,4 +54,6 @@ if __name__=='__main__':
         if package.resolve()!=target.resolve():
             shutil.copy2(package,target)
     shutil.copy2(args.web/'模型署名.txt',args.out/'模型署名.txt')
+    (args.out/'fonts').mkdir(exist_ok=True)
+    shutil.copy2(args.web/'fonts/OFL.txt',args.out/'fonts/OFL.txt')
     shutil.copy2(folder/'iPad球场.command',args.out/'iPad球场.command')

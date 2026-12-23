@@ -298,7 +298,7 @@ window.BayRace = (() => {
         if(c.d<line || c.d<=c.previousD)continue;
         const split=this.time-dt+dt*(line-c.previousD)/(c.d-c.previousD);
         if(line>=this.finish){
-          c.finishTime=split;c.d=this.finish;c.speed=0;c.lateralSpeed=0;
+          c.finishTime=split;c.exitSpeed=c.speed;c.d=this.finish;c.speed=0;c.lateralSpeed=0;c.boost=0;
         }else{
           c.splitTimes.push(split);
           if(i===0)this.say('第 '+this.lap+' 圈',1.4);

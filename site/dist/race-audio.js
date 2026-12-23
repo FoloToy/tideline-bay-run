@@ -131,6 +131,16 @@
     return buffer;
   }
 
+  // Five engines: pitch against the shared rev range, harmonic recipe, how open the pipe is, and what whines over it.
+  const plain = [0,.91,.45,.55,.23,.18,.16,.12,.10,.065,.062,.043,.03];
+  const voices = {
+    'tide-gt':{pitch:1.92,open:1.75,q:.9,level:.86,partial:[0,.62,.30,.78,.24,.20,.46,.12,.10,.22,.07,.05,.10],whine:5.02,whineType:'sine',whineLevel:.24},
+    'aurora-v8':{pitch:1.16,open:1.05,q:.6,level:1.06,partial:[0,.72,.94,.40,.62,.22,.30,.10,.20,.06,.08,.04,.05],whine:1.505,whineType:'triangle',whineLevel:.24},
+    'coral-spyder':{pitch:1.62,open:1.95,q:1.1,level:.88,partial:[0,.46,.70,.50,.62,.34,.44,.26,.22,.20,.14,.12,.08],whine:2.99,whineType:'triangle',whineLevel:.13},
+    'thunder-rs':{pitch:1.38,open:1.35,q:.7,level:.98,partial:[0,.80,.36,.66,.18,.52,.16,.26,.09,.13,.06,.05,.04],whine:2.52,whineType:'sawtooth',whineLevel:.07},
+    'azure-ev':{pitch:2.7,open:2.5,q:.5,level:.50,partial:[0,.90,.10,.06,.16,.02,.05,.01,.04],whine:4.03,whineType:'sine',whineLevel:.60}
+  };
+
   // At 75 the engine is 6 dB above its original mix. The last quarter adds another 3 dB.
   const engineGain = level => 2 * (level/75)**1.2;
 
@@ -163,7 +173,7 @@
     constructor() {
       this.ctx = null; this.music = true; this.effects = true; this.engineLevel = 75;
       this.wanted = false; this.session = null; this.alerts = new Set();
-      this.drive = silentDrive(); this.offset = 0;
+      this.drive = silentDrive(); this.offset = 0; this.voice = null; this.fading = null;
     }
     async unlock() {
       try {
@@ -184,12 +194,14 @@
       } catch (_) { return false; }
     }
     start() {
+      if (this.session?.settled) this.stop();
       this.wanted = true;
       if (this.ctx && this.ctx.state==='running') this._startSession();
     }
     _startSession() {
       if (this.session) return;
       const c = this.ctx;
+      this.fading?.();
       if (!this.track) this.track = soundtrack(c);
       if (!this.air) this.air = noiseBuffer(c);
       const now = c.currentTime, master = gain(c,0,this.out);
@@ -203,13 +215,14 @@
       music.buffer = this.track; music.loop = true; music.connect(s.music); music.start(now,this.offset);
       s.engineVolume = add(gain(c,engineGain(this.engineLevel),s.fx));
       s.engine = add(gain(c,0,s.engineVolume));
-      s.exhaust = add(filter(c,'lowpass',480,.57,s.engine));
-      const harmonic = new Float32Array([0,.91,.45,.55,.23,.18,.16,.12,.10,.065,.062,.043,.03]);
+      const voice = s.voice = voices[this.voice] || {pitch:1,open:1,q:.57,level:1,partial:plain,whine:2.017,whineType:'triangle',whineLevel:.16};
+      s.exhaust = add(filter(c,'lowpass',480,voice.q,s.engine));
+      const harmonic = new Float32Array(voice.partial);
       const wave = c.createPeriodicWave(new Float32Array(harmonic.length),harmonic);
       s.motor = source(c.createOscillator()); s.motor.setPeriodicWave(wave);
       s.motor.frequency.value = 43; s.motor.connect(s.exhaust); s.motor.start(now);
-      const secondary = add(gain(c,.16,s.exhaust));
-      s.transmission = source(c.createOscillator()); s.transmission.type='triangle';
+      const secondary = add(gain(c,voice.whineLevel,voices[this.voice]?s.engine:s.exhaust));
+      s.transmission = source(c.createOscillator()); s.transmission.type=voice.whineType;
       s.transmission.frequency.value=87; s.transmission.connect(secondary); s.transmission.start(now);
       const air = source(c.createBufferSource()); air.buffer=this.air; air.loop=true;
       s.road = add(gain(c,0,s.fx)); air.connect(add(filter(c,'bandpass',620,.50,s.road)));
@@ -218,6 +231,14 @@
       s.tires = add(gain(c,0,pan));
       s.rubber = add(filter(c,'bandpass',1420,2.0,s.tires)); air.connect(s.rubber);
       s.turbine = add(gain(c,0,s.fx)); air.connect(add(filter(c,'bandpass',1920,1.0,s.turbine)));
+      // Rain on the bodywork, water off the tyres, ribs of the kerb, and another car's bow wave.
+      s.rain = add(gain(c,0,s.fx)); air.connect(add(filter(c,'highpass',4600,.4,s.rain)));
+      s.wash = add(gain(c,0,s.fx)); air.connect(add(filter(c,'bandpass',3100,.45,s.wash)));
+      const ribs = add(gain(c,0,s.fx)); s.ribs = ribs;
+      s.rib = source(c.createOscillator()); s.rib.type='square'; s.rib.frequency.value=30; s.rib.connect(add(filter(c,'lowpass',150,1.4,ribs))); s.rib.start(now);
+      const side = c.createStereoPanner ? add(c.createStereoPanner()) : add(c.createGain());
+      side.connect(s.fx); s.side=side.pan;
+      s.near = add(gain(c,0,side)); s.gust = add(filter(c,'bandpass',480,.8,s.near)); air.connect(s.gust);
       air.start(now);
       target(master.gain,.79,now,.018);
       this.update(this.drive);
@@ -230,14 +251,14 @@
       const t=this.ctx.currentTime, s=this.session;
       target(this.alertMix.gain,this.effects?1:0,t,.009);
       if (!s) return;
-      target(s.music.gain,this.music?1:0,t,.015);
+      target(s.music.gain,this.music?(s.settled?.74:1):0,t,.015);
       target(s.fx.gain,this.effects?1:0,t,.012);
       target(s.engineVolume.gain,engineGain(this.engineLevel),t,.025);
     }
-    update({speed=0,steer=0,throttle=0,boost=false,running=false}={}) {
-      this.drive = {speed,steer,throttle,boost,running};
+    update({speed=0,steer=0,throttle=0,boost=false,running=false,wet=0,kerb=0,near=0,side=0}={}) {
+      this.drive = {speed,steer,throttle,boost,running,wet,kerb,near,side};
       const s=this.session;
-      if (!s) return;
+      if (!s || s.settled) return;
       const t=this.ctx.currentTime;
       if (t-s.last<.035 && s.running===!!running) return;
       s.last=t; s.running=!!running;
@@ -249,37 +270,86 @@
       const band=clamp((speed-speedBands[s.gear])/(speedBands[s.gear+1]-speedBands[s.gear]),0,1);
       const rpm=(s.gear===0?42:69)+band*(s.gear===0?57:41)+throttle*8+(boost?10:0);
       const pace=Math.min(speed/53,1), corner=Math.max(0,(Math.abs(steer)-.12)/.88);
-      target(s.motor.frequency,rpm,t,.077); target(s.transmission.frequency,rpm*2.017,t,.089);
-      target(s.exhaust.frequency,360+pace*580+Math.max(throttle,0)*310+(boost?200:0),t,.09);
-      target(s.engine.gain,running ? .043+.071*pace+.038*Math.max(throttle,0)+(boost?.021:0) : 0,t,.041);
+      const v=s.voice;
+      target(s.motor.frequency,rpm*v.pitch,t,.077); target(s.transmission.frequency,rpm*v.pitch*v.whine,t,.089);
+      target(s.exhaust.frequency,(360+pace*580+Math.max(throttle,0)*310+(boost?200:0))*v.open,t,.09);
+      target(s.engine.gain,running ? (.043+.071*pace+.038*Math.max(throttle,0)+(boost?.021:0))*v.level : 0,t,.041);
       target(s.road.gain,running ? pace*pace*.075 : 0,t,.11);
       target(s.tires.gain,running ? corner**1.5*pace*.31 : 0,t,.048);
       target(s.rubber.frequency,1100+pace*480+corner*520,t,.083);
       if (s.pan) target(s.pan,steer*.51,t,.067);
       target(s.turbine.gain,running&&boost ? .16 : 0,t,boost?.12:.08);
+      wet=clamp(wet,0,1); kerb=clamp(kerb,0,1); near=clamp(near,0,1);
+      target(s.rain.gain,wet*.016,t,.3);
+      target(s.wash.gain,running ? wet*pace**1.4*.085 : 0,t,.12);
+      target(s.rib.frequency,clamp(speed*1.15,8,70),t,.05); target(s.ribs.gain,running ? kerb*pace*.17 : 0,t,.04);
+      target(s.near.gain,running ? near*(.05+.16*pace) : 0,t,.07); target(s.gust.frequency,360+near*520,t,.08);
+      if (s.side) target(s.side,clamp(side,-1,1)*.8,t,.05);
     }
-    stop() {
+    // Contact: a body blow, carbon cracking and debris skittering away, sized by the hit and placed left or right.
+    crash(power,side=0) {
+      const c=this.ctx, s=this.session;
+      if (!s || c.state!=='running' || !(power>.03)) return;
+      const t=c.currentTime, force=clamp(power,.05,1);
+      if (t-(s.struck||-1)<.09) return;
+      s.struck=t;
+      const pan=c.createStereoPanner ? c.createStereoPanner() : c.createGain(); if (pan.pan) pan.pan.value=clamp(side,-1,1)*.6; pan.connect(s.fx);
+      const nodes=[pan];
+      const env=(peak,attack,length,out) => {const g=c.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(peak,t+attack); g.gain.exponentialRampToValueAtTime(.0001,t+length); g.connect(out); nodes.push(g); return g;};
+      const thud=c.createOscillator(); thud.type='sine'; thud.frequency.setValueAtTime(118+40*force,t); thud.frequency.exponentialRampToValueAtTime(38,t+.16); thud.connect(env(.16+.34*force,.003,.13+.20*force,pan));
+      thud.start(t); thud.stop(t+.4); nodes.push(thud);
+      const grain=(type,hz,q,peak,length,from) => {
+        const n=c.createBufferSource(), f=c.createBiquadFilter(); n.buffer=this.air; n.playbackRate.value=.7+.6*Math.random(); f.type=type; f.frequency.value=hz; f.Q.value=q;
+        n.connect(f); f.connect(env(peak,.002,length,pan)); n.start(t,from%1.4); n.stop(t+length+.02); nodes.push(n,f);
+      };
+      const at=Math.random()*1.4;
+      grain('bandpass',900+500*Math.random(),.8,.10+.34*force,.07+.10*force,at);
+      grain('bandpass',2700+900*Math.random(),2.2,.04+.20*force,.05+.22*force,at+.3);
+      if (force>.35) grain('highpass',5200,.7,.07*force,.55,at+.6);
+      thud.onended=() => {for (const n of nodes) n.disconnect();};
+    }
+    // Past the flag the car is let go and the music carries on, a little further back, over the rain.
+    settle() {
+      const s=this.session;
+      this.drive=silentDrive();
+      if (!s || s.settled) return;
+      s.settled=true;
+      const t=this.ctx.currentTime;
+      for (const level of [s.engine,s.road,s.tires,s.turbine,s.wash,s.ribs,s.near]) {level.gain.cancelScheduledValues(t); target(level.gain,0,t,.34);}
+      target(s.motor.frequency,44*s.voice.pitch,t,.6); target(s.transmission.frequency,44*s.voice.pitch*s.voice.whine,t,.6);
+      target(s.exhaust.frequency,320*s.voice.open,t,.5);
+      target(s.rain.gain,.012,t,.5);
+      target(s.music.gain,this.music?.74:0,t,.5);
+    }
+    // F major, rising: the last note is held for a win.
+    flourish(win) {
+      [698.46,880,1046.5,...(win?[1396.9]:[])].forEach((hz,i,all) => this.tone(hz,i===all.length-1?.62:.2,i*.095));
+    }
+    stop(tail=0) {
       this.wanted=false; this.drive=silentDrive();
       const c=this.ctx;
       if (!c) return;
       const t=c.currentTime;
-      for (const a of this.alerts) {
+      if (!tail) for (const a of this.alerts) {
         silence(a.env.gain,t); a.osc.stop(t+.035);
       }
       const s=this.session;
       if (!s) return;
       this.session=null;
       this.offset=(this.offset+Math.max(0,t-s.began))%this.track.duration;
-      silence(s.master.gain,t);
       const disconnect=() => {for(const node of s.nodes) node.disconnect();};
-      s.motor.onended=disconnect;
-      for (const src of s.sources) src.stop(t+.038);
-      if (c.state!=='running') disconnect();
+      const cut=at => {silence(s.master.gain,at); for (const src of s.sources) src.stop(at+.038);};
+      s.motor.onended=() => {disconnect(); if (this.fading===s.cut) this.fading=null;};
+      if (c.state!=='running') {cut(t); disconnect(); return;}
+      if (!tail) {cut(t); return;}
+      target(s.master.gain,0,t,tail/4.5);
+      for (const src of s.sources) src.stop(t+tail);
+      this.fading=s.cut=() => {this.fading=null; cut(c.currentTime);};
     }
-    tone(hz,duration=.08) {
+    tone(hz,duration=.08,delay=0) {
       const c=this.ctx;
       if (!c || c.state!=='running' || !this.effects || !Number.isFinite(hz) || hz<=0) return;
-      const t=c.currentTime, len=clamp(duration,.035,1.5);
+      const t=c.currentTime+clamp(delay,0,2), len=clamp(duration,.035,1.5);
       const env=gain(c,0,this.alertMix), osc=c.createOscillator();
       osc.type='sine'; osc.frequency.value=clamp(hz,60,3200); osc.connect(env);
       env.gain.setValueAtTime(0,t); env.gain.linearRampToValueAtTime(.13,t+.005);

@@ -52,7 +52,8 @@ if(require.main===module)(async()=>{
     await p.waitForSelector('[data-zero]:enabled');
     for(const colorScheme of ['light','dark']){
       await p.emulateMedia({colorScheme});
-      await p.waitForSelector('html[data-theme="'+colorScheme+'"]');
+      // The race lobby is a night scene in either scheme.
+      await p.waitForSelector('html[data-theme="dark"]');
       for(const width of [360,700,1280]){
         await p.setViewportSize({width,height:800});
         await p.evaluate(()=>{rig.mask=4;});
@@ -98,6 +99,6 @@ if(require.main===module)(async()=>{
       await english();
     }
     assert.deepEqual(faults,[]);
-    console.log('Controller sheet legible in light and dark mode at 360, 700 and 1280 px.');
+    console.log('Controller sheet stays dark and legible in either system scheme at 360, 700 and 1280 px.');
   }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

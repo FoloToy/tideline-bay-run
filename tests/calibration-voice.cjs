@@ -41,3 +41,12 @@ for (const lang of ["zh","en-GB"]) {
     assert.deepEqual(events.slice(4),[clip("right"),"stop",clip("up"),"stop",clip("ready"),"stop"]);
   });
 }
+
+test("the offline bundle, which inlines the script, still loads the voice guide",()=>{
+  const document={currentScript:{src:""},baseURI:"file:///pack/Bay-Run.html",addEventListener(){}},played=[];
+  const window={MotionI18n:{isEn:false},addEventListener(){}};
+  class Audio {play(){played.push(this.src);return Promise.reject(Error("no file"));}pause(){}}
+  vm.runInNewContext(source,{window,document,Audio,URL});
+  window.CalibrationVoice.say("center");
+  assert.deepEqual(played,["file:///pack/calibration/zh/center.mp3"]);
+});

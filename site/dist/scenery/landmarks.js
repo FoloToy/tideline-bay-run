@@ -3,10 +3,13 @@ window.BayLandmarks = (() => {
   'use strict';
 
   const TAU = Math.PI * 2;
-  const walls = ['#dfab77','#f3c98c','#dca197','#dba36d','#edc39a','#de9771','#ead6af','#ecc19c'];
-  const shutters = ['#306960','#667c77','#55717c','#3c716b'];
-  const roofTints = ['#d88e69','#cf7759','#e1a07a','#c98060','#d5916d'];
-  const stone = '#d8c2a0', ivory = '#f4dfbe', timber = '#936f58', iron = '#42535a';
+  // Lime wash that has weathered for decades: ochre, bone, faded rose and grey.
+  const walls = ['#b89468','#c9b48e','#a98072','#b58a5f','#bfae98','#a5735a','#c8bda5','#9d9486'];
+  const shutters = ['#29453f','#39433f','#34454e','#4a3c31'];
+  const roofTints = ['#8d6350','#7f5546','#95705c','#7c5a4b','#8a6452'];
+  const stone = '#a89a84', ivory = '#cbbd9f', timber = '#6d5444', iron = '#23292c';
+  // Small bulbs on the walls; their light is baked together with the floodlights.
+  const bulbs = [];
   const v = (x,y,z) => [x,y,z];
   const plus = (p,x,y,z) => [p[0]+x,p[1]+y,p[2]+z];
   const lerp = (a,b,t) => a.map((k,i) => k+(b[i]-k)*t);
@@ -97,7 +100,10 @@ window.BayLandmarks = (() => {
       for(let i=0;i<256;i+=16){ctx.fillStyle='#9daba3';ctx.fillRect(0,i,256,3);ctx.fillStyle='#f9f9e8';ctx.fillRect(0,i+3,256,2);}
       ctx.fillStyle='#e1e7de';ctx.fillRect(0,0,21,256);ctx.fillRect(235,0,21,256);ctx.fillRect(0,0,256,14);ctx.fillRect(0,242,256,14);
     } else {
-      ctx.fillStyle='#f7f4ec';ctx.fillRect(0,0,256,256);
+      ctx.fillStyle='#ece7dc';ctx.fillRect(0,0,256,256);
+      for(let i=0;i<46;i++){const x=rnd()*256,y=rnd()*256,r=8+rnd()*34,g=ctx.createRadialGradient(x,y,0,x,y,r),t=rnd()<.6?'92,84,70':'255,252,240';g.addColorStop(0,'rgba('+t+',.13)');g.addColorStop(1,'rgba('+t+',0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);}
+      ctx.strokeStyle='rgba(70,62,52,.20)';ctx.lineWidth=.8;
+      for(let i=0;i<9;i++){let x=rnd()*256,y=rnd()*256;ctx.beginPath();ctx.moveTo(x,y);for(let k=0;k<9;k++){x+=(rnd()-.5)*18;y+=6+rnd()*9;ctx.lineTo(x,y);}ctx.stroke();}
       for(let i=0;i<9000;i++){ctx.fillStyle=rnd()<.5?'rgba(126,120,111,.045)':'rgba(255,255,255,.07)';const w=rnd()*2+.5;ctx.fillRect(rnd()*256,rnd()*256,w,w);}
     }
     const tex=new THREE.CanvasTexture(c);
@@ -106,6 +112,37 @@ window.BayLandmarks = (() => {
     return tex;
   }
 
+  /* Glass with a room behind it. Most of the town is dark tonight; the shops along the front are open.
+     A vertex colour with little blue marks a shop window. */
+  function lamplight(material) {
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 vPane,vOut;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPane=position;vOut=normal;');
+      shader.fragmentShader='varying vec3 vPane,vOut;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        vec3 room=vec3(0.);
+        {
+          vec2 cell=vec2(floor(vMapUv.x*4.),floor((1.-vMapUv.y)*2.)),inside=fract(vec2(vMapUv.x*4.,vMapUv.y*2.));
+          vec3 raw=texture2D(map,vMapUv).rgb;float pane=step(.07,inside.x)*step(inside.x,.93)*step(.05,inside.y)*step(inside.y,.95),glass=smoothstep(.0,.10,raw.b-raw.r+.05)*pane;
+          float id=cell.x+cell.y*4.,shop=step(vColor.b,.8);vec3 where=floor(vPane*vec3(.42,.34,.42)+id*3.1);
+          float pick=fract(sin(dot(where,vec3(12.99,78.23,37.72)))*43758.5453),more=fract(pick*77.7);
+          float on=id>3.5&&id<5.5?.30:mix(step(.62,pick)*(.12+.88*more*more),.75+.35*more,shop);
+          vec3 n=normalize(vOut)*(gl_FrontFacing?1.:-1.),t=vec3(n.z,0.,-n.x),ray=normalize(vPane-cameraPosition);
+          vec3 d=vec3(dot(ray,t),ray.y,min(dot(ray,n),-.05));vec2 size=mix(vec2(1.15,1.62),vec2(2.3,2.3),shop);
+          vec3 at=vec3((inside.x-.5)*size.x,inside.y*size.y+mix(.8,.1,shop),0.),half0=vec3(mix(1.6,2.4,shop),0.,mix(3.,5.,shop));float high=2.75;
+          float tx=(sign(d.x)*half0.x-at.x)/(abs(d.x)<.001?.001:d.x),ty=((d.y>0.?high:0.)-at.y)/(abs(d.y)<.001?.001:d.y),tz=half0.z/-d.z,go=min(tx,min(ty,tz));
+          vec3 hit=at+d*go;float bulb=1./(1.+.55*dot(hit-vec3(0.,2.1,-half0.z*.5),hit-vec3(0.,2.1,-half0.z*.5)));
+          float shelf=tz<=min(tx,ty)?.45+.55*step(.30,fract(hit.y*2.1))*step(.18,fract(hit.x*1.7+floor(hit.y*2.1)*.37)):1.;
+          vec3 wall=ty<min(tx,tz)?(d.y>0.?vec3(1.):vec3(.30,.20,.13)):vec3(.86,.76,.62)*mix(1.,shelf,shop);
+          vec3 amber=mix(vec3(1.,.52,.19),vec3(1.,.78,.50),fract(pick*13.1));if(more>.93&&shop<.5)amber=vec3(.35,.6,1.);
+          room=wall*amber*bulb*on*glass*mix(1.5,2.6,shop);
+          room+=raw*amber*on*(pane-glass)*step(.02,on)*mix(.10,.16,shop);
+          diffuseColor.rgb*=mix(1.,.16,glass);roughnessFactor=mix(roughnessFactor,.08,glass);
+          if(id>6.5)room+=raw*vec3(1.,.80,.50)*.42;
+        }
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance+=room;`);
+    };
+    material.customProgramCacheKey=()=>'riviera-rooms';
+  }
   function makeBatch() {
     const groups=new Map(), colors=new Map();
     function tri(kind,a,b,c,color,uv=[[0,0],[1,0],[0,1]],shade=1) {
@@ -114,12 +151,26 @@ window.BayLandmarks = (() => {
       if(!colors.has(color))colors.set(color,new THREE.Color(color));
       const tint=colors.get(color);
       for(const [i,p] of [a,b,c].entries()){
-        group.p.push(...p);group.col.push(tint.r*shade,tint.g*shade,tint.b*shade);group.uv.push(...uv[i]);
+        const k=Array.isArray(shade)?shade[i]:shade;
+        group.p.push(...p);group.col.push(tint.r*k,tint.g*k,tint.b*k);group.uv.push(...uv[i]);
       }
     }
+    // Large faces are split so that lamplight can pool on them; `shade` may vary over the face as (u,v) => k.
+    const span=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2]);
     function quad(kind,a,b,c,d,color,uv=[[0,0],[1,0],[1,1],[0,1]],shade=1){
-      tri(kind,a,b,c,color,[uv[0],uv[1],uv[2]],shade);
-      tri(kind,a,c,d,color,[uv[0],uv[2],uv[3]],shade);
+      const fine=typeof shade==='function'?.8:1.4,split=kind==='plaster'||kind==='stone'||kind==='tiles';
+      const nu=split?Math.min(24,Math.max(1,Math.round(Math.max(span(a,b),span(d,c))/fine))):1,nv=split?Math.min(24,Math.max(1,Math.round(Math.max(span(a,d),span(b,c))/fine))):1;
+      const mixed=(q,u,v)=>q[0].map((_,k)=>(q[0][k]*(1-u)+q[1][k]*u)*(1-v)+(q[3][k]*(1-u)+q[2][k]*u)*v);
+      if(nu*nv===1&&typeof shade!=='function'){
+        tri(kind,a,b,c,color,[uv[0],uv[1],uv[2]],shade);tri(kind,a,c,d,color,[uv[0],uv[2],uv[3]],shade);return;
+      }
+      const corner=[a,b,c,d],at=(i,j)=>{const u=i/nu,v=j/nv;return {p:mixed(corner,u,v),uv:mixed(uv,u,v),k:typeof shade==='function'?shade(u,v):shade};};
+      const grid=Array.from({length:nv+1},(_,j)=>Array.from({length:nu+1},(_,i)=>at(i,j)));
+      for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){
+        const w=[grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]];
+        tri(kind,w[0].p,w[1].p,w[2].p,color,[w[0].uv,w[1].uv,w[2].uv],[w[0].k,w[1].k,w[2].k]);
+        tri(kind,w[0].p,w[2].p,w[3].p,color,[w[0].uv,w[2].uv,w[3].uv],[w[0].k,w[2].k,w[3].k]);
+      }
     }
     function finish(){
       const root=new THREE.Group();
@@ -132,7 +183,11 @@ window.BayLandmarks = (() => {
         geo.computeVertexNormals();geo.computeBoundingSphere();
         const parameters={vertexColors:true,side:THREE.DoubleSide,roughness:kind==='metal'?.52:.88,metalness:kind==='metal'?.23:0};
         if(['plaster','stone','tiles','shutters','openings','signs'].includes(kind))parameters.map=texture(kind);
-        const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial(parameters));
+        const material=new THREE.MeshStandardMaterial(parameters);
+        material.userData.weather={plaster:{sat:.92,dark:.92,grime:.85,run:.75,wet:.30},stone:{sat:.62,dark:.92,grime:.8,run:.5,wet:.5},tiles:{sat:.8,dark:.7,grime:.8,run:.2,wet:.85},
+          shutters:{sat:.9,grime:.6,wet:.4},openings:{sat:.8,dark:.9,grime:.2,run:.2,wet:.25},cloth:{sat:.7,dark:.7,grime:.5,wet:.35},metal:{sat:.8,wet:.7},signs:{sat:.85,dark:.9,grime:.2,wet:.4}}[kind];
+        if(kind==='openings')lamplight(material);
+        const m=new THREE.Mesh(geo,material);
         m.name='Riviera / '+kind;m.castShadow=kind!=='openings';m.receiveShadow=true;root.add(m);
       }
       return root;
@@ -146,9 +201,9 @@ window.BayLandmarks = (() => {
     return {origin,angle,p:(x,y,z)=>[origin[0]+x*cs+z*sn,origin[1]+y,origin[2]-x*sn+z*cs]};
   }
   const uvRepeat = (w,h) => [[0,0],[w,0],[w,h],[0,h]];
-  function block(B,F,x0,y0,z0,x1,y1,z1,col,kind='plaster') {
+  function block(B,F,x0,y0,z0,x1,y1,z1,col,kind='plaster',tone=null) {
     const p=F.p, w=x1-x0,h=y1-y0,d=z1-z0;
-    const wall=(a,b,c,e,ww,hh,shade=1)=>B.quad(kind,a,b,c,e,col,uvRepeat(ww/2.9,hh/2.2),shade);
+    const wall=(a,b,c,e,ww,hh,shade=1)=>B.quad(kind,a,b,c,e,col,uvRepeat(ww/2.9,hh/2.2),tone&&hh===h?(u,v)=>shade*tone(u*ww,v*h,ww,h):shade);
     wall(p(x0,y0,z1),p(x1,y0,z1),p(x1,y1,z1),p(x0,y1,z1),w,h);
     wall(p(x1,y0,z0),p(x0,y0,z0),p(x0,y1,z0),p(x1,y1,z0),w,h,.94);
     wall(p(x0,y0,z0),p(x0,y0,z1),p(x0,y1,z1),p(x0,y1,z0),d,h,.93);
@@ -181,7 +236,7 @@ window.BayLandmarks = (() => {
   function opening(B,F,x,y,width,height,type,shutterColor,withBalcony=false) {
     const top=y+height;
     front(B,F,x+.048,y-.10,.012,width+.27,height+.17,'plaster','#8d806b');
-    front(B,F,x,y,.027,width,height,'openings','#ffffff',windowCell(type));
+    front(B,F,x,y,.027,width,height,'openings',type<4&&height>2?'#ffe3b0':'#ffffff',windowCell(type));
     block(B,F,x-width*.56,y-.09,.028,x+width*.56,y+.026,.16,ivory);
     if(shutterColor)for(const side of [-1,1]){
       const w=width*.30,cx=x+side*width*.66;
@@ -205,7 +260,7 @@ window.BayLandmarks = (() => {
   function awning(B,F,width,height,color) {
     const strips=Math.max(7,Math.round(width/.46)),d=1.26;
     for(let i=0;i<strips;i++){
-      const x=-width/2+width*i/strips,n=x+width/strips+.004,c=i%2?color:'#f5e4bd';
+      const x=-width/2+width*i/strips,n=x+width/strips+.004,c=i%5===2?'#8e8369':color;
       B.quad('cloth',F.p(x,height-.44,d),F.p(n,height-.44,d),F.p(n,height,.02),F.p(x,height,.02),c);
       B.quad('cloth',F.p(x,height-.60,d),F.p(n,height-.60,d),F.p(n,height-.44,d),F.p(x,height-.44,d),c);
     }
@@ -225,7 +280,9 @@ window.BayLandmarks = (() => {
 
   function hillHouse(B,F,w,d,floors,index,shop){
     const rnd=random(index*17+5206), floor=2.9,h=floors*floor+.45,col=walls[index%walls.length];
-    block(B,F,-w/2,-.18,-d/2,w/2,h,d/2,col);
+    // Soot under the eaves, splash and damp at the foot, and darker corners.
+    block(B,F,-w/2,-.18,-d/2,w/2,h,d/2,col,'plaster',(x,y,ww,hh)=>(1-.52*Math.exp(-(hh-y)/.55))*(1-.42*Math.exp(-y/.7))*(1-.22*Math.exp(-Math.min(x,ww-x)/.5)));
+    for(const sx of [-1,1])beam(B,F.p(sx*(w/2-.16),.05,d/2+.07),F.p(sx*(w/2-.16),h-.1,d/2+.07),.045,'#3b3a36',6);
     block(B,F,-w/2-.06,-.07,-d/2-.06,w/2+.06,.37,d/2+.06,'#b6a28b','stone');
     block(B,F,-w/2-.11,h-.28,-d/2-.11,w/2+.11,h-.12,d/2+.11,'#a98c70');
     block(B,F,-w/2-.24,h-.11,-d/2-.24,w/2+.24,h+.09,d/2+.24,ivory);
@@ -249,13 +306,15 @@ window.BayLandmarks = (() => {
           door||shopGlass||s===3?null:shutters[(index+s)%shutters.length],balcony);
       }
       if(s===0&&shop){
-        awning(B,face,span-.50,2.70,index%2?'#c16854':'#527e77');
+        awning(B,face,span-.50,2.70,index%2?'#5e3029':'#273d38');
+        for(const x of [-span*.27,span*.27])bulbs.push([...face.p(x,2.15,.75),26,8.5]);
         const t=1-(index%4)/4;
         front(B,face,0,2.79,.14,Math.min(3.38,span*.64),.61,'signs','#fff8df',
           [[.003,t-.247],[.997,t-.247],[.997,t-.003],[.003,t-.003]]);
       }
     }
     roof(B,F,w,d,h+.11,1.18+w*.035,roofTints[index%roofTints.length]);
+    if(!shop)bulbs.push([...F.p((index%2-.5)*w*.5,2.5,d/2+.45),15,8]);
     const cx=(index%2?1:-1)*w*.26, cz=-d*.18;
     block(B,F,cx-.24,h+.72,cz-.24,cx+.24,h+2.23,cz+.24,'#d8b696');
     block(B,F,cx-.32,h+2.19,cz-.32,cx+.32,h+2.32,cz+.32,ivory);
@@ -284,7 +343,7 @@ window.BayLandmarks = (() => {
     beam(B,F.p(-.32,16.18,0),F.p(.32,16.18,0),.035,'#b79966',5);
   }
 
-  function addVillage(B,track) {
+  function* addVillage(B,track) {
     const sp=(d,l)=>track.sample(d,l);
     const townFrame=(d,l,rise,rotation=0)=>{
       const f=sp(d,l);
@@ -311,28 +370,31 @@ window.BayLandmarks = (() => {
         }
       }
       for(const [i,[d,w,dep,levels]] of homes.entries()){
-        const F=townFrame(d,mid,h,(i%3-1)*.035);
+        yield;const F=townFrame(d,mid,h,(i%3-1)*.035);
         hillHouse(B,F,w,dep,levels,i+row*8,row===0&&i!==4);
       }
     }
+    yield;
     const tower=townFrame(71.8,-34.6,5.26,.08);
     block(B,tower,-1.96,0,-1.96,1.96,6.64,1.96,stone,'stone');
     block(B,tower,-1.99,6.57,-1.99,1.99,7.02,1.99,ivory);
     church(B,frame(tower.p(0,7,0),tower.angle));
+    for(const [x,z] of [[-3.1,3.1],[3.1,3.1],[-3.1,-1],[3.1,-1]])bulbs.push([...tower.p(x,6.9,z),95,17]);
+    for(const [x,z] of [[0,2.6],[2.6,0],[-2.6,0]])bulbs.push([...tower.p(x,15.3,z),46,10]);
     function streetLamp(F) {
       lathe(B,F,[[0,.17,iron],[.17,.19,iron],[.26,.11,iron],[.71,.095,iron],[.83,.069,iron],[2.97,.057,iron],[3.08,.14,iron],
-        [3.16,.21,'#c6bda5'],[3.56,.28,'#6e7270'],[3.64,.30,iron],[3.80,.085,iron],[3.90,.025,iron]],6,'metal',.52);
+        [3.16,.21,'#fff0c8'],[3.56,.28,'#fff0c8'],[3.64,.30,iron],[3.80,.085,iron],[3.90,.025,iron]],6,'metal',.52);
       for(let k=0;k<6;k++){const a=k*TAU/6+.52;beam(B,F.p(Math.cos(a)*.21,3.15,Math.sin(a)*.21),F.p(Math.cos(a)*.28,3.58,Math.sin(a)*.28),.023,iron,4);}
     }
-    for(const d of [39.5,66,91.5])streetLamp(townFrame(d,-11.65,.48));
-    for(const [d,umbrella] of [[50.6,'#c89352'],[74.3,'#649184']]){
+    for(const d of [39.5,52,66,78.5,91.5,104]){const F=townFrame(d,-11.65,.48);streetLamp(F);bulbs.push([...F.p(0,3.35,0),46,13]);}
+    for(const [d,umbrella] of [[50.6,'#6d4f2c'],[74.3,'#314a43']]){
       const F=townFrame(d,-12.1,.48,.25);
       lathe(B,F,[[0,.31,iron],[.07,.28,iron],[.13,.067,timber],[.88,.067,timber],[.91,.57,'#b5916b'],[.99,.57,'#d3b991'],[1.01,.05,timber],[2.72,.05,timber]],12);
       for(let k=0;k<10;k++){
         const a=TAU*k/10,b=TAU*(k+1)/10;
         const lip=(t,y,r)=>F.p(Math.cos(t)*r,y,Math.sin(t)*r);
-        B.tri('cloth',lip(a,2.35,1.16),lip(b,2.35,1.16),F.p(0,2.83,0),k%2?umbrella:'#efdebc');
-        B.tri('cloth',lip(a,2.35,1.16),lip(b,2.35,1.16),lip((a+b)/2,2.25,1.15),k%2?umbrella:'#efdebc');
+        B.tri('cloth',lip(a,2.35,1.16),lip(b,2.35,1.16),F.p(0,2.83,0),k%2?umbrella:'#8d8470');
+        B.tri('cloth',lip(a,2.35,1.16),lip(b,2.35,1.16),lip((a+b)/2,2.25,1.15),k%2?umbrella:'#8d8470');
       }
       for(const x of [-.82,.82]){
         block(B,F,x-.21,.43,-.21,x+.21,.49,.21,'#b58057');
@@ -476,14 +538,15 @@ window.BayLandmarks = (() => {
     }
   }
 
-  function addHarbour(B,track){
+  function* addHarbour(B,track){
     function at(d,r,ang=0){
       const s=track.sample(d,r);
       return frame(v(s.x,-1.42,s.z),s.heading+ang);
     }
     const isle=at(62,30,-.27);
     lighthouse(B,isle);
-    const pier=at(46,23,-Math.PI/2+.04);
+    for(const [x,z] of [[-3.6,-2.6],[2.0,-2.4],[-3.4,2.0]])bulbs.push([...isle.p(x,3.9,z),120,19]);bulbs.push([...isle.p(-.85,12.0,2.0),26,7]);
+    yield;const pier=at(46,23,-Math.PI/2+.04);
     // Weathered landing stage with pilings, toe rail, cleats and mooring bollards.
     for(let i=0;i<44;i++){
       const z=-6+i*.38;
@@ -501,7 +564,7 @@ window.BayLandmarks = (() => {
       [42,32,.74,1.04,'#c86b50',false],[53,42,-.54,1.08,'#2b7983',true],
       [75,40,.32,.91,'#bf715b',true],[94,54,-1.26,1.19,'#436d85',true],
       [105,37,.43,.97,'#af6e50',false]
-    ])boat(B,at(d,r,yaw),scale,col,sail);
+    ]){yield;boat(B,at(d,r,yaw),scale,col,sail);}
     for(const [d,r] of [[31,32],[80,47],[101,57]]){
       const F=at(d,r);
       lathe(B,F,[[-.28,.34,'#9c6454'],[.20,.51,'#d37a53'],[.56,.42,ivory],[.76,.34,'#ca7452'],[.98,.18,'#d4b78b'],[1.02,.07,ivory]],10);
@@ -524,7 +587,10 @@ window.BayLandmarks = (() => {
         front(B,S,0,2.86,.02,.92,1.82,'openings','#ddd1b8',windowCell(5));
       }
     }
-    const n=29,palette=['#e7d0ac','#d7bfa0','#f0d7ad','#ddc4a1','#e8ccb0'];
+    for(const side of [-1,1])for(const face of [-1,1]){
+      bulbs.push([...p(side*(r-.35),.35,face*2.1),120,15]);bulbs.push([...p(side*(r+.4),.5,face*2.3),50,9]);
+    }
+    const n=29,palette=['#a89c86','#988c78','#b1a48c','#9c9079','#a69781'];
     function edge(t,thick,z){
       return p((r+thick)*Math.cos(t),spring+(height+thick)*Math.sin(t),z);
     }
@@ -555,14 +621,19 @@ window.BayLandmarks = (() => {
     for(const z of [-.76,.76])beam(B,p(-10.26,top+.75,z),p(10.26,top+.75,z),.045,iron,6);
   }
 
-  function add(scene,track) {
+  function beacon(track) {
+    const s=track.sample(62,30),F=frame([s.x,-1.42,s.z],s.heading-.27),[x,y,z]=F.p(-.85,16.95,-.46);
+    return {at:new THREE.Vector4(x,y,z,1),dir:new THREE.Vector3(1,0,0)};
+  }
+  function* adding(scene,track) {
     const B=makeBatch();
-    addVillage(B,track);
-    addHarbour(B,track);
-    addArcade(B,track);
+    yield* addVillage(B,track);yield;
+    yield* addHarbour(B,track);yield;
+    addArcade(B,track);yield;
     const group=B.finish();
     scene.add(group);
     return group;
   }
-  return {add};
+  const add=(scene,track)=>{const work=adding(scene,track);let step;while(!(step=work.next()).done);return step.value;};
+  return {add,adding,beacon,bulbs};
 })();

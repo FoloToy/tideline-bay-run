@@ -56,7 +56,7 @@ async function main(){
     const action=(i,id)=>seat(i).locator('[data-action="'+id+'"]').first();
     const launch=page.locator('.grid-launch');
     async function join(i){
-      await page.locator('#go').click();
+      await page.locator('#go').click();await page.locator('.grid-seat').first().waitFor();
       assert.equal(await page.locator('.grid-seat').count(),4);
       assert(await launch.isDisabled());
       await page.evaluate(i=>rig.choose=i,i);

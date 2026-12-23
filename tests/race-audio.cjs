@@ -11,7 +11,7 @@ const bar = 4 * 60 / 116;
 // and autoplay state use an offline context; suspend() advances to real sample frames.
 async function record(page, mode, engineLevel) {
   const data = await page.evaluate(async ({ rate, mode, engineLevel }) => {
-    const duration = { music: 34.8, drive: 16, engine: 10, stress: 34.8 }[mode];
+    const duration = { music: 34.8, drive: 16, engine: 10, stress: 34.8, finish: 14 }[mode];
     const offline = new OfflineAudioContext(2, duration * rate, rate);
     const RealContext = window.AudioContext;
     window.AudioContext = function () {
@@ -25,7 +25,7 @@ async function record(page, mode, engineLevel) {
     const unlocked = await audio.unlock();
     window.AudioContext = RealContext;
     if (!unlocked) throw Error('Audio context failed to unlock');
-    audio.setMix({ music: mode !== 'engine', effects: mode === 'engine' || mode === 'stress', engineLevel });
+    audio.setMix({ music: mode !== 'engine', effects: mode === 'engine' || mode === 'stress' || mode === 'finish', engineLevel });
     audio.start();
     const drive = (speed, steer, throttle, boost = false) => audio.update({ speed, steer, throttle, boost, running: true });
     const events = [];
@@ -67,6 +67,14 @@ async function record(page, mode, engineLevel) {
       at(8.2, () => { audio.setMix({ music: false }); drive(0, 0, .2); });
       at(8.75, () => audio.setMix({ engineLevel: 0 }));
       at(9.22, () => audio.setMix({ engineLevel: 100 }));
+    } else if (mode === 'finish') {
+      // Over the line at two seconds, a rerun at six, back to the garage at ten.
+      drive(44, .3, 1);
+      at(2, () => { audio.settle(); audio.flourish(true); });
+      at(4, () => drive(50, 1, 1));
+      at(6, () => { audio.start(); drive(30, 0, 1); });
+      at(8, () => audio.settle());
+      at(10, () => audio.stop(1.3));
     } else if (mode === 'stress') {
       // Cover every beat with a loaded engine, tires, and boost at full slider gain.
       drive(54, 1, 1, true);
@@ -232,6 +240,15 @@ function saveWav(name, pcm) {
     assert(rms(driving, 14.13, 14.48) > .03, 'Restart after pause must restore music');
     assert(rms(driving, 15.015, 15.09) > .008, 'Finish cue must play with effects enabled');
 
+    const finish = await record(page, 'finish', 75);
+    const sheet = rms(finish, 4.2, 5.8), garage = rms(finish, 11.6, 13.9);
+    assert(sheet > .02, 'Music must carry on behind the results: ' + sheet);
+    const parked = await record(page, 'finish', 0);
+    const motor = (from, to) => differenceRms(finish, parked, from, to);
+    assert(motor(1, 1.9) > .008 && motor(4.2, 5.8) < .0004, 'The engine must die away after the flag: ' + motor(4.2, 5.8));
+    assert(rms(finish, 6.1, 7.9) > sheet, 'A rerun must bring the engine back');
+    assert(rms(finish, 10.2, 10.6) < rms(finish, 9, 9.9) && garage < .00004, 'Music must fade out on the way to the garage: ' + garage);
+
     const engineVolume = await checkEngineVolume(browser, page);
     await page.evaluate(async () => {
       window.AudioContext = window.webkitAudioContext = undefined;
@@ -246,10 +263,11 @@ function saveWav(name, pcm) {
     if (process.env.BAY_QA_DIR) {
       saveWav('music-loop.wav', reference);
       saveWav('driving-mix.wav', driving);
+      saveWav('finish.wav', finish);
     }
     console.log(JSON.stringify({ bassHzByBar: roots, minimumPulseContrast: Math.min(...contrasts),
       motorHz: { straight, accelerating, coasting }, engineVolume, road, right, left,
-      silentWindows: quiet.length, restart: true, noContext: 'ok' }, null, 2));
+      silentWindows: quiet.length, restart: true, finish: { music: sheet, engineBefore: motor(1, 1.9), engineAfter: motor(4.2, 5.8), garage }, noContext: 'ok' }, null, 2));
   } finally {
     await browser.close();
   }

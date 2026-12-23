@@ -16,6 +16,8 @@
   }
 
   function resolve() {
+    // A game whose lobby is a night scene (<html data-night>) stays dark in either site theme.
+    if (html.hasAttribute("data-night")) return "dark";
     var fromParent = parentHtml && parentHtml.getAttribute("data-theme");
     return fromParent === "light" || fromParent === "dark" ? fromParent : saved();
   }
