@@ -10,12 +10,12 @@
 
 在[下载页](https://github.com/FoloToy/tideline-bay-run/releases)获取离线试玩包，解压后用桌面 Chrome 或 Edge 打开 `Bay-Run.html`（赛车）或 `Tideline-Club.html`（羽球）。两款游戏都可在本机运行，手柄也在本机配对。用 iPad 玩羽球时，先在同一局域网的 Mac 运行包内的 `iPad球场.command`，再到 iPad 球场选择一至四人。
 
-克隆后可以直接启动本地静态服务器。
+克隆后可以直接启动本地静态服务器。不要换成 `python3 -m http.server`，它的连接队列太短，一次加载几十个脚本时会丢请求，页面看起来像坏了。
 
 ```sh
 git clone https://github.com/FoloToy/tideline-bay-run.git
 cd tideline-bay-run
-python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
+python3 tools/serve-arcade.py --port 8000
 ```
 
 四款游戏均可点「观看教学视频」。视频使用默认固件和真实设备的参考模型演示连接与动作，按需加载。大厅按 `updatedAt`（北京时间，年月日时分秒）从新到旧排列，游玩数相同时按同样规则排序。更新某款游戏的玩法时，同步维护 `motion/games.js` 中的时间及官网的游戏目录。
@@ -57,7 +57,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site/dist
 
 车库里的「练习模式」和每席的练习按钮都提供握姿、左转、右转、刹车、加速及道具动画。完成后回到本席准备。羽球首页可直接选择一至四人和查看组队关系，预挥时立即出拍，羽球进入有效击球范围时才结算碰球。专区使用默认固件，首页缺少「体感手柄」时打开 [恢复默认固件](https://ai-passport.folotoy.cn/guides/restore-factory-firmware/)。
 
-用桌面 Chrome 或 Edge 打开 `site/dist/index.html`。便携试玩包中的两个 HTML 可离线运行。车库、车型卡和赛道共用同一套三维资产。选择车漆、配件或观察角度后，网页重新渲染该车型的缩略图。所有性能按游戏平衡设定。
+用桌面 Chrome 或 Edge 打开 `site/dist/index.html`。便携试玩包中的两个 HTML 可离线运行。车库、车型卡和赛道共用同一套三维资产。选择车漆或配件后，网页重新渲染该车型的缩略图。所有性能按游戏平衡设定。
 
 - `site/dist/cars.js` 定义车型、车漆与配件，调用 models/ 中相应的几何和材质。
 - 车库顶栏的「连接手柄」用于蓝牙配对，「测试手柄」可单独验证持续倾角、三键按下与松开，以及小屏测试码。
@@ -149,4 +149,4 @@ UUID 尾部为 `-46f9-4b71-b6df-0c6cde4117a0`。服务、输入通知、带响�
 
 ## 视觉资源
 
-潮汐 GT、极光 V8、珊瑚敞篷、雷霆 RS 和蔚蓝 EV 五款车型为本作原创参数化模型（`site/dist/models/original-cars.js`），未使用第三方车辆模型。棚内反射使用 Poly Haven 的 Studio Small 09。车型说明及光照、赛道素材的作者、链接和许可见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/thumbnails/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。site/dist/scenery/views/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。
+潮汐 F07、极光 LP8、珊瑚 67、雷霆 RS 和蔚蓝 E9 五款赛车为本作原创参数化模型，未使用第三方车辆模型。`site/dist/models/car-kernel.js` 提供曲面与倒角，`car-parts.js` 提供轮胎、悬挂、头盔等通用件，每款车一个 `car-*.js`，配件在 `car-kits.js`，由 `original-cars.js` 在 Worker 里生成网格。首页与准备区的维修间在 `pit.js`。棚内反射使用 Poly Haven 的 Studio Small 09。车型说明及光照、赛道素材的作者、链接和许可见 site/dist/模型署名.txt，页面底部也可查看署名。默认车型卡存于 site/dist/showroom/，由同一车库程序渲染。灯塔海岸使用本地摄影纹理和原创三维场景。scenery/road.js 生成沥青、路缘、护栏、看台和发车门。terrain.js 负责地形和植被，landmarks.js 负责港镇、灯塔与石拱，atmosphere.js 负责天空、海面、远山及车漆的户外反射。foliage.js 负责树木与灌木，trackside.js 负责看台、广告牌和观众，storm.js 负责雨、湿路反光与水雾，race-lens.js 负责后期画面和画质阶梯，race-motion.js 负责底盘姿态与镜头。界面数字与车名使用 Barlow Condensed（SIL OFL 1.1，全文在 site/dist/fonts/OFL.txt）。site/dist/scenery/night/ 与 site/dist/coast.jpg 直接取自在游戏里渲染的赛段。Three.js 的许可证位于 site/dist/badminton/assets/。

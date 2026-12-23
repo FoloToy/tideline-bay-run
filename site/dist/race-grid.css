@@ -16,7 +16,7 @@
 .studio {background:#1d201f;box-shadow:0 2px 4px #0000004c}
 .studio-stage {
   min-height:clamp(315px,24vw,400px);
-  background:#554f44 url("pit-garage.jpg") 61% 58% / cover no-repeat;
+  background:#554f44 url("pit-night.jpg") 61% 58% / cover no-repeat;
 }
 .studio-stage::before {
   content:"";position:absolute;inset:0;pointer-events:none;

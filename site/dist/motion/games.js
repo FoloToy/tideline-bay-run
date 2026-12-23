@@ -4,7 +4,7 @@
 window.MotionGames = (() => {
   "use strict";
   const list = [
-    {id: "race", released: 2026112800, updatedAt: 20261213225237, title: "海湾竞速", short: "竞速", page: "index.html", art: "coast.jpg",
+    {id: "race", released: 2026112800, updatedAt: 20261223103000, title: "海湾竞速", short: "竞速", page: "index.html", art: "coast.jpg",
      tags: ["仅支持 Motion 版", "驾驶", "1–4 人"], grip: "横握 · 倾斜转向", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
      desc: "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。"},
     {id: "badminton", released: 2026120500, updatedAt: 20261213224342, title: "潮汐羽球", short: "羽球", page: "badminton/index.html", art: "badminton/assets/keyart.webp",

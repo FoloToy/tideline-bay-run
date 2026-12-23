@@ -40,6 +40,8 @@
     "看目标姿势": "Show target",
     "看中位": "Show center",
     "继续播放": "Resume",
+    "依次演示": "Play all",
+    "暂停": "Pause",
     "键盘用方向键开车，空格使用道具。": "Use the arrow keys to drive and Space to use an item.",
     "跳过引导，直接比赛": "Skip to race",
     "开始姿势校准": "Calibrate your grip",
@@ -261,6 +263,12 @@
     "你": "You",
     "电脑": "CPU",
     "对手": "Opponent",
+    "本场赛道": "Tonight's circuit",
+    "总圈数": "Laps",
+    "单圈长度": "Lap length",
+    "天气": "Weather",
+    "雨夜": "Rain, at night",
+    "电脑对手": "Rivals",
     "左路": "Left",
     "挥拍": "Swing",
     "右路": "Right",
@@ -396,6 +404,15 @@
     "标准赛": "Sport",
     "键盘 / 触屏可直接出发": "Ready with keyboard or touch",
     "车型收藏": "Car Collection",
+    "潮汐 F07": "Tide F-07", "极光 LP8": "Aurora LP-8", "珊瑚 67": "Coral 67", "雷霆 RS": "Thunder RS", "蔚蓝 E9": "Azure E-9",
+    "地面效应方程式": "Ground-effect formula car", "耐力原型车": "Endurance prototype", "六十年代雪茄方程式": "Sixties cigar formula car",
+    "动力": "Power", "车身": "Body", "抗撞": "Impact weight",
+    "V6 涡轮混动": "Turbo V6 hybrid", "V8 混动": "V8 hybrid", "V8 自然吸气": "Naturally aspirated V8", "前置 V8": "Front-mounted V8", "900 V 双电机": "Twin motors, 900 V",
+    "文丘里底板": "Venturi floor", "封闭座舱 · 鲨鱼鳍": "Closed cockpit, shark fin", "裸露排气 · 细长车身": "Open pipes, cigar body", "宽体 · 天鹅颈尾翼": "Wide body, swan-neck wing", "三角翼车身": "Delta body",
+    "GT3 耐力赛车": "GT3 endurance racer", "电动方程式": "Electric formula car",
+    "标准空力": "Stock", "高下压尾翼": "Downforce", "夜战灯组": "Night lamps",
+    "钴蓝": "Cobalt blue", "竞速红": "Racing red", "赛道黄": "Track yellow", "钛银": "Titanium", "青绿": "Lagoon teal",
+    "珍珠白": "Pearl white", "珊瑚橙": "Coral orange", "兰花紫": "Orchid purple",
     "本地手柄": "Local Gamepads",
     "0 / 4 手柄": "0 / 4 Pads",
     "连接第 1 只手柄": "Connect Pad 1",
@@ -417,13 +434,194 @@
     "接球时轻挥或快挥": "Time Your Swings",
     "人物自动跑位。看自己画面的来球，在「现在挥拍」时击球。轻挥吊近网，快挥把球压深；在合适高度迎球还能扣杀。左右挥控制落点。": "Your player moves automatically. Watch the incoming shuttle and swing when \"Swing Now\" appears—soft swing drops near the net, fast swing drives deep or smashes.",
     "盯住自己的半屏": "Watch Your Side",
-    "双人左右分屏。三、四人按左上 P1、右上 P2、左下 P3、右下 P4 排列，三人时右下留黑。先得七分获胜，网页和手柄同步显示比分。": "2P splits left/right; 3–4P fills quadrants. First to 7 points wins, with live scores synced right back to your Motion badge."
+    "双人左右分屏。三、四人按左上 P1、右上 P2、左下 P3、右下 P4 排列，三人时右下留黑。先得七分获胜，网页和手柄同步显示比分。": "2P splits left/right; 3–4P fills quadrants. First to 7 points wins, with live scores synced right back to your Motion badge.",
+    "发车准备区": "Starting Grid",
+    "按准备前，把手柄横握拿稳半秒，三键朝下，每席单独回正。": "Before Ready, hold each wheel level for half a second, keys down. Every seat centers itself.",
+    "空位": "Open seat",
+    "连接中": "Connecting",
+    "选车中": "Choosing",
+    "练习中": "Practicing",
+    "等待重连": "Reconnecting",
+    "添加手柄": "Add a controller",
+    "键盘 / 触屏加入": "Join with keyboard or touch",
+    "等待车手加入": "Waiting for drivers",
+    "退出键盘席": "Leave seat",
+    "离开席位": "Leave seat",
+    "移出此席": "Remove from seat",
+    "取消准备": "Not ready",
+    "重新连接": "Reconnect",
+    "返回选车": "Back to cars",
+    "更换": "Change",
+    "切换": "Browse",
+    "选项目": "Move",
+    "左": "L",
+    "右": "R",
+    "中": "M",
+    "可以开始比赛": "Ready to race",
+    "等待其他车手准备": "Waiting for the other drivers",
+    "左右切换发车或添加手柄": "L / R: start, or add a controller",
+    "点左右箭头更换": "Tap the arrows to change",
+    "中键返回本席": "Middle key: back to your seat",
+    "请在电脑上点此席的「添加手柄」打开蓝牙列表。": "On the computer, press Add a controller on this seat to open the Bluetooth list.",
+    "回到赛道后从当前位置继续。": "You rejoin exactly where you stopped.",
+    "驾驶调校": "Driving setup",
+    "手柄设置": "Controller",
+    "结束教学": "End lesson",
+    "再跑一场": "Race again",
+    "再练 20 秒": "Another 20 seconds",
+    "查看调试摘要": "Driving report",
+    "全员冲线": "All cars home",
+    "窗口已切换，比赛进度已暂停。": "You switched windows, so the race is paused.",
+    "离开页面时已暂停。": "Paused while you were away.",
+    "涡轮加速": "Turbo",
+    "追风飞盘": "Chaser disc",
+    "浮标路障": "Buoy",
+    "涡轮加速！": "Turbo!",
+    "追风飞盘已投出": "Disc away",
+    "浮标已放置": "Buoy dropped",
+    "出发！": "Go!",
+    "撞到浮标！": "Hit a buoy!",
+    "被飞盘击中！": "Hit by a disc!",
+    "命中对手！": "Direct hit!",
+    "前方有路障": "Obstacle ahead",
+    "最后一圈！": "Final lap!",
+    "压到路肩会减速，回到灰色路面": "Kerbs slow you down. Get back on the tarmac.",
+    "头车已冲线": "Leader has finished",
+    "已冲线": "Finished",
+    "手柄未连接 · 键盘 / 触屏": "No controller · keyboard or touch",
+    "手柄信号中断 · 靠近电脑或检查电量": "Controller signal lost · move closer or check its battery",
+    "双轴手柄": "Two-axis controller",
+    "单轴手柄": "One-axis controller",
+    "新手": "LESSON",
+    "先左转，再右转，回到路中。": "Steer left, then right, then back to the middle.",
+    "试加速、减速，回正后巡航。": "Speed up, slow down, then level out to cruise.",
+    "试着使用一次道具。": "Now use an item.",
+    "自由试驾，留意过弯时的手感。": "Free driving. Feel how it takes a corner.",
+    "练习小结": "Practice summary",
+    "过弯前轻轻回拉刹车，出弯后向前压上边加速。": "Ease the top edge back before a corner, then press it forward on the way out.",
+    "转向经常打满。如果觉得车身太窜，把转向灵敏度调低一档再试。": "You are often on full lock. If the car feels nervous, lower the steering sensitivity one step.",
+    "如果还要倾得很深才转弯，可以把转向灵敏度调高一档。": "If you have to lean a long way to turn, raise the steering sensitivity one step.",
+    "超过六分之一的比赛时间受到路肩减速，出弯回到路中再加油更容易追近。": "Kerbs slowed you for more than a sixth of the race. Get back to the middle before you accelerate.",
+    "本场主要以自动巡航行驶。用手柄时先在车库连接，看到「双轴手柄」再将 USB-C 上边向前压。键盘按 ↑ 加速。": "You mostly cruised. With a two-axis controller, press the USB-C edge forward to accelerate. On a keyboard, hold ↑.",
+    "本场油门峰值不足 3%。可以在「测试手柄」中将 USB-C 上边向前压，核对加速读数。": "Throttle never passed 3%. In Test controller, press the USB-C edge forward and check the reading.",
+    "教学完成 🏁": "Lesson complete 🏁",
+    "转向、控速、道具你都试过了。": "You have steered, controlled your speed and used an item.",
+    "三圈定胜负。弯前收油，出弯加速。": "Three laps decide it. Lift before the corner, accelerate out of it.",
+    "开始正式比赛": "Start the race",
+    "再学一遍": "Repeat the lesson",
+    "自由练习 20 秒": "20-second free drive",
+    "怎么开": "How to drive",
+    "屏幕朝你，三键在下。哪只手压低，车就往哪边转。": "Screen towards you, keys at the bottom. The car turns towards the hand you lower.",
+    "USB-C 上边往前压加速，往自己回拉刹车。穿过金色问号箱，按最左键放道具。": "Press the USB-C edge forward to accelerate, pull it back to brake. Drive through a gold crate, then press the leftmost key to use the item.",
+    "键盘用方向键驾驶，空格放道具。三圈后按冲线顺序排名。": "On a keyboard, drive with the arrow keys and use items with Space. Positions are decided after three laps.",
+    "回到车库": "Back to garage",
+    "模型与光照署名": "Models and lighting",
+    "赛段": "The course",
+    "赛段实景": "On the course",
+    "港湾起跑": "Harbour start",
+    "海角看台": "Cape grandstands",
+    "山城石拱": "Hill town arch",
+    "试听引擎": "Hear the engine",
+    "正在试听…": "Playing…",
+    "引擎音量": "Engine volume",
+    "比赛音乐": "Race music",
+    "原创海湾赛道配乐": "Original score",
+    "驾驶音效": "Driving sounds",
+    "引擎、轮胎、涡轮和比赛提示": "Engine, tyres, turbo and race cues",
+    "声音设备未就绪": "Audio is not ready",
+    "新车手": "New driver",
+    "＋ 新车手": "＋ New driver",
+    "车手名称": "Driver name",
+    "保存车手": "Save driver",
+    "每位车手在这台电脑上单独保存校准和灵敏度。": "Calibration and sensitivity are saved for each driver on this computer.",
+    "选择赛车": "Choose a car",
+    "试按三个键": "Try the three keys",
+    "更多手柄设置": "More controller settings",
+    "再加入一只手柄": "Add another controller",
+    "＋ 再加入一只手柄": "＋ Add another controller",
+    "四位玩家已就位": "All four seats taken",
+    "停止重连": "Stop reconnecting",
+    "已停止自动重连": "Stopped reconnecting",
+    "手柄已断开": "Controller disconnected",
+    "手柄已重新连接，按中键「继续比赛」回到赛道。": "Controller is back. Press the middle key to rejoin.",
+    "等待有效体感数据": "Waiting for motion data",
+    "已将当前握姿设为直行与巡航": "This grip is now straight ahead at cruising speed",
+    "前压加速，回拉刹车。": "Press forward to accelerate, pull back to brake.",
+    "单轴转向，自动巡航。": "Tilt to steer. Speed is automatic.",
+    "准备发车": "Ready to race",
+    "左右选项目": "L / R: move",
+    "左右预览 · 中键确认": "L / R: preview · Middle: select",
+    "按中键开始比赛": "Middle key: start",
+    "中键进入": "Middle key: open",
+    "中键确认": "Middle key: select",
+    "左手那端往下压": "Lower your left hand",
+    "像方向盘一样向左转": "Turn it left like a wheel",
+    "把左侧往下压": "Lower the left side",
+    "右手那端往下压": "Lower your right hand",
+    "像方向盘一样向右转": "Turn it right like a wheel",
+    "把右侧往下压": "Lower the right side",
+    "向左打方向": "Steer left",
+    "向右打方向": "Steer right",
+    "向左转": "Turn left",
+    "向右转": "Turn right",
+    "按": "Press",
+    "或": "or",
+    "空格": "Space",
+    "按住左下角": "Hold, bottom left:",
+    "按住「加速」": "Hold Accelerate",
+    "按住「减速」": "Hold Brake",
+    "松开就自动巡航，不用一直按": "Let go and it cruises by itself",
+    "USB-C 那条上边往前压": "Press the USB-C edge forward",
+    "回到直立就自动巡航，不用一直压": "Stand it upright again and it cruises by itself",
+    "入弯前点一下，出弯再加速": "Tap it before a corner, accelerate out",
+    "USB-C 上边往自己回拉": "Pull the USB-C edge towards you",
+    "入弯前拉一下，出弯再前压加速": "Pull before the corner, press forward out of it",
+    "你拿到了「涡轮加速」，用掉它冲一段": "You have a Turbo. Use it now.",
+    "点右下角绿色道具按钮": "Tap the item button, bottom right",
+    "按底边最左边的键": "Press the leftmost key",
+    "按下键": "Press the lower key",
+    "使用道具": "Use the item",
+    "撞问号补给箱": "Hit an item crate",
+    "补给箱": "Item crate",
+    "怎么赢": "How to win",
+    "转向 · 左": "Steering · left",
+    "转向 · 右": "Steering · right",
+    "跳过教学": "Skip lesson",
+    "开过前方金色「?」补给箱": "Drive through a gold ? crate",
+    "跑完 3 圈，第一个冲线就赢": "First across the line after three laps wins",
+    "出弯加速，尽量留在灰色路面。": "Accelerate out of corners and stay on the tarmac.",
+    "✓ 做得好": "✓ Nice",
+    "握好手柄": "Take hold",
+    "双手分握两端，屏幕朝自己。USB-C 在顶边，三键朝地面，竖直稳住。": "One hand at each end, screen towards you. USB-C edge on top, keys towards the floor. Hold it upright.",
+    "松开方向与油门，按住回车或下方按钮确认中位。": "Release everything, then hold Enter or the button below.",
+    "像转方向盘一样，左手降低、右手抬高，保持片刻。": "Like a steering wheel: left hand down, right hand up. Hold it there.",
+    "右手降低、左手抬高，保持片刻。": "Right hand down, left hand up. Hold it there.",
+    "按住 ←、A 或下方左转按钮。": "Hold ←, A or the left button below.",
+    "按住 →、D 或下方右转按钮。": "Hold →, D or the right button below.",
+    "回拉刹车": "Pull to brake",
+    "前压加速": "Press to accelerate",
+    "两手同高。把顶部 USB-C 长边向胸前回拉，直到出现刹车输入。": "Hands level. Pull the USB-C edge towards your chest until the brake registers.",
+    "两手同高。把顶部 USB-C 长边向赛道前压，直到出现油门输入。": "Hands level. Press the USB-C edge towards the track until the throttle registers.",
+    "按住 ↓、S 或下方刹车按钮。": "Hold ↓, S or the brake button below.",
+    "按住 ↑、W 或下方加速按钮。": "Hold ↑, W or the accelerate button below.",
+    "按一下底边最左侧的实体键，再松开。": "Press and release the leftmost key.",
+    "按一次空格或下方道具按钮。": "Press Space or the item button below.",
+    "单轴手柄自动巡航，练习握姿、转向和道具。": "One-axis controllers cruise by themselves. Practice the grip, steering and items.",
+    "等待操作": "Waiting for you",
+    "等待本席手柄": "Waiting for this seat",
+    "等待动作": "Waiting for the move",
+    "等待有效输入": "Waiting for input",
+    "已识别，稳住": "Got it, hold steady",
+    "调整姿势后继续": "Adjust your grip to continue",
+    "确认中位": "Set center",
+    "本席练习完成": "Practice complete"
   };
 
   function translateText(s) {
     if (!isEn || !s) return s;
     const trimmed = s.trim();
     if (!trimmed) return s;
+    if (s === "按住 ") return "Hold ";
     if (DICT[trimmed]) return s.replace(trimmed, DICT[trimmed]);
     if (!/[\u4e00-\u9fff]/.test(trimmed)) return s;
     const demo = trimmed.match(/^(握法|左转|右转|加速|刹车) · (中位|目标姿势|从中位开始|倾斜|稳住|回正|回到中位)$/);
@@ -441,6 +639,41 @@
       .replace(/^连接\s*P(\d+)$/, "Connect P$1")
       .replace(/^测试\s*P(\d+)$/, "Test P$1")
       .replace(/^第\s*(\d+)\s*只手柄$/, "Pad $1")
+      .replace(/^(\d+) 款车型$/, "$1 cars")
+      .replace(/^车手 (\d+)$/, "Driver $1")
+      .replace(/^(.+?) · 使用$/, (_,item)=>(DICT[item]||item)+" · Use")
+      .replace(/^差前一名 ([\d.]+) 秒$/, "$1 s behind the car ahead")
+      .replace(/^冠军！领先第二名 ([\d.]+) 秒$/, "Winner! $1 s clear of second")
+      .replace(/^灯塔海岸 · 三圈完赛　最快单圈 (.+)$/, "Lighthouse Coast · three laps · best lap $1")
+      .replace(/^全程平均油门 (\d+)%　峰值油门 (\d+)%　油门 ≥80% ([\d.]+) 秒　路肩减速 ([\d.]+) 秒$/, "Average throttle $1% · peak $2% · $3 s above 80% · $4 s on kerbs")
+      .replace(/^第 (\d+) 名冲线$/, "Finished P$1")
+      .replace(/^第 (\d+) 名$/, "P$1")
+      .replace(/^新手教学 (\d+) \/ (\d+)$/, "Lesson $1 / $2")
+      .replace(/^转向　(✓ 左转|左转待试)　(✓ 右转|右转待试)$/, (_,left,right)=>"Steering　"+(left[0]==="✓"?"✓ left":"left to try")+"　"+(right[0]==="✓"?"✓ right":"right to try"))
+      .replace(/^控速　(✓ 加速|加速待试)　(✓ 减速|减速待试)$/, (_,gas,brake)=>"Speed　"+(gas[0]==="✓"?"✓ throttle":"throttle to try")+"　"+(brake[0]==="✓"?"✓ brake":"brake to try"))
+      .replace(/^练习 (\d+) 秒，路肩时间 (\d+)%，转向打满 (\d+)%。$/, "$1 s of practice · $2% on kerbs · $3% at full lock")
+      .replace(/^(\d)\/3 圈$/, "Lap $1/3")
+      .replace(/^第 (\d+) 圈$/, "Lap $1")
+      .replace(/^(\d+) 米$/, "$1 m")
+      .replace(/^(\d+) 台$/, "$1 cars")
+      .replace(/^([\d.]+) 秒$/, "$1 s")
+      .replace(/^(\d+) \/ (\d+) 位已准备$/, "$1 of $2 ready")
+      .replace(/^获得(.+)$/, (_,item)=>(DICT[item]||item)+" ready")
+      .replace(/^(?:你有|拿到)「(.+?)」[：，](.+)$/, (_,item,how)=>(DICT[item]||item)+" ready. "+({"按空格使用":"Press Space to use it","点右下角道具按钮":"Tap the item button","按底边最左边的键使用":"Press the leftmost key","按下键使用":"Press the lower key"}[how]||how))
+      .replace(/^(直行|左转 \d+%|右转 \d+%)　·　(自动巡航|加速 \d+%|刹车 \d+%)( · 路肩减速)?$/, (_,turn,pace,kerb)=>turn.replace("直行","Straight").replace("左转","Left").replace("右转","Right")+"　·　"+pace.replace("自动巡航","Cruising").replace("加速","Throttle").replace("刹车","Brake")+(kerb?" · On the kerb":""))
+      .replace(/^(.+手柄) · 等待体感$/, (_,pad)=>(DICT[pad]||pad)+" · waiting for motion")
+      .replace(/^(\d)P · 第 (\d) 名$/, "$1P · P$2")
+      .replace(/^(← → 换|左右换)(车型|车漆|配件) · (回车|中键)确定$/, (_,keys,what,ok)=>(keys[0]==="←"?"← →":"L / R")+" change "+({"车型":"car","车漆":"paint","配件":"kit"}[what])+" · "+(ok==="回车"?"Enter":"Middle key")+" to confirm")
+      .replace(/^(?:练习完成 · )?(↑ ↓ 选项目 · |左右选项目 · )?(回车|中键)(车型|车漆|配件|练习模式|准备|取消准备|开始比赛|确定)$/, (_,move,ok,what)=>(move?(move[0]==="↑"?"↑ ↓ move":"L / R move")+" · ":"")+(ok==="回车"?"Enter":"Middle key")+": "+({"车型":"car","车漆":"paint","配件":"kit","练习模式":"practice","准备":"ready","取消准备":"not ready","开始比赛":"start","确定":"select"}[what]))
+      .replace(/^中键选择 (\d)P 空位$/, "Middle key: open seat $1P")
+      .replace(/^(\dP(?: \/ \dP)*) 选中了这个空位$/, "$1 is pointing here")
+      .replace(/^中键重连 (.+)$/, "Middle key: reconnect $1")
+      .replace(/^重连 (.+)$/, "Reconnect $1")
+      .replace(/^还剩? ?(\d+) 米$/, "$1 m to go")
+      .replace(/^最近的补给箱还有 (\d+) 米$/, "Nearest crate: $1 m")
+      .replace(/^(.+) · (.+)$/, (all,a,b)=>DICT[a]&&DICT[b]?DICT[a]+" · "+DICT[b]:all)
+      .replace(/^(\d+) 位车手已连接$/, "$1 drivers connected")
+      .replace(/^(\d)P 手柄连接中断。重新连接后按中键继续。$/, "$1P lost its controller. Reconnect, then press the middle key.")
       .replace(/^跳过测试，连接下一只\s*P(\d+)$/, "Skip & Pair P$1")
       .replace(/^连接下一只手柄\s*P(\d+)$/, "Pair Next Pad P$1")
       .replace(/^(\d+)\s*只手柄已就绪$/, "$1 Pad(s) Ready")
@@ -522,10 +755,10 @@
     "中键确认": "MID: CONFIRM", "中键选车": "MID: SELECT CAR", "中键继续": "MID: RESUME",
     "教学": "TUTORIAL", "回库": "GARAGE", "再跑": "RACE AGAIN", "报告": "REPORT", "调校": "TUNING", "声音": "SOUND",
     "手柄": "CONTROLLER", "结束": "END PRACTICE", "继续": "RESUME", "确认": "SELECT",
-    "潮汐 GT": "TIDE GT", "极光 V8": "AURORA V8", "珊瑚敞篷": "CORAL SPYDER", "雷霆 RS": "THUNDER RS", "蔚蓝 EV": "AZURE EV",
-    "法国蓝": "COBALT BLUE", "竞速红": "RACING RED", "赛道黄": "TRACK YELLOW", "钛银": "TITANIUM", "青绿": "LAGOON TEAL",
+    "潮汐 F07": "TIDE F-07", "极光 LP8": "AURORA LP-8", "珊瑚 67": "CORAL 67", "雷霆 RS": "THUNDER RS", "蔚蓝 E9": "AZURE E-9",
+    "钴蓝": "COBALT BLUE", "竞速红": "RACING RED", "赛道黄": "TRACK YELLOW", "钛银": "TITANIUM", "青绿": "LAGOON TEAL",
     "珍珠白": "PEARL WHITE", "珊瑚橙": "CORAL ORANGE", "兰花紫": "ORCHID PURPLE",
-    "原厂套件": "STOCK KIT", "竞速尾翼": "RACE WING", "拉力灯架": "RALLY LIGHTS"
+    "标准空力": "STOCK AERO", "高下压尾翼": "HIGH DOWNFORCE", "夜战灯组": "NIGHT LAMPS"
   };
   // After a seat tag such as "P1 " or "2P ".
   const LCD_SEAT_EN = {
@@ -535,7 +768,7 @@
     "挥拍测试": "SWING TEST", "挥拍练习": "SWING DRILL", "潮汐羽球": "BADMINTON", "你赢了": "YOU WIN", "你输了": "YOU LOSE",
     "你得分": "POINT!", "对手得分": "FOE SCORES"
   };
-  const LCD_ITEMS = { "加速": "BOOST", "护盾": "SHIELD", "龟壳": "SHELL", "油渍": "OIL", "无敌": "STAR" };
+  const LCD_ITEMS = { "加速": "BOOST", "飞盘": "DISC", "浮标": "BUOY" };
   const LCD_WIDGET_EN = {
     "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|右|左": "ITEM|R >|< L", "三键朝下": "KEYS DOWN!",
     "上|确认|下": "PREV|OK|NEXT", "-|保存|-": "-|SAVE|-"

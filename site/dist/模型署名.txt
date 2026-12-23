@@ -1,12 +1,12 @@
 潮汐体感俱乐部 · 原创车型说明
 
-潮汐 GT（Tide GT）
-极光 V8（Aurora V8）
-珊瑚敞篷（Coral Spyder）
+潮汐 F07（Tide F-07）
+极光 LP8（Aurora LP-8）
+珊瑚 67（Coral 67）
 雷霆 RS（Thunder RS）
-蔚蓝 EV（Azure EV）
+蔚蓝 E9（Azure E-9）
 
-以上五款车型均为 FoloToy 潮汐体感俱乐部为本游戏原创设计。车身、座舱、灯组、轮毂、尾翼和拉力灯架由 models/original-cars.js 在运行时参数化生成，未使用任何第三方车辆模型、贴图或品牌标识，也不对应任何真实车型。
+以上五款车型均为 FoloToy 潮汐体感俱乐部为本游戏原创设计。车身、座舱、灯组、轮毂、悬挂、尾翼和夜战灯组由 models/ 下的 car-*.js 在运行时参数化生成，除 FoloToy 与 AI PASSPORT 外，车身与赛道上的赞助商名均为虚构，未使用任何第三方车辆模型、贴图或品牌标识，也不对应任何真实车型。
 车型卡由同一车库程序渲染。
 
 棚内环境光
@@ -24,3 +24,8 @@ Alps Field · Andreas Mischok · 岩壁与林带摄影
 https://polyhaven.com/a/alps_field
 许可 CC0 1.0 Universal，https://creativecommons.org/publicdomain/zero/1.0/
 本游戏对摄影纹理进行了降采样、调色和游戏内重投影。港镇、灯塔、帆船、拱廊、看台、地形、植被和水面为本作的游戏场景。赛段预览图片直接来自同一赛车渲染器。
+
+界面字体
+Barlow Condensed · The Barlow Project Authors
+https://github.com/jpt/barlow
+SIL Open Font License 1.1 · 全文见 fonts/OFL.txt

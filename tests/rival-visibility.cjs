@@ -20,14 +20,16 @@ const cellKey=(x,z)=>(x+512)*1024+z+512;
 // opaque road, barriers, buildings, terrain and bridges use the playable meshes.
 function scenerySightlines(){
   const scene=new T.Scene();
-  load('scenery/terrain.js').BayTerrain.add(scene,track);
-  load('scenery/landmarks.js').BayLandmarks.add(scene,track);
-  const drawing=new Proxy({createLinearGradient:()=>({addColorStop(){}})},{get:(o,k)=>o[k]||(()=>{})});
+  const drawing=new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+    measureText:text=>({width:text.length*8}),getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+    createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]||(()=>{})});
   const mockDocument={createElement:()=>({getContext:()=>drawing})};
   const textureClass=class {load(){return new T.Texture();}};
   const renderer={capabilities:{getMaxAnisotropy:()=>1}};
-  load('scenery/road.js',{THREE:{...T,TextureLoader:textureClass},
-    document:mockDocument,BayRoadTextures:{}}).BayRoad.add(scene,track,renderer);
+  const shared={window:{},THREE:{...T,TextureLoader:textureClass},document:mockDocument,BayRoadTextures:{}};
+  for(const file of ['storm','road','foliage','terrain','trackside','landmarks'])load('scenery/'+file+'.js',shared);
+  const {BayTerrain,BayLandmarks,BayRoad,BayTrackside}=shared.window;
+  BayTerrain.add(scene,track);BayLandmarks.add(scene,track);BayRoad.add(scene,track,renderer);BayTrackside.add(scene,track,renderer);
   scene.updateMatrixWorld(true);
   const cells=new Map();
   scene.traverse(mesh=>{

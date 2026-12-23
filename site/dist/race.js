@@ -1,4 +1,4 @@
-(async () => {
+(() => {
   'use strict';
   const gameClock = window.MotionRuntime || window;
   const $=id=>document.getElementById(id), catalog=GarageCars;
@@ -15,14 +15,25 @@
   const audio=new BayRaceAudio();
   let previewTimer=null;
   audio.setMix(config);
-  const meshVersion=4;
+  const meshVersion=6;
   function save(){try{localStorage.setItem('tideline.garage.v1',JSON.stringify({...config,builds,meshVersion}));}catch(e){}}
-  await catalog.ready;
   const stand=new BayView.Stand($('display-car')),course=new BayView.Course($('world'));
-  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0;
+  // The panels lie over the scene, so the car is framed in what they leave free.
+  const opening=document.querySelector('.stage-window');
+  stand.window=()=>{
+    const a=opening.getBoundingClientRect(),b=stand.canvas.getBoundingClientRect();
+    return a.width>40&&a.height>40?{x:(a.left-b.left)/b.width,y:(a.top-b.top)/b.height,w:a.width/b.width,h:a.height/b.height}:null;
+  };
+  stand.asleep=()=>!!race||$('sheet').open||document.hidden;
+  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0, struck=0, stunned=false, entrants=[];
   // Build the race scene while the player browses the garage, so 开始比赛 responds instantly.
   const idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
-  idle(()=>{if(!race)course.prepare();},{timeout:4000});
+  catalog.ready.then(()=>course.ahead(window.requestIdleCallback||(f=>setTimeout(f,16)),()=>!!race||document.hidden,()=>$('sheet').open));stand.busy=()=>!course.built;
+  // Then the cars the player is likely to look at next: this one's other kits, and the rest of the line-up.
+  const forge=build=>{
+    if(navigator.deviceMemory<4)return;
+    catalog.prepare?.([...catalog.accessories.map(k=>[build.model,1,k.id]),...catalog.models.map(m=>[m.id,1,builds[m.id]?.kit||'stock']),...catalog.models.map(m=>[m.id,1,'stock'])]);
+  };
   // Opening an AudioContext costs ~100 ms; do it after the first garage gesture, not on 开始比赛.
   const warmAudio=()=>{removeEventListener('pointerdown',warmAudio,true);removeEventListener('keydown',warmAudio,true);idle(()=>audio.unlock(),{timeout:1500});};
   addEventListener('pointerdown',warmAudio,true);addEventListener('keydown',warmAudio,true);
@@ -61,36 +72,61 @@
     angleButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.angle===side)));
   }
   let garagePad=null;
+  const tintCard=(id,paint)=>cards.get(id).parentNode.style.setProperty('--paint',catalog.paints.find(p=>p.id===paint).color);
+  // The picture on the card takes a few frames' worth of work, so it follows once the click has been answered.
+  let cardDue=0,cardOwed=false;
   function syncCard(){
+    if(!cardDue)cardDue=setTimeout(async()=>{await stand.ready();cardDue=0;cardOwed=!!race;if(!race){printCard();save();}},180);
+  }
+  function printCard(){
     if(garagePad?.draft)return;
     const img=cards.get(config.model);
-    img.src=stand.thumbnail();
-    builds[config.model].thumb=img.src;
+    img.src=stand.thumbnail();tintCard(config.model,config.paint);
+    Object.assign(builds[config.model],{thumb:img.src,stale:false});
   }
-  function setAngle(side){stand.face(side);markView(side);}
+  function setAngle(side,glide=false){stand.face(side,glide);markView(side);}
   stand.onRotate=()=>markView(null);
-  stand.onRest=()=>{syncCard();save();};
+  let shownView=null;
+  stand.onTurn=view=>{if(view!==shownView){shownView=view;markView(view);}};
+  const heavy=catalog.models.map(m=>m.mass),lightest=Math.min(...heavy),span=Math.max(...heavy)-lightest;
+  function facts(model){
+    const list=$('car-facts');list.replaceChildren();
+    const line=(name,value)=>{
+      const row=document.createElement('div'),term=document.createElement('dt'),detail=document.createElement('dd');
+      term.textContent=name;detail.append(value);row.append(term,detail);list.append(row);
+    };
+    line('动力',model.power);line('车身',model.body);
+    const pips=document.createElement('span'),level=1+Math.round((model.mass-lightest)/span*4);
+    pips.className='mass-pips';pips.setAttribute('role','img');pips.setAttribute('aria-label',level+' / 5');
+    for(let i=0;i<5;i++){const pip=document.createElement('i');if(i<level)pip.className='on';pips.append(pip);}
+    line('抗撞',pips);
+  }
   function showBuild(build,side){
-    const model=catalog.models.find(o=>o.id===build.model);
+    const model=catalog.models.find(o=>o.id===build.model),plate=document.querySelector('.studio-name');
+    if($('model-en').textContent!==model.line){
+      facts(model);plate.classList.remove('swap');void plate.offsetWidth;plate.classList.add('swap');
+    }
     setText('car-name',model.name);setText('class-tag',model.type);setText('model-en',model.line);
     setText('maker',model.make);setText('paint-name',catalog.paints.find(p=>p.id===build.paint).name);
     for(const [id,value] of [['paints',build.paint],['kits',build.kit],['model-cards',build.model]])
       for(const b of $(id).children)b.setAttribute('aria-pressed',String(b.dataset.id===value));
-    stand.set(build);
+    stand.set(build);idle(()=>forge(build),{timeout:2500});
     if(side)setAngle(side);
   }
   function renderConfig(side){
     if(garagePad){garagePad.draft=null;garagePad.notice='';garagePad.draw();}
-    builds[config.model]={paint:config.paint,kit:config.kit};
+    const was=builds[config.model],stock=config.paint===catalog.models.find(m=>m.id===config.model).paint&&config.kit==='stock';
+    const stale=was.stale||was.paint!==config.paint||was.kit!==config.kit||!was.thumb&&!stock;
+    builds[config.model]={paint:config.paint,kit:config.kit,thumb:stale?null:was.thumb,stale};
     showBuild(config,side);
     // The card always shows this exact build, including its newly installed parts.
-    syncCard();
+    if(stale)syncCard();
     save();
   }
   for(const entry of catalog.models){
-    const b=document.createElement('button');b.type='button';b.className='car-card';b.dataset.id=entry.id;
+    const b=document.createElement('button');b.type='button';b.className='car-card';b.dataset.id=entry.id;b.dataset.no=entry.no;
     const image=document.createElement('img');image.alt='';
-    image.src=builds[entry.id].thumb||snapshots[entry.id]||'thumbnails/'+entry.id+'.webp';b.append(image);cards.set(entry.id,image);
+    image.src=builds[entry.id].thumb||snapshots[entry.id]||'showroom/'+entry.id+'.webp';b.append(image);cards.set(entry.id,image);tintCard(entry.id,builds[entry.id].paint);
     const name=document.createElement('span');name.textContent=entry.name;b.append(name);
     b.onclick=()=>{config.model=entry.id;config.paint=builds[entry.id].paint;config.kit=builds[entry.id].kit;renderConfig('front');};
     $('model-cards').append(b);
@@ -105,9 +141,9 @@
     const b=document.createElement('button');b.type='button';b.textContent=entry.name;b.dataset.id=entry.id;
     b.onclick=()=>{if(garagePad?.draft)Object.assign(config,garagePad.draft);config.kit=entry.id;renderConfig(entry.id==='wing'?'rear':'front');};$('kits').append(b);
   }
-  angleButtons.forEach(b=>b.onclick=()=>{setAngle(b.dataset.angle);syncCard();save();});
+  angleButtons.forEach(b=>b.onclick=()=>setAngle(b.dataset.angle,true));
   garagePad=new GaragePad({root:$('garage-pad'),config,lists,builds,show:showBuild,commit:renderConfig,start:askStart,sync:syncPad});
-  renderConfig('front');BayView.map($('route'),course.track);
+  renderConfig('front');BayView.map($('route'),course.track);stand.wake();
   new ResizeObserver(()=>stand.draw()).observe($('display-car'));
   function dialog(kind,title){
     if(garagePad.draft)garagePad.cancel();
@@ -129,7 +165,7 @@
     if(lcd)b.dataset.padLcd=lcd;
     parent.append(b);return b;
   }
-  function closeDialog(){if(sheetKind==='grid')startingGrid.close();delete sheet.dataset.screen;if(sheetKind==='sound')stopPreview();if(sheetKind==='test')tester.stop();if(sheetKind==='school')school.stop();sheetKind='';padAction=null;if(sheet.open)sheet.close();syncPad();}
+  function closeDialog(){if(sheetKind==='grid')startingGrid.close();delete sheet.dataset.screen;if(sheetKind==='sound')stopPreview();if(sheetKind==='test')tester.stop();if(sheetKind==='school')school.stop();sheetKind='';padAction=null;if(sheet.open)sheet.close();syncPad();if(!race)stand.wake();}
   function dismiss(){if(paused&&practiceComplete)practiceEnd();else if(paused)pauseSheet();else if(race&&race.phase==='finished')done();else closeDialog();}
   $('close').onclick=dismiss;
   sheet.addEventListener('cancel',e=>{e.preventDefault();if(!['pause','finish','practice-end'].includes(sheetKind))dismiss();});
@@ -344,23 +380,18 @@
   function joined(){return pads.filter(p=>p.ready);}
   function nextPad(){return pads.find(p=>!p.device&&!p.retryDevice&&p.phase!=='connecting');}
   function numberOf(p){return p.slot+1;}
-  let previewStand;
+  // Every seat shows the model that will race, photographed in the same pit box.
   const gridThumbs=new Map();
   function gridThumbnail(build,seat){
-    const key=[build.model,build.paint,build.kit,seat].join('/');
+    const key=[build.model,build.paint,build.kit,stand.r?'':seat].join('/');
     if(!gridThumbs.has(key)){
-      const model=lists.model.find(m=>m.id===build.model);
-      if(build.kit==='stock'&&build.paint===model.paint)gridThumbs.set(key,snapshots[model.id]||'thumbnails/'+model.id+'.webp');
-      else{
-        previewStand||=new BayView.Stand(document.createElement('canvas'));
-        previewStand.set(build,seat);previewStand.face(build.kit==='wing'?'rear':'front');
-        gridThumbs.set(key,previewStand.thumbnail());
-      }
+      if(gridThumbs.size>60)gridThumbs.delete(gridThumbs.keys().next().value);
+      gridThumbs.set(key,stand.portrait(build,seat,build.kit==='wing'?'rear':'front'));
     }
     return gridThumbs.get(key);
   }
-  startingGrid=new BayStartingGrid({pads,lists,voiceOn:()=>config.effects,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,
-    launch:crew=>start('race',crew)});
+  startingGrid=new BayStartingGrid({pads,lists,voiceOn:()=>config.effects,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,track:course.track,
+    forge:builds=>catalog.prepare?.(builds.map(b=>[b.model,BayView.detail(builds.length),b.kit])),launch:crew=>start('race',crew)});
   const tester=new PadCheck();
   const school=new DrivingSchool({pad,body,voiceOn:()=>config.effects,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
     practice:()=>start('practice'),tutorial:()=>start('tutorial'),start:()=>start('race'),pauseSheet,isPaused:()=>paused,
@@ -454,7 +485,7 @@
         if(car.finishTime!==null)lines=[id+' 冲线','第 '+rank+' / 6 名',timeText(car.finishTime)];
         else if(paused)lines=[id+' 暂停','已暂停','中键继续'];
         else if(race.phase==='countdown')lines=[id+' 准备发车',String(Math.ceil(race.countdown)),link.inverted?'三键朝下横握':'保持方向'];
-        else{const itemNames={boost:'加速',shield:'护盾',shell:'龟壳',oil:'油渍',star:'无敌'};lines=[id+' '+lap+'/3圈 第'+rank+'名',Math.round(car.speed*3.6)+' 公里/时',car.item?'道具：'+(itemNames[car.item]||car.item):'拾取道具箱'];}
+        else{const itemNames={boost:'加速',disc:'飞盘',buoy:'浮标'};lines=[id+' '+lap+'/3圈 第'+rank+'名',Math.round(car.speed*3.6)+' 公里/时',car.item?'道具：'+(itemNames[car.item]||car.item):'拾取道具箱'];}
         if(tutorialMode&&!paused&&!practiceComplete)lines=coach.lcd();
         else if(practice&&!paused)lines=[id+' 自由练习',Math.max(0,20-Math.floor(race.time))+' 秒','倾斜控制方向'];
         if(practiceComplete)lines=[id+' 练习完成','已完成','中键发车'];
@@ -608,7 +639,7 @@
     if(link.canWidgets&&link.dual)button(row,'小屏画面倒了？翻转方向',()=>{
       padRotation=padRotation===1?3:1;try{localStorage.setItem('tideline.pad.rotation',String(padRotation));}catch(e){}syncWidgets();
     });
-    button(row,paused?'返回暂停菜单':'完成测试',()=>{if(link.ready)link.tested=true;afterSetup();},true);
+    button(row,paused?'返回暂停菜单':'完成测试',()=>{if(link.ready)link.tested=true;afterSetup();},link.ready);
     firmwareLinks('恢复默认固件');
   }
   $('test-pad').onclick=()=>openTest(pad);
@@ -634,7 +665,7 @@
     figure.className='venue-preview';nav.className='venue-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','赛段');
     figure.append(img,nav);body.append(figure);
     const show=(id,name)=>{
-      img.src=window.BayVenueImages?.[id]||'scenery/views/'+id+'.jpg';img.alt=name+'赛段实景';
+      img.src=window.BayVenueImages?.[id]||'scenery/night/'+id+'.jpg';img.alt=name+'赛段实景';
       for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.id===id));
     };
     for(const [id,name] of shots){
@@ -676,7 +707,7 @@
       stopPreview();
       if(!await audio.unlock()){if(play.isConnected)play.textContent='声音设备未就绪';return;}
       if(!play.isConnected||sheetKind!=='sound'||!config.effects)return;
-      stopPreview();audio.setMix({...config,music:false});audio.start();
+      stopPreview();audio.voice=config.model;audio.setMix({...config,music:false});audio.start();
       const began=performance.now();play.textContent='正在试听…';
       previewTimer=gameClock.setInterval(()=>{
         const elapsed=(performance.now()-began)/1000;
@@ -689,16 +720,15 @@
   $('sound-settings').onclick=soundSettings;
   function clearInput(){keys.clear();fingers.clear();pedals.clear();for(const link of pads)link.ignoreHeld=!!link.held;}
   function useItem(i=0){if(race&&!paused&&race.use(i)){if(stats&&i===0)stats.tried.item=true;audio.tone(525,.08);hud();syncPad();}}
+  const TOP=62;
   function hud(){
     setText('laps',tutorialMode?'教学':practice?Math.max(0,20-Math.floor(race.time))+' 秒':race.lap+' / 3');setText('timer',timeText(race.time));setText('place',String(race.rank));
-    if(!practice){
-      const opponents=race.cars.slice(1),lead=Math.max(...opponents.map(car=>car.d));
-      const gap=Math.round(Math.abs(lead-race.player.d));
-      const caption=race.rank===1?'领先 '+gap+' 米':opponents.some(car=>car.finishTime!==null)?'头车已冲线':'距头车 '+gap+' 米';
-      setText('race-gap',caption);
+    if(!practice&&race.playerCount===1&&BayBoard.live($('standings'),race,0,entrants,performance.now())){
+      const place=document.querySelector('.place');place.classList.remove('gain');void place.offsetWidth;place.classList.add('gain');
     }
     setText('speed', String(Math.round(race.player.speed*3.6)));setText('item',race.item?BayRace.items[race.item]+' · 使用':'道具空槽');
-    $('item').classList.toggle('loaded',!!race.item);$('item').disabled=!race.item||race.phase!=='running';
+    $('item').classList.toggle('loaded',!!race.item);$('item').dataset.item=race.item||'';$('race').style.setProperty('--v',(race.player.speed/TOP).toFixed(3));$('item').disabled=!race.item||race.phase!=='running';
+    $('race').dataset.phase=race.phase;
     const count=race.phase==='countdown'?String(Math.max(1,Math.ceil(race.countdown))):performance.now()<goUntil?'GO!':'';
     if($('signal').textContent!==count){
       // Restart the pop animation on every new number.
@@ -714,8 +744,9 @@
     if(race.playerCount===1)BayView.map($('map'),course.track,race,course.rivalColors);
     BaySplit.update($('race'),race,course.rivalColors);
   }
+  // Out of sight as well as out of reach: its glass panels would still be blended behind every race frame.
   function lobbyInert(value){
-    for(const el of document.querySelectorAll('.mast,#garage,#lobby-footer'))el.inert=value;
+    for(const el of document.querySelectorAll('.mast,#garage,#lobby-footer')){el.inert=value;el.style.visibility=value?'hidden':'';}
   }
   function openGrid(training=false){
     if(race)leave();
@@ -736,17 +767,14 @@
     window.MotionGames?.recordPlay?.();
     racePads=crew||[school.ui.pad?.ready?school.ui.pad:pad];
     pad=racePads[0];
-    closeDialog();clearInput();audio.unlock();audio.start();gameClock.cancelAnimationFrame(frame);
+    closeDialog();clearInput();audio.voice=(crew?.[0]?.build||config).model;audio.unlock();audio.start();gameClock.cancelAnimationFrame(frame);
     tutorialMode=kind==='tutorial';practice=kind==='practice'||tutorialMode;tutorialDone=false;practiceComplete=false;paused=false;lobbyInert(true);prevCars=null;goUntil=0;
     if(kind==='race'||kind==='tutorial'){BayDrivers.control(pad).seen=true;BayDrivers.save();}
-    $('race').classList.remove('boosting','pad-stale');
+    $('race').classList.remove('boosting','pad-stale','pad-on');
     const entries=crew?crew.map(link=>({...link.build})):[config];
-    // Arcade contact weights; these only influence how much each car moves on impact.
-    const contactMass={'tide-gt':1580,'aurora-v8':1480,'coral-spyder':1380,'thunder-rs':1510,'azure-ev':1740};
-    const masses=Array.from({length:6},(_,i)=>{
-      const model=entries[i]?.model||catalog.models[(i-entries.length)%catalog.models.length].id;
-      return contactMass[model]||1550;
-    });
+    const field=entries.map(entry=>catalog.models.find(model=>model.id===entry.model)||catalog.models[0]);
+    field.push(...BayView.rivalModels(field.map(model=>model.id),6-field.length));
+    const masses=field.map(model=>model.mass);
     race=new BayRace.Race(course.track,{players:racePads.length,masses,assist:BayDrivers.current().assist,pace:BayDrivers.current().pace});stats=new DriveRun();
     race.seatIds=racePads.map(link=>link.slot);
     if(practice){race.cars.splice(1);race.countdown=1;}
@@ -758,8 +786,10 @@
       if(n<3)tips={};
     }
     $('race').hidden=false;document.body.style.overflow='hidden';$('practice-tools').hidden=!practice||tutorialMode;$('coach').hidden=!tutorialMode;
-    document.querySelector('.place').hidden=practice;setText('lap-label',tutorialMode?'新手':practice?'单车练习':'圈数');
-    $('pause').focus();course.start(race,config,entries);hud();syncPad();
+    document.querySelector('.place').hidden=$('standings').hidden=practice;document.querySelector('.place').classList.remove('gain');setText('lap-label',tutorialMode?'新手':practice?'单车练习':'圈数');
+    $('pause').focus();course.start(race,config,entries);
+    entrants=field.map((model,i)=>({name:model.name,color:i<racePads.length?BayView.playerColors[racePads[i].slot]:course.rivalColors?.[i-1]||'#a7b6c0'}));
+    $('race').classList.toggle('lit',!!course.lens);hud();syncPad();
     accumulator=0;lastTime=performance.now();lastHud=screenTime=0;frame=gameClock.requestAnimationFrame(loop);audio.tone(360,.08);
   }
   function saveReport(){
@@ -781,7 +811,7 @@
   function tutorialEnd(completed){
     if(!race)return;
     if(completed!==undefined)tutorialDone=completed;
-    audio.stop();practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();$('coach').hidden=true;
+    audio.settle();if(tutorialDone)audio.flourish(false);practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();$('coach').hidden=true;
     dialog('practice-end',tutorialDone?'教学完成 🏁':'新手教学');syncPad();
     if(tutorialDone)para('转向、控速、道具你都试过了。');
     para('三圈定胜负。弯前收油，出弯加速。');
@@ -792,7 +822,7 @@
   function practiceEnd(){
     if(!practice||!race)return;
     if(tutorialMode){tutorialEnd();return;}
-    audio.stop();practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();BayDrivers.control(pad).seen=true;BayDrivers.save();dialog('practice-end','练习小结');syncPad();
+    audio.settle();practiceComplete=true;paused=true;gameClock.cancelAnimationFrame(frame);clearInput();BayDrivers.control(pad).seen=true;BayDrivers.save();dialog('practice-end','练习小结');syncPad();
     const report=saveReport();
     const t=stats.tried;
     para('转向　'+(t.left?'✓ 左转':'左转待试')+'　'+(t.right?'✓ 右转':'右转待试'));
@@ -807,11 +837,14 @@
   }
   $('finish-practice').onclick=practiceEnd;
   function done(){
-    audio.stop();audio.tone(800,.32);syncPad();dialog('finish','第 '+race.rank+' 名冲线');
+    audio.settle();audio.flourish(race.rank===1||race.playerCount>1);syncPad();dialog('finish','第 '+race.rank+' 名冲线');
     if(race.playerCount>1){
       body.querySelector('h2').textContent='全员冲线';
-      const order=racePads.map((_,i)=>i).sort((a,b)=>race.rankOf(a)-race.rankOf(b));
-      for(const i of order){
+      for(const {i,time:clock,timed} of BayBoard.classify(race)){
+        if(i>=racePads.length){
+          const r=BayBoard.line('div');r.row.className='crew-rival';r.row.style.setProperty('--chip',entrants[i].color);
+          r.rank.textContent=race.rankOf(i);r.name.textContent=entrants[i].name;r.gap.textContent=(timed?'':'≈ ')+timeText(clock);body.append(r.row);continue;
+        }
         const row=document.createElement('div'),who=document.createElement('b'),time=document.createElement('span');
         row.className='crew-result';row.style.setProperty('--seat',BayView.playerColors[racePads[i].slot]);
         who.textContent=seatName(racePads[i])+' · 第 '+race.rankOf(i)+' 名';time.textContent=timeText(race.cars[i].finishTime);
@@ -819,15 +852,19 @@
       }
       const row=actions();button(row,'再跑一场',()=>start('race'),true,'再跑');button(row,'返回车库',leave,false,'回库');return;
     }
+    const rank=document.createElement('div'),field=document.createElement('span');
+    rank.className='result-rank';rank.dataset.rank=race.rank;rank.setAttribute('aria-hidden','true');field.textContent='/ '+race.cars.length;rank.append(String(race.rank),field);body.prepend(rank);
     const time=para(timeText(race.time));time.className='result-time';
-    const splits=[0,...race.splitTimes,race.time];
-    const best=Math.min(...splits.slice(1).map((v,i)=>v-splits[i]));
-    para('灯塔海岸 · 三圈完赛　最快单圈 '+timeText(best));
-    if(race.rank>1)para('距冠军 '+stats.finishGap(race).toFixed(2)+' 秒');
-    para(stats.pedalSummary()).className='race-result-data';
-    if(stats.maxGas<.025)para(stats.withPad===0?'本场主要以自动巡航行驶。用手柄时先在车库连接，看到「双轴手柄」再将 USB-C 上边向前压。键盘按 ↑ 加速。':'本场油门峰值不足 3%。可以在「测试手柄」中将 USB-C 上边向前压，核对加速读数。');
-    else if(stats.roadDragTime>stats.seconds*.18)para('超过六分之一的比赛时间受到路肩减速，出弯回到路中再加油更容易追近。');
-    const report=saveReport();const row=actions();button(row,'再跑一场',()=>start('race'),true,'再跑');button(row,'返回车库',leave,false,'回库');if(report)button(row,'查看调试摘要',()=>school.report(report),false,'报告');
+    const table=BayBoard.classify(race),own=race.rank-1;
+    para(own?'差前一名 '+(table[own].time-table[own-1].time).toFixed(2)+' 秒':'冠军！领先第二名 '+(table[1].time-table[0].time).toFixed(2)+' 秒').className='result-note';
+    const splits=[0,...race.splitTimes,race.time],laps=splits.slice(1).map((v,i)=>v-splits[i]);
+    const best=Math.min(...laps.filter(v=>v>0)),card=document.createElement('div');card.className='result-laps';
+    laps.forEach((v,i)=>{const cell=document.createElement('div'),name=document.createElement('span'),value=document.createElement('b');name.textContent='第 '+(i+1)+' 圈';value.textContent=v>0?timeText(v):'--:--.--';if(v===best)cell.className='best';cell.append(name,value);card.append(cell);});
+    body.append(card,BayBoard.table(race,entrants,0,timeText));
+    const advice=stats.maxGas<.025?(stats.withPad===0?'本场主要以自动巡航行驶。用手柄时先在车库连接，看到「双轴手柄」再将 USB-C 上边向前压。键盘按 ↑ 加速。':'本场油门峰值不足 3%。可以在「测试手柄」中将 USB-C 上边向前压，核对加速读数。')
+      :stats.roadDragTime>stats.seconds*.18?'超过六分之一的比赛时间受到路肩减速，出弯回到路中再加油更容易追近。':'';
+    if(advice)para(advice).className='result-advice';
+    saveReport();const row=actions();button(row,'再跑一场',()=>start('race'),true,'再跑');button(row,'返回车库',leave,false,'回库');
   }
   function loop(now){
     if(!race||paused)return;
@@ -854,8 +891,8 @@
     if(tutorialMode&&race.phase==='running'&&simulated&&coach.update(simulated,race,{steer:input,gas,source:inputSource()})==='finished'){tutorialEnd(true);return;}
     if(tips&&race.phase==='running'){
       const p=race.player;
-      if(!tips.start&&race.time>1.4&&race.item){tips.start=true;race.say('你有「'+BayRace.items[race.item]+'」：'+useHint(),3.4);}
-      else if(!tips.item&&!oldItem&&race.item&&race.time>2){tips.item=true;race.say('拿到「'+BayRace.items[race.item]+'」，'+useHint(),3);}
+      if(!tips.start&&race.time>1.4&&race.item){tips.start=true;race.say('你有「'+BayRace.items[race.item]+'」：'+useHint(),2.6);}
+      else if(!tips.item&&!oldItem&&race.item&&race.time>2){tips.item=true;race.say('拿到「'+BayRace.items[race.item]+'」，'+useHint(),2.2);}
       if(tips.kerb!==-1){
         tips.kerb=p.edgeLoad>.35?(tips.kerb||0)+simulated:0;
         if(tips.kerb>.5){tips.kerb=-1;race.say('压到路肩会减速，回到灰色路面',2.6);}
@@ -863,7 +900,18 @@
       if(!tips.last&&race.lap===3){tips.last=true;race.say('最后一圈！',1.8);}
     }
     const car=race.player;
-    audio.update({speed:car.speed,steer:car.steer,throttle:car.throttle,boost:car.boost>0,running:race.phase==='running'});
+    let near=0,side=0;
+    for(const other of race.cars){
+      if(other===car||other.finishTime!=null)continue;
+      const along=Math.abs(other.d-car.d),across=other.lane-car.lane;
+      if(along>9||Math.abs(across)>7)continue;
+      const level=(1-along/9)*(1-Math.abs(across)/9)*(.45+Math.min(.55,Math.abs(other.speed-car.speed)/9));
+      if(level>near){near=level;side=Math.sign(across)*Math.min(1,Math.abs(across)/2.4);}
+    }
+    audio.update({speed:car.speed,steer:car.steer,throttle:car.throttle,boost:car.boost>0,running:race.phase==='running',wet:1,kerb:car.edgeLoad,near,side});
+    if(car.impact>struck+.035)audio.crash(car.impact*1.5,-(car.impactSide||0));
+    if(car.stun>0&&!stunned)audio.crash(.75,0);
+    struck=car.impact;stunned=car.stun>0;
     $('race').classList.toggle('boosting',car.boost>0);
     course.draw(race,Math.min(1,accumulator*60),prevCars);
     if(now-lastHud>=70||race.phase==='finished'){
@@ -871,14 +919,20 @@
       // A connected pad that stops streaming for >1 s is called out loudly; the car is coasting straight.
       const stale=pad.ready&&race.phase==='running'&&performance.now()-pad.sampleAt>1000;
       $('race').classList.toggle('pad-stale',stale);
-      $('race').classList.toggle('pad-off',!pad.ready&&!practice);
+      $('race').classList.toggle('pad-off',!pad.ready&&!practice);$('race').classList.toggle('pad-on',pad.ready&&!stale);
       setText('input-source',stale?'手柄信号中断 · 靠近电脑或检查电量':pad.ready?(pad.dual?'双轴手柄':'单轴手柄')+(sig.valid?'':' · 等待体感'):'手柄未连接 · 键盘 / 触屏');
       setText('drive-feedback',describe(car.steer,car.throttle,true)+(car.edgeLoad>.2?' · 路肩减速':''));lastHud=now;}
     if(now-screenTime>=650){syncPad();screenTime=now;}
     syncValues(now);
     if(practice&&!tutorialMode&&race.time>=20){practiceEnd();return;}
-    if(race.phase==='finished'){done();return;}
+    if(race.phase==='finished'){done();rollOut(now);return;}
     frame=gameClock.requestAnimationFrame(loop);
+  }
+  // The cars run on past the flag behind the results sheet.
+  function rollOut(now){
+    if(!race||race.phase!=='finished'||course.after>60)return;
+    const dt=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;
+    if(course.lens&&!window.MotionFilm?.reduced){course.epilogue(race,dt);frame=gameClock.requestAnimationFrame(rollOut);}
   }
   function pause(reason=''){
     if(!race||race.phase==='finished'||paused)return;
@@ -897,8 +951,8 @@
     frame=gameClock.requestAnimationFrame(loop);syncPad();$('pause').focus();
   }
   function leave(){
-    audio.stop();gameClock.cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
-    racePads=[];pad=joined()[0]||pads[0];panelPad=pad;school.ui.pad=pad;BaySplit.clear($('race'));updateCrew();document.body.style.overflow='';syncPad();stand.draw();$('go').focus();
+    audio.stop(1.3);gameClock.cancelAnimationFrame(frame);closeDialog();clearInput();race=null;paused=false;practice=false;practiceComplete=false;tutorialMode=false;tips=null;$('coach').hidden=true;lobbyInert(false);$('race').hidden=true;
+    racePads=[];pad=joined()[0]||pads[0];panelPad=pad;school.ui.pad=pad;BaySplit.clear($('race'));updateCrew();document.body.style.overflow='';syncPad();stand.draw();stand.wake();$('go').focus();if(cardOwed)syncCard();
   }
   $('go').onclick=askStart;$('practice').onclick=()=>openGrid(true);$('pause').onclick=()=>pause();$('item').onclick=()=>useItem();
   $('race').addEventListener('bay-item',event=>{const i=event.detail?.player;if(Number.isInteger(i)&&i>=0&&i<racePads.length)useItem(i);});
@@ -929,6 +983,12 @@
       course.lens?.dispose();course.r?.dispose();stand.r?.dispose();
     }
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPreview();pause('离开页面时已暂停。');}});
+  document.addEventListener('visibilitychange',()=>{
+    const over=race&&(practiceComplete||race.phase==='finished');
+    if(document.hidden){stopPreview();if(over)audio.stop(.3);else pause('离开页面时已暂停。');}
+    else if(over){audio.start();audio.settle();}
+    else if(!race)stand.wake();
+  });
+  addEventListener('scroll',()=>{if(!race)stand.wake();},{passive:true});
   window.addEventListener('pagehide',()=>{stopPreview();audio.stop();for(const link of pads)if(link.device||link.retryDevice)link.close();});
 })();

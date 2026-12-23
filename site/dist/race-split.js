@@ -15,7 +15,7 @@ window.BaySplit=(()=>{
     const header=node('div','split-standing'),seat=node('b','split-seat',(id+1)+'P');
     const place=node('strong','split-place'),lap=node('span','split-lap');
     header.append(seat,place,lap);
-    const map=node('canvas','split-map');map.width=240;map.height=164;
+    const map=node('canvas','split-map');map.width=480;map.height=328;
     map.setAttribute('aria-label',(id+1)+'P 赛道位置');
     const speed=node('strong','split-speed'),gauge=node('div','split-gauge');
     gauge.append(speed,node('small','split-unit','KM/H'));
@@ -55,7 +55,7 @@ window.BaySplit=(()=>{
       set(p.lap,race.lapOf(i)+'/3 圈');
       set(p.speed,String(Math.round(Math.max(0,car.speed)*3.6)));
       const item=car.item&&BayRace.items[car.item];
-      set(p.item,item||'道具空槽');p.item.disabled=!item||finished||race.phase!=='running';
+      set(p.item,item||'道具空槽');p.item.dataset.item=item?car.item:'';p.item.disabled=!item||finished||race.phase!=='running';
       p.item.setAttribute('aria-label',(id+1)+'P '+(item?'使用'+item:'道具空槽'));
       set(p.signal,sharedSignal || (race.phase==='countdown'?String(Math.max(1,Math.ceil(race.countdown))):''));
       set(p.notice,finished?'已冲线':car.boost>0?'涡轮加速':'');

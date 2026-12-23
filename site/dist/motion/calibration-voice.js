@@ -1,7 +1,7 @@
 /* One short instruction at a time. Never queue a previous pose behind the next. */
 (() => {
   "use strict";
-  const base = new URL("calibration/", document.currentScript.src);
+  const base = new URL("calibration/", document.currentScript.src || document.baseURI);
   const player = new Audio();
   player.preload = "none";
   let last = "";

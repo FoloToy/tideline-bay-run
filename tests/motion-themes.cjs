@@ -11,6 +11,8 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
   const b=await chromium.launch({executablePath:process.env.CHROME_BIN,args:["--enable-unsafe-swiftshader"]});
   try{
     for(const [id,selector] of Object.entries(games)){
+      // The race lobby is a night scene (<html data-night>) and keeps its dark theme.
+      const shown=theme=>id==="race"?"dark":theme;
       const p=await b.newPage({viewport:{width:1280,height:800}});
       const errors=[];
       p.on("pageerror",e=>errors.push(e.message));
@@ -22,14 +24,14 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
       await panel.waitFor({timeout:8000});
       for(const theme of ["light","dark","light"]){
         await p.evaluate(v=>document.documentElement.dataset.theme=v,theme);
-        await child.locator("html[data-theme="+theme+"]").waitFor({timeout:2000});
+        await child.locator("html[data-theme="+shown(theme)+"]").waitFor({timeout:2000});
         const c=await panel.evaluate(node=>{
           const css=getComputedStyle(node);
           return [css.backgroundColor,css.color,css.colorScheme,document.documentElement.scrollWidth,innerWidth];
         });
-        assert.equal(c[2],theme, JSON.stringify([id,c]));
-        assert.equal(parseInt(c[0].split("(")[1])>164,theme==="light",JSON.stringify([id,c]));
-        assert.equal(parseInt(c[1].split("(")[1])<120,theme==="light",JSON.stringify([id,c]));
+        assert.equal(c[2],shown(theme), JSON.stringify([id,c]));
+        assert.equal(parseInt(c[0].split("(")[1])>164,shown(theme)==="light",JSON.stringify([id,c]));
+        assert.equal(parseInt(c[1].split("(")[1])<120,shown(theme)==="light",JSON.stringify([id,c]));
         assert(c[3]<=c[4]+2);
         if(art)await p.waitForTimeout(360);
         if(art)await p.screenshot({path:path.join(art,id+"-"+theme+".jpg"),quality:78});
@@ -39,7 +41,7 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
       await p.goto(url);
       await p.locator("html[data-theme=dark]").waitFor({timeout:2200});
       await p.emulateMedia({colorScheme:"light"});
-      await p.locator("html[data-theme=light]").waitFor({timeout:2200});
+      await p.locator("html[data-theme="+shown("light")+"]").waitFor({timeout:2200});
       await p.setViewportSize({width:390,height:810});
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
       assert.deepEqual(errors,[]);
@@ -55,7 +57,7 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
         assert.match(await guide.innerText(),lang==="en"?/QR code[^]*Run full recovery[^]*Motion Pad/:/二维码[^]*执行完整恢复[^]*体感手柄/);
         for(const colorScheme of ["dark","light"]){
           await p.emulateMedia({colorScheme});
-          await p.locator("html[data-theme="+colorScheme+"]").waitFor({timeout:2200});
+          await p.locator("html[data-theme="+shown(colorScheme)+"]").waitFor({timeout:2200});
           const issues=await guide.evaluate(checkContrast);
           assert.deepEqual(issues,[],JSON.stringify({id,lang,colorScheme,issues}));
           if(art)await p.screenshot({path:path.join(art,id+"-guide-"+lang+"-"+colorScheme+".jpg")});

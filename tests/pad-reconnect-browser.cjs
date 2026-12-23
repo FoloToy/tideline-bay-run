@@ -50,11 +50,11 @@ const gamepadMock=require('./race-pad-mock.cjs');
     // A pad that is gone keeps retrying in the background; the player can stop it explicitly.
     await p.evaluate(()=>rig.disconnect());
     await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
-    await p.getByText(/正在自动重连（第 \d 次）/).first().waitFor();
+    await p.locator('#sheet').getByText(/正在自动重连（第 \d 次）/).first().waitFor();
     assert.equal(await connectLabel(),'正在重连');
     await p.getByRole('button',{name:'手柄设置'}).click();
     await p.getByRole('button',{name:'停止重连'}).click();
-    await p.getByText('已停止自动重连').first().waitFor();
+    await p.locator('#sheet').getByText('已停止自动重连').first().waitFor();
     assert.equal(await connectLabel(),'连接手柄');
     await p.getByRole('button',{name:'返回暂停菜单'}).click();
     await p.getByRole('button',{name:'返回车库'}).click();
