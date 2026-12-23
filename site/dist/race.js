@@ -28,7 +28,7 @@
   let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0, struck=0, stunned=false, entrants=[];
   // Build the race scene while the player browses the garage, so 开始比赛 responds instantly.
   const idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
-  catalog.ready.then(()=>course.ahead(window.requestIdleCallback||(f=>setTimeout(f,16)),()=>!!race||document.hidden,()=>$('sheet').open));stand.busy=()=>!course.built;
+  catalog.ready.then(()=>course.ahead(window.requestIdleCallback||(f=>setTimeout(f,16)),()=>!!race||document.hidden,()=>$('sheet').open));stand.busy=()=>!course.built;window.BayGauge?.watch(course);
   // Then the cars the player is likely to look at next: this one's other kits, and the rest of the line-up.
   const forge=build=>{
     if(navigator.deviceMemory<4)return;
@@ -479,6 +479,7 @@
         else lines=[id+' 海湾车库',link.build.model,'中键选车'];
       }
       if(sheetKind==='grid')lines=startingGrid.lcd(link);
+      if(sheetKind==='warm')lines=[id+' 准备发车','等待中','请稍候'];
       if(sheetKind==='pad')lines=[id+' 体感手柄','已连接',link===panelPad?'左右选 确认':'请在网页操作'];
       if(race&&i>=0){
         const car=race.cars[i],rank=race.rankOf(i),lap=race.lapOf(i);
@@ -756,13 +757,29 @@
       Object.assign(lead.build,{model:config.model,paint:config.paint,kit:config.kit});
     }
     lead.gridHomeBuild=[config.model,config.paint,config.kit].join('/');lead.gridBuild=true;
-    dialog('grid','发车准备区');
+    dialog('grid','发车准备区');setTimeout(()=>course.lens?.probe(),400);
     startingGrid.open(body,training);
   }
   function askStart(){openGrid(false);}
-  function start(kind='race',crew){
+  // The coast is still being laid. Say so and go as soon as it is down, instead of freezing the page until it is.
+  function laying(go){
+    dialog('warm','正在准备赛道');const bar=document.createElement('progress'),since=performance.now();
+    bar.max=1;bar.value=0;bar.setAttribute('aria-label','正在准备赛道');body.append(bar);
+    para('第一次打开需要一点时间，之后会快很多。');syncPad();
+    // The way out comes a little later, so that a key pressed twice on the grid does not take it.
+    gameClock.setTimeout(()=>{if(sheetKind!=='warm'||!bar.isConnected)return;button(actions(),'返回车库',closeDialog);selectPadAction();syncWidgets();},1500);
+    const look=()=>{
+      if(sheetKind!=='warm'||!bar.isConnected)return;
+      bar.value=Math.max(bar.value,course.progress);
+      if(course.built||performance.now()-since>60000){go();return;}
+      gameClock.requestAnimationFrame(look);
+    };
+    look();
+  }
+  function start(kind='race',crew,waited=false){
     if(typeof kind!=='string')kind='race';
     if(kind==='race'&&!crew){askStart();return;}
+    if(!course.push(waited?0:120)&&!waited){laying(()=>start(kind,crew,true));return;}
     if(kind==='race'){BayDrivers.control(crew[0]).seen=true;BayDrivers.save();}
     window.MotionGames?.recordPlay?.();
     racePads=crew||[school.ui.pad?.ready?school.ui.pad:pad];
@@ -868,6 +885,7 @@
   }
   function loop(now){
     if(!race||paused)return;
+    if(course.lens?.early(now)){frame=gameClock.requestAnimationFrame(loop);return;}
     accumulator+=Math.min(.20,Math.max(0,(now-lastTime)/1000));lastTime=now;
     const keyboard=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
     const finger=[...fingers.values()].reduce((a,b)=>a+b,0);
@@ -913,7 +931,8 @@
     if(car.stun>0&&!stunned)audio.crash(.75,0);
     struck=car.impact;stunned=car.stun>0;
     $('race').classList.toggle('boosting',car.boost>0);
-    course.draw(race,Math.min(1,accumulator*60),prevCars);
+    if(course.lens)course.lens.stamp=now;
+    course.draw(race,Math.min(1,accumulator*60),prevCars);window.BayGauge?.frame(now,race);
     if(now-lastHud>=70||race.phase==='finished'){
       hud();
       // A connected pad that stops streaming for >1 s is called out loudly; the car is coasting straight.
@@ -931,8 +950,9 @@
   // The cars run on past the flag behind the results sheet.
   function rollOut(now){
     if(!race||race.phase!=='finished'||course.after>60)return;
+    if(course.lens?.early(now)){frame=gameClock.requestAnimationFrame(rollOut);return;}
     const dt=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;
-    if(course.lens&&!window.MotionFilm?.reduced){course.epilogue(race,dt);frame=gameClock.requestAnimationFrame(rollOut);}
+    if(course.lens&&!window.MotionFilm?.reduced){course.lens.stamp=now;course.epilogue(race,dt);frame=gameClock.requestAnimationFrame(rollOut);}
   }
   function pause(reason=''){
     if(!race||race.phase==='finished'||paused)return;

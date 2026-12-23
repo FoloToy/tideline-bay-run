@@ -9,11 +9,15 @@ window.BayStorm = (() => {
   const air = {
     lampPos: {value: vec4s(LAMPS)}, lampCol: {value: vec3s(LAMPS)}, tailPos: {value: vec4s(CARS)}, beamPos: {value: vec4s(CARS)}, beamDir: {value: vec3s(CARS)},
     carPos: {value: vec4s(CARS)}, seatGlow: {value: vec3s(CARS)}, clock: {value: 0}, mirror: {value: 0}, night: {value: 0}, skyMap: {value: null}, own: {value: -1},
-    fogTint: {value: new T.Color(.021, .026, .033)}, fogRate: {value: .0064}
+    fogTint: {value: new T.Color(.021, .026, .033)}, fogRate: {value: .0064}, zero: {value: 0}, most: {value: CARS},
+    // The same lights as the camera sees them. Car paint is worked out in that space, pixel by pixel.
+    lampEye: {value: vec4s(LAMPS)}, tailEye: {value: vec4s(CARS)}, beamEye: {value: vec4s(CARS)}, beamRun: {value: vec3s(CARS)}
   };
+  // Loops over the lamps start from "zero", which is always 0. The compiler behind Chrome on Windows cannot tell, so it keeps the loop
+  // instead of writing out every lamp in full, and that is the difference between a short wait and a very long one.
   const LIGHT = `
     uniform vec4 lampPos[${LAMPS}];uniform vec3 lampCol[${LAMPS}];uniform vec4 tailPos[${CARS}];uniform vec4 beamPos[${CARS}];uniform vec3 beamDir[${CARS}];
-    uniform float clock,night;
+    uniform float clock,night,most;uniform int zero;
     float sq(float x){return x*x;}`;
   const SQ = 'float sq(float x){return x*x;}';
   const NOISE = `
@@ -112,6 +116,23 @@ window.BayStorm = (() => {
     }
   }
   const reachOf = (lamp) => lamp.reach || (lamp.warm ? 34 : 52);
+  // Headlights and brake lights of every car, as the race last left them.
+  const traffic = Array.from({length: CARS}, () => ({tail: new T.Vector4(0, -99, 0, 0), beam: new T.Vector4(0, -99, 0, 0), dir: new T.Vector3()}));
+  // Hands them to the shaders nearest first. A machine that adds up fewer of them leaves out the farthest, and the last one kept fades before it gives way.
+  function queue(x, z) {
+    const order = traffic.map((c) => [c.beam.w ? Math.hypot(c.beam.x - x, c.beam.z - z) : 1e6, c]).sort((a, b) => a[0] - b[0]), edge = order[air.most.value] ? order[air.most.value][0] : 1e9;
+    for (let i = 0; i < CARS; i++) {
+      const [d, c] = order[i], fade = i ? clamp((edge - d) / (edge * .16), 0, 1) : 1;
+      air.tailPos.value[i].copy(c.tail).w *= fade; air.beamPos.value[i].copy(c.beam).w *= fade; air.beamDir.value[i].copy(c.dir);
+    }
+  }
+  const seen = new T.Vector3();
+  function look(camera) {
+    const m = camera.matrixWorldInverse;
+    for (const [from, to] of [[air.lampPos, air.lampEye], [air.tailPos, air.tailEye], [air.beamPos, air.beamEye]])
+      from.value.forEach((p, i) => { seen.set(p.x, p.y, p.z).applyMatrix4(m); to.value[i].set(seen.x, seen.y, seen.z, p.w); });
+    air.beamDir.value.forEach((d, i) => air.beamRun.value[i].copy(d).transformDirection(m));
+  }
   const lantern = (at, power, reach = 11, col = [1.3, .72, .33], dir = null) => ({at: new T.Vector3(...at), power, reach, col: new T.Vector3(...col), dir: dir && new T.Vector3(...dir).normalize()});
   // Direction to the lamp and what arrives from it, left in `ray`: this runs for every lamp at every corner of the coast.
   const ray = [0, 0, 0, 0];
@@ -188,7 +209,7 @@ window.BayStorm = (() => {
   // Light from the cars on whatever stands beside the road.
   const TRAFFIC = `vec3 traffic(vec3 wp,vec3 n){
       vec3 e=vec3(0.);
-      for(int i=0;i<${CARS};i++){
+      for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;
         vec3 l=tailPos[i].xyz-wp;float d2=dot(l,l);if(d2<220.)e+=vec3(1.,.035,.02)*tailPos[i].w*(.25+max(dot(n,l),0.)/sqrt(d2))*.9*(1.-d2/220.)/(d2+1.2);
         vec3 r=wp-beamPos[i].xyz;float run=dot(r,beamDir[i]);if(run<.5||run>90.)continue;float off=length(r-beamDir[i]*run);if(off>(.8+run*.30)*2.4)continue;
         e+=vec3(1.,.95,.86)*beamPos[i].w*smoothstep(.5,5.,run)*exp(-sq(off/(.8+run*.30)))/(1.+run*run*.010)*(.18+max(dot(n,-normalize(r)),0.))*.55;
@@ -202,10 +223,11 @@ window.BayStorm = (() => {
     if (baked.has(material)) return;
     baked.add(material);
     const before = material.onBeforeCompile, key = material.customProgramCacheKey?.bind(material);
-    const o = {sat: .74, dark: .86, grime: .7, run: .55, wet: .45, glow: 1, leaf: 0, ...material.userData.weather}, num = (v) => Number(v).toFixed(3);
+    const o = {sat: .74, dark: .86, grime: .7, run: .55, wet: .45, glow: 1, leaf: 0, ...material.userData.weather};
     material.onBeforeCompile = (shader, r) => {
       before?.call(material, shader, r);
-      for (const name of ['night', 'clock', 'lampPos', 'lampCol', 'tailPos', 'beamPos', 'beamDir', 'skyMap']) shader.uniforms[name] = air[name];
+      for (const name of ['night', 'clock', 'zero', 'most', 'lampPos', 'lampCol', 'tailPos', 'beamPos', 'beamDir', 'skyMap']) shader.uniforms[name] = air[name];
+      shader.uniforms.toneOf = {value: new T.Vector3(o.sat, o.dark, o.grime)}; shader.uniforms.rainOn = {value: new T.Vector3(o.run, o.wet, o.glow)};
       shader.uniforms.stormGrit = {value: gritMap()};
       shader.vertexShader = `attribute vec3 glow;${instanced ? 'attribute vec3 beam;varying vec3 vBeam;' : ''}varying vec3 vGlow,vPlace,vFace;\n` + shader.vertexShader
         .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow=glow;${instanced ? 'vBeam=beam;' : ''}`)
@@ -215,30 +237,30 @@ window.BayStorm = (() => {
             place=instanceMatrix*place;face=mat3(instanceMatrix)*face;
           #endif
           vPlace=(modelMatrix*place).xyz;vFace=mat3(modelMatrix)*face;`);
-      shader.fragmentShader = `${LIGHT}${TRAFFIC}${SKY_UV}varying vec3 vGlow,vPlace,vFace;${instanced ? 'varying vec3 vBeam;' : ''}uniform sampler2D stormGrit,skyMap;\n` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      shader.fragmentShader = `${LIGHT}${TRAFFIC}${SKY_UV}varying vec3 vGlow,vPlace,vFace;${instanced ? 'varying vec3 vBeam;' : ''}uniform sampler2D stormGrit,skyMap;uniform vec3 toneOf,rainOn;\n` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 wn=normalize(vFace)${o.leaf ? '' : '*(gl_FrontFacing?1.:-1.)'},eye=cameraPosition-vPlace;float dist=length(eye);eye/=dist;
           float flat0=step(.72,abs(wn.y)),up=max(wn.y,0.);vec2 side=normalize(vec2(wn.z,-wn.x)+1e-4);
           vec2 q=mix(vec2(dot(vPlace.xz,side),vPlace.y),vPlace.xz,flat0);
           vec3 stain=texture2D(stormGrit,q*.093).rga,small=texture2D(stormGrit,q*.61).rga;
           float runs=texture2D(stormGrit,vec2(q.x*.37,q.y*.055)).b*(1.-flat0);
-          vec3 c=diffuseColor.rgb;c=mix(vec3(dot(c,vec3(.3,.55,.15))),c,${num(o.sat)})*${num(o.dark)};
-          c*=1.+${num(o.grime)}*((stain.r-.5)*1.05+(small.r-.5)*.42+(small.g-.5)*.20*(1.-smoothstep(12.,45.,dist)));
-          c*=1.-${num(o.grime * .28)}*(1.-smoothstep(.0,.35,stain.b));
-          c*=1.-${num(o.run)}*.62*smoothstep(.30,.95,runs);
-          float damp=${num(o.wet)}*mix(.45+.55*runs,1.,flat0)*(.55+.45*stain.r);
+          vec3 c=diffuseColor.rgb;c=mix(vec3(dot(c,vec3(.3,.55,.15))),c,toneOf.x)*toneOf.y;
+          c*=1.+toneOf.z*((stain.r-.5)*1.05+(small.r-.5)*.42+(small.g-.5)*.20*(1.-smoothstep(12.,45.,dist)));
+          c*=1.-toneOf.z*.28*(1.-smoothstep(.0,.35,stain.b));
+          c*=1.-rainOn.x*.62*smoothstep(.30,.95,runs);
+          float damp=rainOn.y*mix(.45+.55*runs,1.,flat0)*(.55+.45*stain.r);
           c*=mix(1.,.62,damp);
           diffuseColor.rgb=c;
           #ifdef STANDARD
             roughnessFactor=mix(roughnessFactor,.22,damp*.85);
           #endif
-          vec3 fall=vGlow*${num(o.glow)};
+          vec3 fall=vGlow*rainOn.z;
           ${instanced ? `float facing=dot(wn,normalize(vBeam+vec3(0.,1e-4,0.)));fall*=${o.leaf ? '.22+1.05*max(facing*.8+.2,0.)+.30*pow(max(dot(-eye,normalize(vBeam+vec3(0.,1e-4,0.))),0.),3.)' : '.25+1.15*max(facing,0.)'};` : ''}
           vec3 glint=vec3(0.);
           ${o.wet > 0 ? `
             vec3 wet=normalize(wn+vec3(small.r-.5,(small.g-.5)*.4,stain.r-.5)*.16);
             float nv=max(dot(wet,eye),.04);
-            for(int i=0;i<${LAMPS};i++){
+            for(int i=zero;i<${LAMPS};i++){
               vec3 l=lampPos[i].xyz-vPlace;float d2=dot(l,l),k=lampPos[i].w/(d2+70.)-.14;if(k<=0.)continue;l/=sqrt(d2);
               float nh=max(dot(wet,normalize(l+eye)),0.);
               glint+=lampCol[i]*k*max(dot(wet,l),0.)*(pow(nh,120.)*1.6+pow(nh,22.)*.10);
@@ -248,7 +270,8 @@ window.BayStorm = (() => {
           totalEmissiveRadiance+=c*(fall+traffic(vPlace,wn))+glint;
         }`);
     };
-    material.customProgramCacheKey = () => (key ? key() : '') + (instanced ? 'glow-i' : 'glow') + Object.values(o).join();
+    // The numbers travel as uniforms, so materials that differ only in weather share one program.
+    material.customProgramCacheKey = () => (key ? key() : '') + (instanced ? 'glow-i' : 'glow') + (o.leaf ? 1 : 0) + (o.wet > 0 ? 1 : 0);
     material.needsUpdate = true;
   }
   // Lamps are floods aimed at the road; lanterns are small bulbs that only reach what is beside them.
@@ -346,18 +369,18 @@ window.BayStorm = (() => {
           float rough=mix(.36,.11,water),a2=rough*rough;a2*=a2;
           float nv=max(dot(n,eye),.02);
           vec3 light=vec3(.050,.066,.098)*night+vGlow,shine=vec3(0.);
-          for(int i=0;i<${LAMPS};i++){
+          for(int i=zero;i<${LAMPS};i++){
             vec3 l=lampPos[i].xyz-wp;float d2=dot(l,l),w=lampPos[i].w;if(w<=0.)continue;
             l/=sqrt(d2);vec3 h=normalize(l+eye);float nh=max(dot(n,h),0.),nl=max(dot(n,l),0.),q=nh*nh*(a2-1.)+1.;
             shine+=lampCol[i]*w/(d2+60.)*nl*min(a2/(3.1416*q*q),160.)*(.04+.96*pow(1.-max(dot(l,h),0.),5.))/max(4.*nv*max(nl,.05),.08)*2.;
           }
-          for(int i=0;i<${CARS};i++){
+          for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;
             vec3 l=tailPos[i].xyz-wp;float d2=dot(l,l);if(d2<90.)light+=vec3(1.,.035,.02)*tailPos[i].w*1.6*max(l.y,0.)/sqrt(d2)/(d2*1.2+.6);
             vec3 r=wp-beamPos[i].xyz;float run=dot(r,beamDir[i]);if(run<.4||run>110.)continue;float off=length(r-beamDir[i]*run);if(off>(.5+run*.24)*2.4)continue;
             light+=vec3(1.,.95,.86)*beamPos[i].w*smoothstep(.4,4.,run)*exp(-sq(off/(.5+run*.24)))/(1.+run*run*.012)*mix(.40,.10,water);
           }
           float shade=1.;vec3 halo=vec3(0.);
-          for(int i=0;i<${CARS};i++){
+          for(int i=zero;i<${CARS};i++){
             vec2 q=wp.xz-carPos[i].xy,dir=carPos[i].zw,k=vec2(dot(q,vec2(dir.y,-dir.x)),dot(q,dir));
             float there=step(.5,dot(dir,dir)),under=length(max(abs(k)-vec2(.56,1.80),0.)),tread=length(max(abs(abs(k)-vec2(.78,1.46))-vec2(.12,.10),0.));
             shade*=(1.-.90*exp(-under*under*5.)*there)*(1.-.82*exp(-tread*tread*42.)*there);
@@ -380,20 +403,23 @@ window.BayStorm = (() => {
   }
 
   // Cars take the nearest lamps, the headlights behind them and the brake lights ahead as real light sources.
+  const LAMPLIT = `uniform vec4 lampEye[${LAMPS}];uniform vec3 lampCol[${LAMPS}];uniform vec4 tailEye[${CARS}];uniform vec4 beamEye[${CARS}];uniform vec3 beamRun[${CARS}];
+    uniform float clock,night,most,mirror;uniform int zero;
+    float sq(float x){return x*x;}\n`;
   const LIVE = `#include <lights_fragment_begin>
     if(night>0.){
-      for(int i=0;i<${LAMPS};i++){
-        vec3 l=(viewMatrix*vec4(lampPos[i].xyz,1.)).xyz-geometryPosition;float d2=dot(l,l),e=lampPos[i].w/(d2+14.)-.26;if(e<=0.)continue;
+      for(int i=zero;i<${LAMPS};i++){
+        vec3 l=lampEye[i].xyz-geometryPosition;float d2=dot(l,l),e=lampEye[i].w/(d2+14.)-.26;if(e<=0.)continue;
         directLight.direction=l/sqrt(d2);directLight.color=lampCol[i]*e;directLight.visible=true;
         RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
       }
-      for(int i=0;i<${CARS};i++){
-        vec3 o=(viewMatrix*vec4(beamPos[i].xyz,1.)).xyz,a=(viewMatrix*vec4(beamDir[i],0.)).xyz,r=geometryPosition-o;float run=dot(r,a),off=length(r-a*run);
-        float e=run>.6?beamPos[i].w*smoothstep(.6,3.,run)*exp(-sq(off/(.5+run*.24)))/(1.+run*run*.016)*2.2-.01:0.;
+      for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;
+        vec3 r=geometryPosition-beamEye[i].xyz;float run=dot(r,beamRun[i]),off=length(r-beamRun[i]*run);
+        float e=run>.6?beamEye[i].w*smoothstep(.6,3.,run)*exp(-sq(off/(.5+run*.24)))/(1.+run*run*.016)*2.2-.01:0.;
         if(e>0.){e/=1.+e*.55;directLight.direction=normalize(-r);directLight.color=vec3(1.,.95,.86)*e;
         RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}
-        vec3 t=(viewMatrix*vec4(tailPos[i].xyz,1.)).xyz-geometryPosition;float d2=dot(t,t);
-        e=tailPos[i].w*smoothstep(.02,.4,d2)/(d2*1.4+.35)*.7-.006;
+        vec3 t=tailEye[i].xyz-geometryPosition;float d2=dot(t,t);
+        e=tailEye[i].w*smoothstep(.02,.4,d2)/(d2*1.4+.35)*.7-.006;
         if(e>0.){directLight.direction=t/sqrt(d2);directLight.color=vec3(1.,.04,.025)*e;
         RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}
       }
@@ -407,12 +433,12 @@ window.BayStorm = (() => {
     const before = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material), solid = !material.transparent;
     material.onBeforeCompile = (shader, r) => {
       before.call(material, shader, r);
-      for (const name of ['lampPos', 'lampCol', 'tailPos', 'beamPos', 'beamDir', 'clock', 'night', 'mirror']) shader.uniforms[name] = air[name];
+      for (const name of ['lampEye', 'lampCol', 'tailEye', 'beamEye', 'beamRun', 'clock', 'night', 'zero', 'most', 'mirror']) shader.uniforms[name] = air[name];
       let f = shader.fragmentShader;
       if (material.isMeshStandardMaterial) f = f.replace('#include <lights_fragment_begin>', LIVE);
       // Alpha .75 marks bodywork: it moves with the lens, so camera blur leaves it alone.
       if (solid) f = f.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=mix(1.,.75,mirror);');
-      shader.fragmentShader = LIGHT + 'uniform float mirror;\n' + f;
+      shader.fragmentShader = LAMPLIT + f;
     };
     material.customProgramCacheKey = () => key() + '|night' + (solid ? 1 : 0);
     material.needsUpdate = true;
@@ -439,8 +465,8 @@ window.BayStorm = (() => {
           vec3 side=normalize(cross(v,p));float d=length(p);
           w+=side*position.x*(.0022+.00075*d)+v*(position.y-.5)*(1.+.2*seed.w);
           vec3 e=vec3(.09,.115,.16)*night;
-          for(int i=0;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-w;float d2=dot(l,l);float back=max(dot(normalize(w-cameraPosition),l/sqrt(d2)),0.);e+=lampCol[i]*lampPos[i].w/(d2+30.)*(.14+1.5*pow(back,5.));}
-          for(int i=0;i<${CARS};i++){vec3 r=w-beamPos[i].xyz;float run=dot(r,beamDir[i]),off=length(r-beamDir[i]*run);e+=vec3(1.,.95,.86)*beamPos[i].w*smoothstep(.2,2.,run)*exp(-sq(off/(.35+run*.2)))/(1.+run*run*.02)*.35;vec3 q=tailPos[i].xyz-w;e+=vec3(1.,.05,.03)*tailPos[i].w*.35/(dot(q,q)+.4);}
+          for(int i=zero;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-w;float d2=dot(l,l);float back=max(dot(normalize(w-cameraPosition),l/sqrt(d2)),0.);e+=lampCol[i]*lampPos[i].w/(d2+30.)*(.14+1.5*pow(back,5.));}
+          for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;vec3 r=w-beamPos[i].xyz;float run=dot(r,beamDir[i]),off=length(r-beamDir[i]*run);e+=vec3(1.,.95,.86)*beamPos[i].w*smoothstep(.2,2.,run)*exp(-sq(off/(.35+run*.2)))/(1.+run*run*.02)*.35;vec3 q=tailPos[i].xyz-w;e+=vec3(1.,.05,.03)*tailPos[i].w*.35/(dot(q,q)+.4);}
           float fade=smoothstep(.6,2.4,d)*(1.-smoothstep(9.,13.,d));lit=min(e,vec3(3.))*fade;at=position.xy;
           gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
         }`,
@@ -551,8 +577,8 @@ window.BayStorm = (() => {
             vec3 side=normalize(cross(axis,view));float wide=size*(kind<1.5?.42:.34),least=kind<1.5?wide:max(wide,d*.0019);thinned=sqrt(wide/least);p+=side*q.x*least+axis*q.y;
           }
           vec3 e=(sheet>.5?vec3(.16,.175,.20):vec3(.052,.060,.074))*night;
-          for(int i=0;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-p;float d2=dot(l,l),c=dot(view,l/sqrt(d2));e+=lampCol[i]*lampPos[i].w/(d2+60.)*(.040+.30*pow(max(c,0.),4.)+.03*max(-c,0.));}
-          for(int i=0;i<${CARS};i++){
+          for(int i=zero;i<${LAMPS};i++){vec3 l=lampPos[i].xyz-p;float d2=dot(l,l),c=dot(view,l/sqrt(d2));e+=lampCol[i]*lampPos[i].w/(d2+60.)*(.040+.30*pow(max(c,0.),4.)+.03*max(-c,0.));}
+          for(int i=zero;i<${CARS};i++){if(float(i)>=most)break;
             vec3 r=p-beamPos[i].xyz;float run=dot(r,beamDir[i]),off=length(r-beamDir[i]*run);
             e+=vec3(1.,.96,.88)*beamPos[i].w*smoothstep(-.2,2.2,run)*exp(-sq(off/(.55+run*.26)))/(1.+run*run*.018)*.045;
             vec3 k=tailPos[i].xyz-p;e+=vec3(1.,.055,.03)*tailPos[i].w*.46/(dot(k,k)*.62+.42);
@@ -598,5 +624,5 @@ window.BayStorm = (() => {
       flush() { for (const p of pools) p.flush(); }, reset() { for (const p of pools) p.reset(); }};
   }
 
-  return {air, LIGHT, NOISE, SKY_UV, TRAFFIC, LAMPS, CARS, gritMap, lantern, sky, dome, environment, lampSpots, raising, puffing, bake, baking, aim, flux, reachOf, wetMaterial, relight, KEEP, rain, spray, EMBER};
+  return {air, LIGHT, NOISE, SKY_UV, TRAFFIC, LAMPS, CARS, gritMap, lantern, sky, dome, environment, lampSpots, raising, puffing, bake, baking, aim, traffic, queue, look, flux, reachOf, wetMaterial, relight, KEEP, rain, spray, EMBER};
 })();
