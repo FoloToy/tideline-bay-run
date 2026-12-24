@@ -68,17 +68,20 @@ const {resolve}=require("node:path");
     await p.evaluate(()=>Object.assign(rigs[0],{angle:55,pitch:90}));
     await p.waitForFunction(()=>rig.inputs[0].steer>.7);
     const tap=async()=>{await p.evaluate(()=>{rigs[0].mask=2;});await p.waitForTimeout(200);await p.evaluate(()=>{rigs[0].mask=0;});await p.waitForTimeout(120);};
+    // The words are drawn with the next picture, which can take a while without a graphics card.
+    const says=words=>p.waitForFunction(words=>document.querySelector("#announce").innerText.includes(words),words,{timeout:1000});
     await tap();
-    assert.match(await p.innerText("#announce"),/1P · 端平手柄/);
+    await says("1P · 端平手柄");
     await p.evaluate(()=>Object.assign(rigs[0],{angle:78,pitch:90}));
     await p.waitForFunction(()=>!rig.inputs[0].steer,null,{timeout:3000});
     await tap();
-    assert.match(await p.innerText("#announce"),/1P · 方向已回正/);
+    await says("1P · 方向已回正");
     assert.equal(await p.evaluate(()=>rig.inputs[0].steer),0);
 
     // Four drivers: a new hold after Ready, an early foot on the gas, a sofa hold, and no change at all.
     const wire=(bank,face)=>{const r=Math.PI/180,x=-Math.cos(face*r)*Math.cos(bank*r),y=-Math.cos(face*r)*Math.sin(bank*r),z=Math.sin(face*r);return {angle:-Math.asin(x)/r,pitch:Math.atan2(-y,z)/r};};
-    const q=await b.newPage({viewport:{width:1280,height:760}});q.setDefaultTimeout(12000);
+    // Four pictures at once are slow without a graphics card, and a hold is only read from an unbroken run of frames.
+    const q=await b.newPage({viewport:{width:960,height:600}});q.setDefaultTimeout(12000);
     await q.addInitScript(mock,{count:4});
     await q.goto(pathToFileURL(resolve("site/dist/index.html")).href+"?lang=zh");
     const grid=[wire(8,18),wire(0,0),wire(2,35),wire(-5,10)],go=[wire(-6,-4),wire(0,20),wire(2,35),wire(-5,10)];
@@ -87,7 +90,7 @@ const {resolve}=require("node:path");
     await q.click("#go");
     const seat=(i,k)=>q.locator('.grid-seat[data-slot="'+(i+1)+'"] [data-action="'+k+'"]').first();
     for(let i=0;i<4;i++){await q.evaluate(i=>rig.choose=i,i);await seat(i,"pair").click();await seat(i,"ready").waitFor();}
-    await q.waitForTimeout(900);
+    await q.waitForTimeout(1600);
     for(let i=0;i<4;i++)await seat(i,"ready").click();
     await q.click(".grid-launch");
     await q.evaluate(go=>go.forEach((pose,i)=>Object.assign(rigs[i],pose)),go);
