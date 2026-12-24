@@ -141,7 +141,7 @@
     dropped(message) {
       if(this.phase==="reconnecting") { this.attemptFailed(); return; }
       const device=this.device;
-      if(this.hosted || !this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
+      if(this.hosted || zone?.bringsBack || !this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
       this.teardown(false);
       this.retryDevice=device; this.retryCount=0; this.retryMessage=message;
       this.retryLater();

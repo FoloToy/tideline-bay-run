@@ -268,6 +268,9 @@
       if(pad.phase==="paired" && !pad.bridgeActive){pad.bridgeActive=true;pad.display(CourtLCD({id:pad.slot,state:"bridge"}));}
     }
     if(active && !canPlay() && !paused && match.phase!=="over")pause("手柄未就绪");
+    // The pad is back while its sheet is still up: only the match is waiting now.
+    const waiting=active && paused && canPlay() && sheet.querySelector("h2[data-pad]");
+    if(waiting){waiting.removeAttribute("data-pad");waiting.textContent="比赛暂停";}
     refreshInputs();syncScreens();
     if(!active && !host && setup?.kind==="pair" && setup.id===pad.slot) {
       if(pad.ready && practiceAfterPair===pad.slot)showDrill(pad.slot);
@@ -570,7 +573,7 @@
   function pause(title="比赛暂停") {
     if (!active || paused || match.phase === "over") return;
     paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); gameClock.cancelAnimationFrame(raf);
-    modal('<h2>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
+    modal('<h2'+(canPlay()?'':' data-pad')+'>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
     const relink=document.createElement("button"); relink.id="relink";
     $("resume").after(relink);
     relink.onclick=()=>{const p=pads.slice(0,count).find(p=>!p.ready);if(p && p.phase!=="connecting")p.pair();};

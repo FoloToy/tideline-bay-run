@@ -79,7 +79,8 @@ const {serve,mockPad}=require("./zone-browser.cjs");
     await action(1).click();
     await p.waitForTimeout(200);
     assert.deepEqual(await status(),[false,true,true,true]);
-    await p.evaluate(()=>others[1].gatt.disconnect());
+    // Out of reach: it stays lost until it can be opened again.
+    await p.evaluate(()=>{window.near=others[1].gatt.connect;others[1].gatt.connect=()=>Promise.reject(Error("out of reach"));others[1].gatt.disconnect();});
     await action(3).filter({hasText:"连接"}).waitFor();
     await p.click("[data-seat-close]");
     await p.click("#back");
@@ -91,6 +92,8 @@ const {serve,mockPad}=require("./zone-browser.cjs");
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await p.click("#connect");await p.click("[data-seats-clear]");
     assert.deepEqual(await status(),[false,false,false,false]);
+    await p.evaluate(()=>{others[1].gatt.connect=near;});await p.waitForTimeout(2600);
+    assert.deepEqual(await status(),[false,false,false,false],"nobody walks back in after everyone was let go");
     await select(1);await hall(1).click();
     await hall(1).filter({hasText:/Passport-/}).waitFor();
     // An old GATT call can resolve after its chooser has timed out. It

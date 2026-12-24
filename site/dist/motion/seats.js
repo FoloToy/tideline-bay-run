@@ -13,7 +13,7 @@
     const label=i=>"P"+(i+1);
     const device=i=>i?zone.seats[i]?.device:zone.device;
     const live=i=>!!device(i)?.gatt.connected;
-    const busy=[],errors=[],listeners=[];
+    const busy=[],errors=[],listeners=[],away=[];
     let closed=false,primary={state:"idle",text:""};
     const occupied=t("这只手柄已分配给另一位玩家。","Already assigned to another player.");
     const close=t("关闭","Close");
@@ -66,7 +66,8 @@
     const all=make("button",footer,t("全部断开","Disconnect all"));
     all.dataset.seatsClear="";
     all.onclick=()=>{
-      for(const i of [3,2,1,0])if(live(i))drop(i);
+      // A pad that is still being looked for would otherwise walk back in later.
+      for(const i of [3,2,1,0])if(live(i) || (i?away[i]:zone.away))drop(i);
       dialog.close();
     };
     const accept=make("button",footer,t("完成","Done"));
@@ -75,7 +76,7 @@
       if(closed)return;
       const ids=slots.filter(live);
       const id=game(), two=id==="magic" || id==="fishing";
-      const picking=busy.some(Boolean)||primary.state==="connecting";
+      const picking=busy.some(Boolean)||primary.state==="connecting"&&!zone.away;
       const names=ids.map(label).join(" · ");
       setText(note,t("P1 操作大厅，每人选择自己手柄屏幕上的名称。","P1 controls the lobby. Match each pad to its on-screen name."));
       if (two) setText(note,t("本局使用 P1 和 P2。P3、P4 保持连接，切换游戏后可用。","This game uses P1 and P2. P3 and P4 stay connected for other games."));
@@ -89,14 +90,16 @@
             const lost=()=>{
               if(!same(device(i),pad) || pad.gatt.connected)return;
               delete zone.seats[i];
-              errors[i]=t("连接中断，点此重连","Disconnected. Connect again.");
-              refresh();
+              void bringBack(i,pad);
             };
             listeners[i]={device:pad,lost};
             pad.addEventListener("gattserverdisconnected",lost);
           }
+          // A game may hear about the drop first and clear the seat before the listener above runs.
+          else if(old && !old.device.gatt.connected && !away[i] && !busy[i])void bringBack(i,old.device);
         }
-        const waiting=i?busy[i]?.text:primary.state==="connecting"?primary.text:"";
+        const missing=!connected && (i?away[i]?.phase:zone.away) || "";
+        const waiting=i?busy[i]?.text || (missing==="retry"?(away[i].note||t("断开了，正在自动重连…","Disconnected. Reconnecting…")):""):primary.state==="connecting"?primary.text:"";
         const failure=i?errors[i]:primary.state==="error"||primary.state==="idle"&&zone.lastError?primary.text:"";
         const detail=connected?(two&&i>=2?t("已连接 · 待用","Connected · Standby"):
           id==="fishing" ? (i?t("已连接 · 转轮","Connected · Reel"):t("已连接 · 鱼竿","Connected · Rod")) :
@@ -108,7 +111,8 @@
         setText(row.name,connected?name:t("空位","Available"));
         setText(row.detail,detail);setText(row.action,connected?disconnect:waiting?connecting:connect);
         card.dataset.status=row.row.dataset.status=connected?"linked":waiting?"connecting":failure?"error":"idle";
-        card.disabled=row.action.disabled=!!picking;
+        // A seat that is only waiting for its own pad can be given another one right away.
+        card.disabled=row.action.disabled=!!picking && missing!=="retry";
         card.setAttribute("aria-label",label(i)+" "+name+" "+detail);
         row.action.setAttribute("aria-label",(connected?disconnect:connect)+" "+label(i));
       }
@@ -126,12 +130,15 @@
     }
     function drop(i) {
       if(!i){dropPrimary();refresh();return;}
-      const d=device(i);
+      const d=device(i), missing=away[i]?.device;
+      away[i]=null;
       try {frame()?.PassportPad?.leaveZone?.(i);} catch { /* frame closing */ }
       delete zone.seats[i];
       errors[i]="";
       refresh();
       if(d?.gatt.connected)d.gatt.disconnect();
+      // This also calls off an attempt that is still open.
+      else if(missing && !same(primaryDevice?.(),missing) && !slots.some(j=>live(j) && same(device(j),missing)))missing.gatt.disconnect();
     }
     // P1 runs the menus, so the first pad is P1 whichever card was clicked.
     // Games that ask for a seat by number still get exactly that one.
@@ -143,16 +150,65 @@
       if(live(i))return Promise.resolve(true);
       if(!i)return busy.some(Boolean)?Promise.resolve(false):connectPrimary();
       if(busy[i])return busy[i].promise;
-      if(busy.some(Boolean) || primary.state==="connecting")return Promise.resolve(false);
+      if(busy.some(Boolean) || primary.state==="connecting"&&!zone.away)return Promise.resolve(false);
+      const waiting=away[i];
+      away[i]=null;
       const request={text:t("选择手柄屏幕上的名称","Choose the name shown on the pad")};
       busy[i]=request;
       errors[i]="";
       refresh();
       request.promise=open(i,request).finally(()=>{
         if(busy[i]===request)busy[i]=null;
+        // Nobody was chosen: go on waiting for the pad that was here.
+        if(waiting && !live(i) && !closed)void bringBack(i,waiting.device,request.note);
         refresh();
       });
       return request.promise;
+    }
+    // The page may reopen a device it has held without asking again. Looks for about a
+    // minute: a pad takes one host, so it must stay free for another computer after that.
+    async function bringBack(i,pad,note="") {
+      const job={device:pad,phase:"retry",note},until=Date.now()+60000;
+      away[i]=job;
+      errors[i]="";
+      refresh();
+      const active=()=>!closed && away[i]===job && !live(i) &&
+        !slots.some(j=>j!==i && live(j) && same(device(j),pad));
+      // The system may finish a connection long after it was given up. Nobody would own that pad,
+      // and no other computer could have it.
+      const letGo=()=>{
+        if(!pad.gatt.connected || away[i]===job && job.phase==="retry" || same(primaryDevice?.(),pad) || zone.seatBusy(pad) ||
+           slots.some(j=>live(j) && same(device(j),pad) || away[j] && away[j]!==job && away[j].phase==="retry" && same(away[j].device,pad)))return;
+        pad.gatt.disconnect();
+      };
+      for(let n=0;active() && Date.now()<until;n++) {
+        await new Promise(resolve=>setTimeout(resolve,[400,800,1500][n]||2000));
+        if(!active())break;
+        try {
+          const opening=access.open(pad,active,()=>{},false);
+          opening.then(letGo,letGo);
+          const channels=await Promise.race([opening,
+            new Promise((_,reject)=>setTimeout(()=>reject(Error("timeout")),12000))]);
+          if(!active())break;
+          if(!channels || !pad.gatt.connected)continue;
+          await channels.output.writeValueWithResponse(Uint8Array.of(1,1,0));
+          if(!active())break;
+          zone.seats[i]=channels;
+          away[i]=null;
+          refresh();
+          try {frame()?.PassportPad?.joinZone?.(i);} catch { /* new frame will join */ }
+          return;
+        } catch { /* not back yet */ }
+      }
+      if(away[i]!==job){letGo();return;}
+      if(live(i) || !active())away[i]=null;
+      else {
+        // An attempt may still be open, and would take the pad away from another computer later.
+        pad.gatt.disconnect();
+        job.phase="pick";
+        errors[i]=t("没有自动连回来，点此重新连接","Didn’t come back. Connect again.");
+      }
+      refresh();
     }
     async function open(i,request) {
       let chosen,step="choose",timer;
@@ -186,10 +242,14 @@
         await Promise.race([channels.output.writeValueWithResponse(Uint8Array.of(1,1,0)),deadline]);
         if(!active() || !chosen.gatt.connected || inUse())return false;
         zone.seats[i]=channels;
+        refresh();
         try {frame()?.PassportPad?.joinZone?.(i);} catch { /* new frame will join */ }
         return true;
       } catch(e) {
-        errors[i]=e.name==="NotFoundError" && step==="choose"?t("未选择手柄","No controller selected"):access.failure(step,e)||t("连接失败，请重试","Connection failed. Try again.");
+        const closedList=e.name==="NotFoundError" && step==="choose";
+        errors[i]=closedList?t("未选择手柄","No controller selected"):access.failure(step,e)||t("连接失败，请重试","Connection failed. Try again.");
+        // Said next to "reconnecting", or the choice would seem to have done nothing.
+        if(!closedList)request.note=errors[i];
         return false;
       } finally {
         clearTimeout(timer);
@@ -200,18 +260,22 @@
     zone.seatChanged=refresh;
     zone.connectSeat=pair;
     zone.seatError=i=>errors[i]||"";
+    // Games leave a lost pad to this page, so two of them never pull at one device.
+    zone.bringsBack=true;
     refresh();
     return {
       show,refresh,drop,
       // Plain facts for a page that draws its own controller screen.
-      state:i=>({connected:live(i),name:device(i)?.name||"AI PASSPORT",
+      // "retry" while a lost pad is looked for, "pick" once only the browser's list can help.
+      state:i=>({connected:live(i),name:device(i)?.name||"AI PASSPORT",lost:!live(i) && (i?away[i]?.phase:zone.away) || "",note:!live(i) && (i?away[i]?.note:zone.away && zone.awayNote) || "",
         busy:i?busy[i]?.text||"":primary.state==="connecting"?primary.text:"",
         error:i?errors[i]||"":primary.state==="error"||primary.state==="idle"&&zone.lastError?primary.text:""}),
       update(state,text){primary={state,text};refresh();},
+      retry(i){if(away[i] && !live(i))void bringBack(i,away[i].device);},
       destroy(){
         closed=true;
         for(const old of listeners)old?.device.removeEventListener("gattserverdisconnected",old.lost);
-        delete zone.seatChanged;delete zone.connectSeat;delete zone.seatError;delete zone.seatBusy;
+        delete zone.seatChanged;delete zone.connectSeat;delete zone.seatError;delete zone.seatBusy;delete zone.bringsBack;
         dialog.close();dialog.replaceChildren();root.replaceChildren();
       }
     };
