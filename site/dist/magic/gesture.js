@@ -376,8 +376,9 @@
    * The wand is held upright like a real wand (top edge up, keys facing the player,
    * so the screen faces left). That grip fixes every axis, so it is the built-in
    * default: tipping right moves "up" toward +z, tipping forward toward +x.
-   * Calibration learns both the resting lean and the actual right direction.
-   * Recentering preserves the right axis projected onto the new neutral plane. */
+   * Nobody has to calibrate: a stroke starts where the key goes down, the light follows
+   * the wand (WandCalibration.follow), and once the tip leans about 19° to the screen
+   * gravity shows which way the pad is turned in the hand (WandPen.begin). */
   function upVector(roll, pitch) {
     const r = roll * RAD;
     const p = pitch * RAD;
@@ -393,6 +394,13 @@
     return l > 1e-6 ? scale(a, 1 / l) : null;
   };
   const perpendicular = (v, n) => sub(v, scale(n, dot(v, n)));
+  const between = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+  // The shortest turn that takes one unit vector to another, applied to v.
+  function turn(v, from, to) {
+    const w = cross(from, to), c = dot(from, to);
+    const a = cross(w, v), b = cross(w, a);
+    return v.map((x, i) => x + a[i] + b[i] / (1 + c));
+  }
   // Upright with the tip leaning 10° toward the screen, the natural wand pose.
   const DEFAULT_LEAN = -10;
 
@@ -471,13 +479,44 @@
   class WandPen {
     constructor(calibration) {
       const [x,,z]=calibration.sweepAxis || calibration.right;
-      this.right=norm3([-x,0,-z]) || [0,0,-1];
+      this.right=calibration.hold?.axis || norm3([-x,0,-z]) || [0,0,-1];
       this.clock=new MotionClock();
-      // No personal center yet: keep the existing gravity-based free grip.
-      this.rest=calibration.sweepUp || (calibration.calibrated ? calibration.neutral : null);
+      // Neither taught nor proven: gravity decides, see begin().
+      this.rest=calibration.sweepUp || (calibration.calibrated ? calibration.neutral : calibration.hold?.rest || null);
+      this.proven=!!calibration.hold?.proven;
+      this.last=calibration.last;
       this.tipSign=calibration.neutral[1]<0 ? -1 : 1;
       this.x=this.y=0;
+      this.samples=[];
     }
+    // The way right points across the pad if the wand leans toward the screen.
+    leaning() {
+      const [x,,z]=this.start, r=Math.hypot(x,z);
+      return r ? scale([z,0,-x],this.tipSign/r) : this.right;
+    }
+    begin(sample) {
+      this.up=this.start=upVector(sample.roll,sample.pitch);
+      // Near upright, moving the tip changes gravity's azimuth even
+      // without any wrist twist. Lock the calibrated frame for that
+      // stroke. A wand already pointed forward still follows the horizon.
+      // Merely aiming at the side of the screen is not a change of
+      // grip. Projecting gravity there can turn a right stroke by 90°.
+      const lean=Math.hypot(this.up[0],this.up[2]);
+      this.extended=lean>=FORWARD_GRIP && (!this.rest || dot(this.up,this.rest)<AIM_CONE_COS) &&
+        (!this.proven || lean>Math.sin(FREE_LEAN) || this.up[1]*this.tipSign<0);
+      // The lean a stroke leaves behind is not a new hold either. Between the
+      // two ends of the last accepted stroke, its axes still apply.
+      const last=this.last, age=last ? this.at-last.at : -1;
+      if (age>=0 && age<8000 && between(this.up,last.start)+between(this.up,last.up)<between(last.start,last.up)+14*RAD &&
+          (!this.extended || dot(this.leaning(),last.axis)<.87)) {
+        this.right=last.axis;
+        this.extended=false;
+        this.inherited=true;
+      }
+      this.held=this.right;
+    }
+    // Device-fixed axes this stroke was read with, including a wrist twist on the way.
+    get axis() { return this.trackHorizon ? this.held : this.right; }
     // Resolve each tip movement against the local horizon. A fixed tangent
     // plane would bend wide level sweeps up when the tip starts above level.
     // Close to vertical, gravity cannot define left/right, so fade smoothly
@@ -546,6 +585,7 @@
     }
     point(sample, tilt) {
       if (!sample.gyro) return tilt;
+      this.samples.push(sample);
       this.timed=sample.sensorAt != null;
       const at=sample.sensorAt ?? this.clock.next(sample.at);
       this.settled=!!this.prev && Math.hypot(this.prev[0],this.prev[2])<24;
@@ -556,16 +596,7 @@
         return Math.abs(mid)<1.5 ? 0 : mid;
       });
       this.prev=sample.gyro;
-      if (!this.up) {
-        this.up=upVector(sample.roll,sample.pitch);
-        // Near upright, moving the tip changes gravity's azimuth even
-        // without any wrist twist. Lock the calibrated frame for that
-        // stroke. A wand already pointed forward still follows the horizon.
-        // Merely aiming at the side of the screen is not a change of
-        // grip. Projecting gravity there can turn a right stroke by 90°.
-        this.extended=Math.hypot(this.up[0],this.up[2])>=FORWARD_GRIP &&
-          (!this.rest || dot(this.up,this.rest)<AIM_CONE_COS);
-      }
+      if (!this.up) this.begin(sample);
       if (!this.trackHorizon && !this.axesLocked) {
         // With a partly extended wand, a yaw around gravity can be
         // identified even closer to upright. Require both the full gyro
@@ -577,7 +608,7 @@
           Math.abs(dot(omega,this.up))>speed*.985 &&
           Math.abs(omega[0]*gx+omega[2]*gz)>tipSpeed*r*.92;
         if (r>0 && (this.extended || yaw)) {
-          this.right=scale([gz,0,-gx],this.tipSign/r);
+          this.held=this.right=scale([gz,0,-gx],this.tipSign/r);
           this.trackHorizon=true;
         }
       }
@@ -596,10 +627,16 @@
     }
   }
 
+  // Past this lean the wand is no longer held upright: it points at the screen like a
+  // remote, or still faces the player like a phone. Come back a little further to return.
+  const FREE_LEAN = 44 * RAD, UPRIGHT_LEAN = 34 * RAD, SETTLE_MS = 200;
   class WandCalibration {
     constructor(saved = null) {
       this.neutral = saved?.neutral || upVector(DEFAULT_LEAN, -90);
       this.right = saved?.right || null;
+      // Never saved: how this wand turned out to be held, the last accepted stroke, and
+      // how the wand was held when a straight lesson passed.
+      this.hold = this.last = this.passed = null;
       this.sweepAxis = saved?.sweepAxis || null;
       this.sweepUp = this.sweepAxis && saved?.sweepUp || null;
       this.range = saved?.range || 24;
@@ -608,9 +645,51 @@
     }
 
     // Keys toward the player and tip up leave the screen facing left: right is +z.
-    guessRight() {
-      const n = this.neutral;
+    // Far from upright, gravity shows which way is right however the pad is turned.
+    guessRight(n = this.neutral, lean = FREE_LEAN) {
+      const r = Math.hypot(n[0], n[2]);
+      if (r > Math.sin(lean)) return scale([-n[2], 0, n[0]], (n[1] < 0 ? -1 : 1) / r);
       return norm3(perpendicular([0, 0, 1], n)) || norm3(perpendicular([1, 0, 0], n));
+    }
+
+    // Called for every idle sample. The light never needs centring first: at the edge of
+    // the screen it drags the middle along, and a completely different hold (lowered,
+    // pointed forward, facing the player) becomes the new middle once it settles.
+    follow(sample) {
+      const u = upVector(sample.roll, sample.pitch), now = sample.sensorAt ?? sample.at;
+      // Put down: whatever was known about the hold is gone. Play itself stays more upright.
+      const rest = this.hold?.rest || this.passed || this.last?.start;
+      if (rest && !this.calibrated && dot(u, rest) < .5 && Math.abs(u[1]) < .34) {
+        if (now - (this.away ??= now) > 600) this.release();
+      } else this.away = null;
+      const lean = Math.acos(Math.max(-1, Math.min(1, dot(u, this.neutral))));
+      const free = lean > (this.view?.free ? UPRIGHT_LEAN : FREE_LEAN);
+      if (free !== !!this.view?.free) {
+        const c = this.settling;
+        if (!c || c.free !== free || now < c.at || dot(c.u, u) < Math.cos(5 * RAD)) this.settling = { u, free, at: now };
+        else if (now - c.at >= SETTLE_MS) {
+          this.settling = null;
+          // Leaning further in the same grip changes nothing the player could notice.
+          const same = dot(this.frame(u, free).right, this.frame(u, !free).right) > .7;
+          this.view = this.frame(same ? (this.view || this).neutral : u, free);
+          if (!same) return;
+        }
+      } else this.settling = null;
+      const { neutral, right } = this.view || this;
+      if (dot(u, neutral) < .5) { this.view = this.frame(u, !!this.view?.free); return; }
+      const up = cross(right, neutral), x = dot(u, right), y = dot(u, up);
+      const limit = axis => Math.sin((AIM_RANGE[axis] + AIM_DEAD_ZONE) * RAD);
+      const cx = Math.max(-limit("x"), Math.min(limit("x"), x)), cy = Math.max(-limit("y"), Math.min(limit("y"), y));
+      if (cx === x && cy === y) return;
+      const depth = Math.sqrt(Math.max(0, 1 - cx * cx - cy * cy));
+      const edge = [0, 1, 2].map(i => right[i] * cx + up[i] * cy + neutral[i] * depth);
+      this.view = this.frame(turn(neutral, edge, u), !!this.view?.free);
+    }
+
+    // Right is worked out from the new middle alone, so circling cannot twist it.
+    frame(neutral, free) {
+      const right = free ? this.guessRight(neutral, 20 * RAD) : norm3(perpendicular(this.right, neutral));
+      return { neutral, right: right || (this.view || this).right, free };
     }
 
     // Accepts one sample or the samples gathered while the key was held.
@@ -627,8 +706,92 @@
       const prevRight = this.right;
       this.neutral = neutral;
       this.right = (prevRight && norm3(perpendicular(prevRight, this.neutral))) || this.guessRight();
+      this.view = this.settling = this.hold = this.last = null;
       this.calibrated = true;
       return true;
+    }
+
+    // Top key: "I am pointing at the screen." A taught wand keeps its right direction. Any
+    // other learns it from gravity, or stays undecided while it is too close to upright.
+    center(sample) {
+      if (this.calibrated) return this.setCenter(sample);
+      const u = upVector(sample.roll, sample.pitch), pen = new WandPen(new WandCalibration());
+      pen.begin(sample);
+      this.neutral = u;
+      this.view = this.settling = this.last = null;
+      if (pen.extended) this.keep(u, pen.leaning(), true);
+      else this.right = norm3(perpendicular(this.right, u)) || this.right;
+      return true;
+    }
+
+    keep(rest, axis, proven = false) {
+      this.hold = { rest, axis, proven };
+      this.misses = 0;
+      this.away = null;
+      this.right = norm3(perpendicular(scale(axis, -1), this.neutral)) || this.right;
+      if (this.view) this.view = this.frame(this.view.neutral, this.view.free);
+    }
+
+    release() {
+      this.hold = this.last = this.passed = this.away = null;
+      this.right = new WandCalibration().right;
+      if (this.view) this.view = this.frame(this.view.neutral, this.view.free);
+    }
+
+    // Read a finished stroke. Between 8° and 19° of lean the built-in grip goes first, but
+    // when it makes no sense of the stroke and gravity does, gravity is right. A straight
+    // stroke may turn by 50° at most, or a stroke to the left would become up or down.
+    // From 19° on gravity goes first. A wand tipped to the side then looks like a pad turned
+    // by a quarter. A Z tells the two apart, and so does the stroke a lesson has asked for.
+    read(pen, points, opts, asked = "") {
+      const res = recognize(points, null, opts), fits = res?.matched && (!asked || res.id === asked);
+      if (fits || this.calibrated || !pen.start || (this.hold && pen.extended)) return res;
+      const axis = pen.extended ? new WandPen(new WandCalibration()).right : pen.leaning(), turned = dot(axis, pen.axis);
+      const lean = Math.hypot(pen.start[0], pen.start[2]);
+      if (lean < .14 || turned > .87) return res;
+      const other = this.reread(pen, points, axis, opts);
+      if (!other?.matched) return res;
+      const clear = !res?.matched && (other.id === "expelliarmus" || (!pen.extended && !pen.proven && turned > .64));
+      const told = other.id === asked && !pen.proven && lean >= FORWARD_GRIP && Math.abs(turned) < .64;
+      if (!clear && !told) return res;
+      this.hold = null;
+      pen.held = pen.right = axis;
+      return other;
+    }
+
+    reread(pen, points, axis, opts) {
+      const trial = new WandCalibration();
+      trial.hold = { rest: pen.start, axis };
+      const again = new WandPen(trial);
+      return recognize(pen.samples.slice(0, points.length).map(sample => again.point(sample)), null, opts);
+    }
+
+    // After a stroke has been judged. Only a Z proves the hold: it cannot be read turned
+    // or mirrored. A straight stroke never does, because the player may just be wrong.
+    settle(pen, accepted, res) {
+      if (this.calibrated || !pen?.start) return;
+      // Axes taken over from the stroke before only last where this one ended, or one
+      // misread stroke would keep gravity out for the whole duel.
+      this.last = accepted ? { start: pen.inherited ? pen.up : pen.start, up: pen.up, at: pen.at, axis: pen.axis } : null;
+      this.misses = accepted ? 0 : (this.misses || 0) + 1;
+      // Two misses in a row: perhaps somebody else holds it now. Let gravity decide again.
+      if (this.misses > 1) this.hold = null;
+      if (!this.hold?.proven && res?.matched && res.id === "expelliarmus") this.keep(pen.start, pen.axis, true);
+    }
+
+    // A straight lesson stroke that misses by `off` radians, twice alike. A wrong direction
+    // is 90° or 180° off, so anything near that is the player's mistake and is refused. Up to
+    // 60° the frame turns by half: every spell is read within 30°, so the lesson goes on
+    // whether the pad was turned in the hand or the player was only sloppy.
+    adjust(pen, points, off, opts, accept) {
+      if (this.calibrated || this.hold || this.passed || !pen.start || pen.trackHorizon || Math.abs(off) > 60 * RAD) return null;
+      const a = -off / 2 * pen.tipSign;
+      const [x,,z] = pen.axis, c = Math.cos(a), s = Math.sin(a), axis = [x * c - z * s, 0, x * s + z * c];
+      const res = this.reread(pen, points, axis, opts);
+      if (!res?.matched || !accept(res)) return null;
+      pen.held = pen.right = axis;
+      this.keep(pen.start, axis);
+      return res;
     }
 
     // Degrees between the stored right axis and the built-in one; near 180 means a flipped grip.
@@ -652,6 +815,7 @@
       const len = Math.hypot(d[0], d[1], d[2]);
       if (len < Math.sin(9 * RAD)) return { ok: false };
       this.right = scale(d, 1 / len);
+      this.view = null;
       this.calibrated = true;
       return { ok: true, degrees: Math.asin(Math.min(1, len)) / RAD };
     }
@@ -679,7 +843,7 @@
         return {ok:false, needsLeft:true};
       }
       this.right = axis;
-      this.sweepAxis = this.sweepUp = null;
+      this.view = this.sweepAxis = this.sweepUp = null;
       this.calibrated = true;
       return {ok:true};
     }
@@ -733,6 +897,7 @@
       const down = cross(this.neutral, this.right);
       const a = degrees * RAD;
       this.right = norm3(this.right.map((v, i) => v * Math.cos(a) + down[i] * Math.sin(a)));
+      this.view = null;
       this.calibrated = true;
       return true;
     }
@@ -740,8 +905,9 @@
     // Tilt of the tip in degrees: x to the right, y downward (screen space).
     tilt(sample) {
       const u = upVector(sample.roll, sample.pitch);
-      const upAxis = cross(this.right, this.neutral);
-      const sx = Math.max(-1, Math.min(1, dot(u, this.right)));
+      const { neutral, right } = this.view || this;
+      const upAxis = cross(right, neutral);
+      const sx = Math.max(-1, Math.min(1, dot(u, right)));
       const sy = Math.max(-1, Math.min(1, dot(u, upAxis)));
       return { x: Math.asin(sx) / RAD, y: -Math.asin(sy) / RAD };
     }

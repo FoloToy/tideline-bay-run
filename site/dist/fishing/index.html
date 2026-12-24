@@ -50,6 +50,10 @@
           <p><a href="https://freesound.org/people/HandroMyburg/sounds/763511/" target="_blank" rel="noopener noreferrer">Various Fishing Rod Sounds</a> · HandroMyburg · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a></p>
           <p>截取 20.55–22.45 秒，做循环衔接、均衡、响度调整和变速播放。仅限非商业用途。</p>
         </details>
+        <div id="pad-tools" hidden>
+          <button id="rod-neutral" type="button"></button><button id="reel-start" type="button" hidden></button>
+          <p id="pad-tools-note" class="fine"></p>
+        </div>
         <details id="signal-details"><summary>连接诊断</summary><pre id="signal-log"></pre></details>
       </div>
       <div id="quick-setup">
@@ -62,13 +66,8 @@
           <div id="rod-card">
             <h3>P1 · 鱼竿</h3>
             <p id="rod-device"></p>
-            <ol id="rod-steps" hidden>
-              <li id="step-level"></li><li id="step-lift"></li>
-            </ol>
             <p id="rod-cal-status" role="status"></p>
             <button id="connect-rod" class="play-primary">连接 P1 鱼竿</button>
-            <button id="rod-neutral" class="play-primary" hidden>校准 P1</button>
-            <button id="cancel-cal" hidden>取消校准</button>
             <button id="add-reel" data-mode="dual" hidden>＋ 连接 P2 转轮</button>
           </div>
           <div id="reel-card" hidden>
@@ -76,10 +75,7 @@
             <p id="reel-device"></p>
             <p id="reel-cal-status" role="status"></p>
             <button id="connect-reel" class="play-primary">连接 P2 转轮</button>
-            <button id="reel-start" class="play-primary" hidden>校准 P2</button>
-            <button id="restore-reel" type="button" hidden>沿用上次校准</button>
             <button id="skip-reel">只用 P1</button>
-            <button id="recalibrate-rod" hidden>重新校准 P1</button>
           </div>
         </section>
       </div>
@@ -103,5 +99,5 @@
 </dialog>
 <dialog id="fish-catalog"><div class="dialog-top"><span id="catalog-kind">海鱼图鉴</span><button id="close-catalog" aria-label="关闭图鉴">×</button></div><h2 id="catalog-title">海中来客</h2><p id="catalog-note">选一尾来练习，或随机钓取海鱼。</p><button id="random-fish">随机海鱼</button><span id="target-fish">当前：随机</span><div id="catalog-grid"></div></dialog>
 <dialog id="locations"><div class="dialog-top"><span>选择钓点</span><button id="close-locations" aria-label="关闭钓点">×</button></div><h2>选择钓点</h2><p>切换会收回当前钓组，保留本次鱼获。</p><div class="scene-grid"><button data-scene="shore"><strong>海岛礁岸</strong><span>碎礁、清水与近岸涌浪</span></button><button data-scene="harbor"><strong>港湾防波堤</strong><span>灯塔、泊船与港湾缓流</span></button><button data-scene="offshore"><strong>外海船钓</strong><span>离岸甲板与开阔深水</span></button></div><p id="scene-message" role="status"></p></dialog><div id="performance">WebGL / 正在准备场景</div>
-<script src="../badminton/assets/three.min.js"></script><script src="../motion/runtime.js"></script><script src="../motion/film.js"></script><script src="../motion/i18n.js"></script><script src="../motion/calibration-voice.js"></script><script src="../motion/zero.js"></script><script src="../motion/pad-access.js"></script><script src="../motion/games.js"></script><script src="../motion/lessons.js"></script><script src="../badminton/pad.js"></script><script src="../magic/gesture.js"></script><script src="pad-rig.js"></script><script src="../motion/pad-setup.js"></script><script src="orbit.js"></script><script src="lures.js"></script><script src="model.js"></script><script src="fish-assets.js"></script><script src="ocean.js"></script><script src="headland.js"></script><script src="coast.js"></script><script src="photo-hands.js"></script><script src="scenery.js"></script><script src="lure-view.js"></script><script src="fish-injury.js"></script><script src="sea-scene.js"></script><script src="audio.js"></script><script src="app.js"></script><script src="lang-en.js"></script><script src="../motion/play-shell.js"></script>
+<script src="../badminton/assets/three.min.js"></script><script src="../motion/runtime.js"></script><script src="../motion/film.js"></script><script src="../motion/i18n.js"></script><script src="../motion/zero.js"></script><script src="../motion/pad-access.js"></script><script src="../motion/games.js"></script><script src="../motion/lessons.js"></script><script src="../badminton/pad.js"></script><script src="../magic/gesture.js"></script><script src="pad-rig.js"></script><script src="../motion/pad-setup.js"></script><script src="orbit.js"></script><script src="lures.js"></script><script src="model.js"></script><script src="fish-assets.js"></script><script src="ocean.js"></script><script src="headland.js"></script><script src="coast.js"></script><script src="photo-hands.js"></script><script src="scenery.js"></script><script src="lure-view.js"></script><script src="fish-injury.js"></script><script src="sea-scene.js"></script><script src="audio.js"></script><script src="app.js"></script><script src="lang-en.js"></script><script src="../motion/play-shell.js"></script>
 </body></html>

@@ -9,11 +9,11 @@
     const action=labels[m.action]||(m.state==="over"?labels.again:m.state==="pause"?labels.resume:labels.play);
     switch(m.state){
       case 'bridge':return [who+' 已配对','iPad 球场','等待网页'];
-      case 'idle':return [who+' 已配对',m.ready?'准备就绪':'平放手柄','下键设置'];
+      case 'idle':return [who+' 已配对',m.ready?'准备就绪':'先别挥，稍等','下键设置'];
       case 'pair':return [who+' 已配对','配对 P'+(m.next+1),'请在网页选择'];
       case 'ready':return [who+' 已就绪',action,menuKeys];
       case 'test':return [who+' 挥拍测试','挥拍 '+Math.min(99999,m.hits||0),'下键完成'];
-      case 'drill':return [who+' 挥拍练习',m.step||'',m.done?menuKeys:'现在挥拍'];
+      case 'drill':return [who+' 挥拍练习',m.step||'',m.done?'上选 下确认':'现在挥拍'];
       case 'reserve':return [who+' 已配对','等待比赛','等待上场'];
       case 'pause':return [who+' 暂停',score,'下:'+action];
       case 'over':return [who+(m.won?' 你赢了':' 你输了'),score,'下:'+action];

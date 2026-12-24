@@ -11,7 +11,7 @@ globalThis.PadSetup = (() => {
         ["扫手柄背面的二维码", "用手机相机扫描自己设备背面的二维码。打开专属页面，滑到底部点「复制设备链接到电脑」。链接含设备密钥，请只发给自己。"],
         ["用数据线连接电脑", "在电脑 Chrome 或 Edge 打开完整链接。插上支持数据传输的 USB-C 线，长按设备左侧电源键开机。"],
         ["核对设备，恢复默认固件", "在页面底部点「恢复默认固件」→「连接并核对设备」。选择 USB JTAG/serial 串口，核对无误后勾选确认，点「执行完整恢复」。"],
-        ["重启后进入「体感手柄」", "打开首页的「体感手柄」。在专区选 P1–P4 的位置，匹配屏幕上的 Passport-XXXX，拿稳半秒。换游戏不用重新配对。"]
+        ["重启后进入「体感手柄」", "打开首页的「体感手柄」。在专区选 P1–P4 的位置，匹配屏幕上的 Passport-XXXX，连上就能玩。换游戏不用重新配对。"]
       ],
       warning: "完整恢复会覆盖设备上的现有内容。请保持页面打开、不要拔线，直到提示完成。",
       guide: "查看图文教程", closeLabel: "关闭", close: "知道了", go: "去连接手柄"
@@ -22,7 +22,7 @@ globalThis.PadSetup = (() => {
         ["Scan the QR code on the back", "Use your phone camera to scan your own device. At the bottom of its page, tap “Copy device link to computer”. The link contains a private device key. Send it only to yourself."],
         ["Connect over USB-C", "Open the full link in Chrome or Edge on your computer. Connect a USB-C data cable and hold the left power button to turn on the device."],
         ["Verify and restore", "Select “Restore default firmware” at the bottom of the page, then “Connect and verify device”. Choose the USB JTAG/serial port. Check the device, tick the confirmation box and select “Run full recovery”."],
-        ["Open Motion Pad after restart", "Open Motion Pad on the home screen. Choose a slot (P1–P4) in the arcade, match Passport-XXXX and hold still for half a second. Stay paired when switching games."]
+        ["Open Motion Pad after restart", "Open Motion Pad on the home screen. Choose a slot (P1–P4) in the arcade, match Passport-XXXX and play. Stay paired when switching games."]
       ],
       warning: "Full recovery replaces the content on this device. Keep the page open and the cable connected until recovery finishes.",
       guide: "View illustrated guide", closeLabel: "Close", close: "Got it", go: "Connect controller"

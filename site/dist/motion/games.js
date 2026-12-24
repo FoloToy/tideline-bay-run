@@ -15,7 +15,7 @@ window.MotionGames = (() => {
      desc: "向前或侧向甩竿，跟提示扬竿，钓上第一尾后也可以自己读漂。单柄自动收线，双柄用 P2 摇轮。"},
     {id: "magic", released: 2026121123, updatedAt: 20261217170000, title: "Folo 魔法学院", short: "魔法", page: "magic/index.html", art: "magic/cover.png",
      tags: ["仅支持 Motion 版", "魔法", "1–2 人"], grip: "竖握 · 手势施法", pad: "仅支持 Motion 版 · 默认固件「体感手柄」",
-     desc: "先校准并认领魔杖，学完五行手势后挑战电脑，或用两支魔杖在同一台电脑上对决。"}
+     desc: "认领魔杖，学完五行手势后挑战电脑，或用两支魔杖在同一台电脑上对决。"}
   ].sort((first, second) => second.updatedAt - first.updatedAt);
   let started = false;
   function recordPlay() {

@@ -198,3 +198,65 @@ for(const kind of ['cone','crank','cone-gravity']) {
     assert(Math.abs(travel-start-1)<.05);
   });
 }
+
+// P2 as the game uses it: nobody teaches it a circle first.
+function player(kind,hand,six=true){
+  const m=new MotionInput({eitherDirection:true});
+  m.beginReelCalibration('cone');
+  let n=0,angle=0;
+  return {m,tick(rate){
+    const t=40*n++,turn=hand*rate,wrist=.32;
+    angle+=2*Math.PI*turn*.04;
+    const x=Math.cos(angle),z=Math.sin(angle);
+    let up=[0,1,0],raw=up,gyro=[0,0,0];
+    if(kind==='wrist'){
+      up=raw=[Math.sin(wrist)*x,Math.cos(wrist),Math.sin(wrist)*z];
+      gyro=[360*turn*wrist*z,0,-360*turn*wrist*x];
+    }
+    if(kind==='crank' && rate)raw=[.11*x,1,.14*z];
+    if(kind==='spin')gyro=[0,360*turn,0];
+    m.ingest({accel:up,rawAccel:six?raw:undefined,gyro,buttons:0,time:t,seq:n,calibrated:true,valid:true},t);
+    return m.rate;
+  }};
+}
+for(const [kind,six] of [['wrist',true],['wrist',false],['crank',true],['spin',true]])for(const hand of [-1,1])for(const speed of [.6,1.25,2.5]){
+  test(`P2 winds from the first turn: ${kind} on ${six?'06':'05'}, ${hand<0?'left':'right'}, ${speed} turns/s`,()=>{
+    const {m,tick}=player(kind,hand,six);
+    for(let i=0;i<12;i++)tick(0);
+    let started=null,learned=null;
+    const rates=[], frames=Math.round(6/speed/.04);
+    for(let i=1;i<=frames;i++){
+      const rate=tick(speed), turn=i*.04*speed;
+      if(started===null && rate>speed*.4)started=turn;
+      if(learned===null && m.reelCalibrated)learned=turn;
+      if(started!==null && turn>started+.3)rates.push(rate);
+    }
+    // A very slow roll about the pad's own axis looks like picking it up. It needs one turn.
+    const slowRoll=kind==='spin' && speed<1;
+    assert(started<=(slowRoll?1.2:.55),'line moves after '+started+' turns');
+    assert(learned>started-.01 && learned<=2.2,'circle learned after '+learned+' turns');
+    assert(Math.min(...rates)>speed*.45,'no stutter when the learned circle takes over: '+Math.min(...rates));
+    assert(Math.max(...rates)<speed*1.8,'no jump either: '+Math.max(...rates));
+    assert(m.reelTurns>(slowRoll?4.8:5.6) && m.reelTurns<6.1,'counted '+m.reelTurns);
+    for(let i=0;i<6;i++)tick(0);
+    assert(m.rate<.08,'stops with the hand');
+  });
+}
+
+test('waving, tapping, picking up and holding P2 bring in no line',()=>{
+  const moves={
+    wave:t=>({gyro:[140*Math.sin(7*t),30*Math.sin(7*t),0],raw:[.08*Math.sin(7*t),1,0]}),
+    tremor:t=>({gyro:[6*Math.sin(41*t),5*Math.cos(47*t),4*Math.sin(53*t)],raw:[.01*Math.sin(41*t),1,.01*Math.cos(47*t)]}),
+    taps:t=>t%1<.08?{gyro:[60,-40,20],raw:[.2,1.2,-.1]}:{gyro:[0,0,0],raw:[0,1,0]},
+    lift:t=>t<.6?{gyro:[150*Math.sin(Math.PI*t/.6),0,0],raw:[0,Math.cos(t),Math.sin(t)]}:{gyro:[0,0,0],raw:[0,.8,.6]}
+  };
+  for(const [name,move] of Object.entries(moves)){
+    const m=new MotionInput({eitherDirection:true});m.beginReelCalibration('cone');
+    for(let i=0;i<250;i++){
+      const {gyro,raw}=move(i*.04), n=Math.hypot(...raw);
+      m.ingest({time:i*40,seq:i,buttons:0,gyro,accel:raw.map(x=>x/n),rawAccel:raw,valid:true,calibrated:true},i*40);
+    }
+    assert(m.reelTurns<.35,name+' wound '+m.reelTurns+' turns in ten seconds');
+    assert.equal(m.rate,0,name);
+  }
+});

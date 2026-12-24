@@ -124,8 +124,7 @@
         return;
       }
       this.out=channels.output; this.input=channels.input;
-      await access.calibrate(this,channels,gen);
-      if(gen!==this.generation)return;
+      access.calibrate(this,channels);
       this.received=e=>{if(gen===this.generation && window.MotionRuntime?.listening!==false)this.packet(e.target.value);};
       this.input.addEventListener("characteristicvaluechanged",this.received);
       this.step="handshake";
@@ -196,14 +195,14 @@
     }
     ping() { return this.write([1,1,this.wireSlot]); }
     // After a pause the silence was ours, not the pad's.
-    rejoin() { this.lastAck=performance.now(); return this.ping(); }
+    rejoin() { this.menuKey=null; this.lastAck=performance.now(); return this.ping(); }
     packet(v) {
       if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.wireSlot) {
         clearTimeout(this.deadline); this.lastAck=performance.now();
         const flags=v.getUint8(3), first=this.phase!=="paired";
         if(first || this.flags!==flags) {
           this.flags=flags;
-          this.changed("paired",flags&4?"采集中，请长按确认退出":!(flags&1)?"已配对 · 按键模式":flags&2?"已配对 · 体感就绪":"已配对 · 请平放手柄");
+          this.changed("paired",flags&4?"采集中，请长按确认退出":!(flags&1)?"已配对 · 按键模式":flags&2?"已配对 · 体感就绪":"已配对 · 先别挥，马上就好");
         }
       } else if(this.ready && v.byteLength===4 && v.getUint8(0)===2) {
         const speed=v.getUint16(1,true);

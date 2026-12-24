@@ -140,10 +140,15 @@ async function skipAndRace(browser) {
     assert(await page.evaluate(t=>rig.state.time>t,pausedAt));
 
     // Fresh race inputs still work after release. Holding the item cannot fire twice.
-    for(const [mask,sign] of [[RIGHT,-1],[MID,1]]){
-      await hold(mask);await page.waitForFunction(s=>rig.steer===s,sign);await hold(0);
-      await page.waitForFunction(()=>rig.steer===0);
-    }
+    // Tilting steers. The right key straightens a slightly crooked grip, never a bend, and a
+    // short middle press does nothing.
+    await page.evaluate(()=>{rig.angle=60;rig.pitch=90;});await page.waitForFunction(()=>rig.steer>.7);
+    await hold(RIGHT);await page.waitForTimeout(150);assert(await page.evaluate(()=>rig.steer>.7));await hold(0);
+    await page.evaluate(()=>{rig.angle=77;rig.pitch=90;});await page.waitForFunction(()=>rig.steer>.2&&rig.steer<.6);
+    await hold(RIGHT);await page.waitForFunction(()=>rig.steer===0);await hold(0);
+    await page.evaluate(()=>{rig.angle=90;rig.pitch=0;});await page.waitForFunction(()=>rig.steer<-.2);
+    await hold(RIGHT);await page.waitForFunction(()=>rig.steer===0);await hold(0);
+    await hold(MID);assert.equal(await page.evaluate(()=>rig.steer),0);await hold(0);
     await hold(LEFT);await page.waitForFunction(()=>rig.uses===1);
     await hold(LEFT);await hold(0);
     assert.equal(await page.evaluate(()=>rig.uses),1);

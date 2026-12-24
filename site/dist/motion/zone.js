@@ -203,11 +203,7 @@
       if (input && input !== channels.input) input.removeEventListener("characteristicvaluechanged", packet);
       ({input,output} = channels);
       input.addEventListener("characteristicvaluechanged", packet);
-      if (!current) {
-        await MotionZero.prime(channels,0,()=>gen===generation && chosen.gatt.connected,()=>
-          chip("connecting",MotionI18n.t("P1 · 静止校准，请拿稳半秒","P1 · Hold still for half a second to calibrate")));
-        if (gen !== generation || !chosen.gatt.connected) return;
-      }
+      if (!chosen.gatt.connected) return;
       zone.channels = channels;
       zone.device = chosen; retries = 0; everLinked = true;
       $("setup-note").classList.remove("nudge");

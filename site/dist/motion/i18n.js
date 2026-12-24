@@ -83,8 +83,7 @@
     "先回到中位，再把右手那侧压低，左手那侧抬高。": "Return to center, then lower your right hand and raise your left.",
     "两手保持同高，转动手腕，让顶部 USB-C 边向赛道前压或向自己回拉。": "Keep both hands level. Tilt the USB-C edge away from you or pull it toward you.",
     "先回到中位，再把顶部 USB-C 边向自己回拉。": "Return to center, then pull the USB-C edge toward you.",
-    "选择空位加入，上键、中键选车，下键确认。按准备前横握拿稳半秒，三键朝下，每席单独回正。": "Join a seat. Pick a car with the top and middle keys, then confirm with the bottom key. Before Ready, hold each wheel steady for half a second, keys down.",
-    "已按握姿回正 · 下键开始比赛": "Centered · Press the bottom key to start",
+    "横握，三键朝下 · 下键开始比赛": "Hold sideways, keys down · Press the bottom key to start",
     "翻转手柄，三键朝下": "Turn the controller so the buttons face down",
     "保持方向": "Hold steady",
     "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。": "On-device detection · Hold upright like a racket and swing forward. Check the count and speed.",
@@ -92,7 +91,6 @@
     "上键、中键切换选项，下键确认。": "Top / middle to select, bottom to confirm.",
     "试用轻挥模式": "Try Light Swings",
     "切回手柄识别": "Use On-device Detection",
-    "横握拿稳半秒，自动回正": "Hold the wheel steady for half a second to center",
     "体感游戏专区 · AI PASSPORT": "Motion Arcade · AI PASSPORT",
     "海湾竞速 · AI PASSPORT 体感游戏": "Bay Run · AI PASSPORT Motion Arcade",
     "潮汐羽球 · AI PASSPORT 体感游戏": "Tideline Badminton · AI PASSPORT Motion Arcade",
@@ -110,7 +108,7 @@
     "专区里的游戏都能直接玩": "play every game in the arcade",
     "设备首页进入": "Open",
     "「体感手柄」": "\"Gamepad\"",
-    "仅支持带陀螺仪的 AI PASSPORT Motion 版（标准版 P-10 不支持）。每只手柄连接时拿稳半秒。换游戏不用重新配对，P1 按上/中键切换、下键进入。": "Motion Edition only. Hold each pad still for half a second. Stay paired across games. P1 uses UP and MID to browse, BOT to play.",
+    "仅支持带陀螺仪的 AI PASSPORT Motion 版（标准版 P-10 不支持）。连上就能玩，换游戏不用重新配对，P1 按上/中键切换、下键进入。": "Motion Edition only. Connect once and play. Stay paired across games. P1 uses UP and MID to browse, BOT to play.",
     "手柄位置": "Controller slots",
     "选择位置": "Choose a slot",
     "「连接手柄」": "\"Connect Gamepad\"",
@@ -155,6 +153,8 @@
     "✓ 已左倾": "✓ Left",
     "✓ 已右倾": "✓ Right",
     "方向回正": "Recenter",
+    "方向已回正": "Wheel straightened",
+    "端平手柄，再按上键": "Hold the pad level, then press top",
     "上边前压 / 回拉": "Tilt forward / back",
     "实体按键": "Buttons",
     "逐个按下再松开": "Press and release each",
@@ -173,7 +173,7 @@
     "正在接收": "Receiving",
     "等待输入帧": "Waiting for input",
     "体感未就绪": "Hold still",
-    "校准手柄方向": "Calibrate steering",
+    "调校手柄方向（可选）": "Fine-tune steering (optional)",
     "小屏画面倒了？翻转方向": "Flip pad display",
     "返回暂停菜单": "Back to pause menu",
     "声音设置": "Audio",
@@ -258,6 +258,9 @@
     "音效 开": "Sound On",
     "音效 关": "Sound Off",
     "准备发球": "Ready to serve",
+    "你发球": "Your serve",
+    "电脑发球": "CPU serves",
+    "电脑得分": "Point to CPU",
     "海岸单打": "Coastal Singles",
     "双人对战": "2P Duel",
     "你": "You",
@@ -339,7 +342,7 @@
     "手柄固件较旧，请升级到最新的 AI PASSPORT 默认固件，方法见下方「恢复默认固件」。": "Controller firmware is outdated. Follow Restore default firmware below.",
     "已配对 · 体感就绪": "Paired · Motion Ready",
     "已配对 · 按键模式": "Paired · Button Mode",
-    "已配对 · 请平放手柄": "Paired · Hold Pad Flat",
+    "已配对 · 先别挥，马上就好": "Paired · Almost ready, don't swing yet",
     "已连上，正在确认手柄模式…": "Connected, verifying Motion mode…",
     "正在配对；如系统弹窗，请点「配对」": "Pairing… Confirm the system Bluetooth prompt if shown.",
     "请在蓝牙列表中选择手柄": "Select your controller in the Bluetooth list",
@@ -353,7 +356,7 @@
     "（自动重连未成功）": "(Auto-reconnect failed)",
     "已返回专区": "Returned to Arcade",
     "未找到上次的手柄，请确认手柄停在「体感手柄」页，或点「配对手柄」重新选择": "Previous controller not found. Open \"Gamepad\" on Passport or pair again.",
-    "挥拍时像握球拍一样竖握。上键、中键选择，下键确认。": "Hold upright like a racket to swing. In menus, top / middle select and bottom confirms.",
+    "挥拍时像握球拍一样竖握。上键切换，下键确认。": "Hold upright like a racket to swing. Top switches, bottom confirms.",
     "上键、中键选择，下键确认。": "Top / middle select, bottom confirms.",
     "挥动手柄开始练习": "Swing your controller to start the drill",
     "人物会自动移动到来球附近": "Player moves toward incoming shuttle automatically",
@@ -420,7 +423,7 @@
     "操作指南": "Controls",
     "手柄开机，在首页进入「体感手柄」，打开电脑蓝牙。": "Power on your AI Passport Motion and open \"Gamepad\" on the home screen.",
     "点击配对，选择手柄屏幕上的名称；若系统提示，请确认配对。": "Tap Pair, choose the matching Passport-XXXX name, and confirm Bluetooth pairing.",
-    "将手柄平放。就绪后可测试挥拍，或跳过测试直接准备。": "Lay the pad flat for 1 second to calibrate, then test your swing or jump right in.",
+    "像握球拍一样竖握，直接开始比赛，也可以先试挥几下。": "Hold it like a racket and start right away, or try a few swings first.",
     "配对 P1": "Pair P1",
     "配对 P2": "Pair P2",
     "配对 P3": "Pair P3",
@@ -440,7 +443,8 @@
     "正在准备赛道": "Preparing the Track",
     "车辆加载中": "Loading car",
     "第一次打开需要一点时间，之后会快很多。": "The first visit takes a moment. After that it is much quicker.",
-    "按准备前，把手柄横握拿稳半秒，三键朝下，每席单独回正。": "Before Ready, hold each wheel level for half a second, keys down. Every seat centers itself.",
+    "横握手柄，三键朝下。发车时怎么舒服怎么拿，那就是直行。": "Hold the controller sideways, keys down. However you hold it at the start counts as straight ahead.",
+    "长按中键打开菜单。方向感觉偏了，按一下最右键，当前握姿就是直行。": "Hold the middle key for the menu. If the steering feels off, press the rightmost key: that grip becomes straight ahead.",
     "空位": "Open seat",
     "连接中": "Connecting",
     "选车中": "Choosing",
@@ -683,6 +687,7 @@
       .replace(/^重连 (.+)$/, "Reconnect $1")
       .replace(/^还剩? ?(\d+) 米$/, "$1 m to go")
       .replace(/^最近的补给箱还有 (\d+) 米$/, "Nearest crate: $1 m")
+      .replace(/^([1-4]P) · (方向已回正|端平手柄，再按上键)$/, (_,who,what)=>who+" · "+DICT[what])
       .replace(/^(.+) · (.+)$/, (all,a,b)=>DICT[a]&&DICT[b]?DICT[a]+" · "+DICT[b]:all)
       .replace(/^(\d+) 位车手已连接$/, "$1 drivers connected")
       .replace(/^(\d)P 手柄连接中断。重新连接后按下键继续。$/, "$1P lost its controller. Reconnect, then press the bottom key.")
@@ -709,6 +714,7 @@
       .replace(/本回合\s*(\d+)\s*拍/g, "Rally: $1 shots")
       .replace(/回球落在对方\s*(前场|后场|场内)?/g, "Returned to opponent's court")
       .replace(/最长回合\s*(\d+)\s*拍\s*·\s*成功接球\s*(\d+)\s*次/g, "Longest rally $1 · $2 returns")
+      .replace(/^入门(?=\s*·)/, "Shore").replace(/^进阶(?=\s*·)/, "Tide").replace(/^挑战(?=\s*·)/, "Swell")
       .replace(/先到\s*7\s*分/g, "First to 7")
       .replace(/得分方发下一球/g, "Winner serves")
       .replace(/单屏/g, "Single Screen")
@@ -739,14 +745,14 @@
   // English. These are the strings the firmware's passport_pad_zh.c maps back to Chinese,
   // so an overseas pad set to Chinese still shows Chinese.
   const LCD_EN = {
-    "中选 下确认": "MID PICK  BOT OK", "中换 下保存": "MID PICK BOT SAVE",
+    "中选 下确认": "MID PICK  BOT OK", "上选 下确认": "TOP PICK  BOT OK", "中换 下保存": "MID PICK BOT SAVE",
     "挥拍练习": "SWING DRILL", "跳过练习": "SKIP STEP", "完成练习": "DONE DRILL", "练习完成": "PRACTICE DONE",
     "测试挥拍": "TEST SWING", "完成测试": "DONE TEST", "开始比赛": "START MATCH", "下一手柄": "NEXT PAD",
     "返回主页": "HOME", "配对手柄": "PAIR PAD", "继续比赛": "RESUME", "重新开始": "RESTART", "再来一局": "PLAY AGAIN",
     "请在网页选择": "SELECT ON WEB", "请在网页操作": "SELECT ON WEB", "现在挥拍": "SWING NOW", "等待上场": "STANDBY",
     "触网失误": "NET FAULT", "球出界": "SHUTTLE OUT", "界内得分": "LANDED IN", "击球下网": "HIT NET", "羽球触网": "HIT NET",
     "队友发球": "TEAMMATE SERVES", "队友接球": "TEAMMATE RECEIVES", "轻挥发球": "LIGHT SERVE", "等待对手发球": "FOE SERVES",
-    "对手接球": "FOE RECEIVES", "准备接球": "GET READY", "准备就绪": "READY", "平放手柄": "LAY PAD FLAT",
+    "对手接球": "FOE RECEIVES", "准备接球": "GET READY", "准备就绪": "READY", "先别挥，稍等": "ALMOST READY",
     "等待比赛": "WAIT FOR MATCH", "iPad 球场": "IPAD COURT", "等待网页": "WAITING FOR WEB",
     "正手挥拍": "FOREHAND", "反手挥拍": "BACKHAND", "轻挥吊球": "LIGHT DROP", "加速快挥": "FAST SWING",
     "海湾车库": "BAY RUN / GARAGE", "车库": "GARAGE", "车型": "CAR", "车漆": "PAINT", "配件": "KIT", "发车": "START",
@@ -782,7 +788,7 @@
   };
   const LCD_ITEMS = { "加速": "BOOST", "飞盘": "DISC", "浮标": "BUOY" };
   const LCD_WIDGET_EN = {
-    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|右|左": "ITEM|R >|< L", "三键朝下": "KEYS DOWN!",
+    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|菜单|": "ITEM|MENU|", "三键朝下": "KEYS DOWN!",
     "确认|下|上": "OK|NEXT|PREV", "保存|-|-": "SAVE|-|-"
   };
   // A few action labels are still English in the game code; the .cn edition shows them in Chinese.

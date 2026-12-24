@@ -1,8 +1,8 @@
 /* Each pad owns one stable seat and its own cursor, car and practice instance.
    The browser's Bluetooth chooser is the only control shared by the seats. */
 window.BayStartingGrid=class BayStartingGrid {
-  constructor({pads,lists,pair,thumbnail,launch,sync,voiceOn,forge,track}) {
-    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync,voiceOn,forge,track});
+  constructor({pads,lists,pair,thumbnail,launch,sync,forge,track}) {
+    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync,forge,track});
     this.seats=pads.map((pad,index)=>({pad,index,cursor:'model',edit:null,ready:false,
       keyboard:false,deviceId:null,practice:null,pendingPractice:false,awaitClick:false,picker:null,trained:false}));
     this.fields=['model','paint','kit'];
@@ -13,7 +13,7 @@ window.BayStartingGrid=class BayStartingGrid {
     this.root=root;this.active=true;
     const intro=document.createElement('div');
     intro.className='grid-intro';
-    intro.innerHTML='<p>按准备前，把手柄横握拿稳半秒，三键朝下，每席单独回正。</p>';
+    intro.innerHTML='<p>横握手柄，三键朝下。发车时怎么舒服怎么拿，那就是直行。</p>';
     root.append(intro);
     this.cards=document.createElement('div');this.cards.className='grid-seats';root.append(this.cards);
     this.footer=document.createElement('div');this.footer.className='grid-footer';
@@ -92,7 +92,7 @@ window.BayStartingGrid=class BayStartingGrid {
       if(this.active&&s.pendingPractice&&!s.practice)this.train(s);
     }else{
       if(s.online)for(const t of this.seats)if(t.picker?.owner===s){t.picker=null;t.awaitClick=false;}
-      if(s.online){if(s.ready && !s.centered)window.CalibrationVoice?.stop();s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
+      if(s.online){s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
       s.online=false;
       if(link.phase==='idle'&&!link.retryDevice){
         s.awaitClick=false;
@@ -192,9 +192,8 @@ window.BayStartingGrid=class BayStartingGrid {
     if(action==='practice'){this.train(s);return;}
     if(action==='undo'){window.CalibrationVoice?.stop();s.ready=false;s.cursor='ready';s.edit=null;}
     if(action==='ready'){
-      s.centered=!s.keyboard && (s.pad.centerAtRest() || s.pad.gripCentered);
+      if(!s.keyboard)s.pad.centerAtRest();
       s.ready=true;s.edit=null;s.cursor='undo';
-      if(!s.keyboard && s.pad.dual && !s.centered) window.CalibrationVoice?.say('center',this.voiceOn?.());
       if(this.canLaunch())for(const t of this.seats)if(t.ready)t.cursor='launch';
     }
     if(this.fields.includes(action)){
@@ -207,11 +206,6 @@ window.BayStartingGrid=class BayStartingGrid {
   }
   input(link,edge){
     const s=this.seats[link.slot];if(!this.active||!this.occupied(s))return;
-    if(s.ready && link.dual && s.centered!==link.gripCentered){
-      s.centered=link.gripCentered;this.render(s);
-      if(s.centered && !this.seats.some(t=>t.ready && !t.keyboard && t.pad.dual && !t.centered))
-        window.CalibrationVoice?.say('ready',this.voiceOn?.());
-    }
     if(s.practice){
       const sample=link.signals();
       if(link.dual && s.practice.step.id==='grip' && link.rest.read()){
@@ -288,7 +282,7 @@ window.BayStartingGrid=class BayStartingGrid {
     else if(state==='ready')message=s.cursor==='launch'?(touch?'可以开始比赛':ok+'开始比赛'):s.cursor.startsWith('add')?'下键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.keyboard?'等待其他车手准备':'上键、中键切换发车或添加手柄';
     else if(state==='editing')message=touch?'点左右箭头更换':s.edit?(s.keyboard?'← → 换':'上、中键换')+this.names[s.edit]+' · '+ok+'确定':s.cursor.startsWith('add')?'下键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.trained&&s.cursor==='ready'?'练习完成 · '+ok+'准备':(s.keyboard?'↑ ↓ 选项目 · ':'上、中键选项目 · ')+ok+(this.names[s.cursor]||'确定');
     if(s.ready && s.cursor==='launch' && s.pad.dual && !s.keyboard){
-      message=s.centered?'已按握姿回正 · 下键开始比赛':'横握拿稳半秒，自动回正';
+      message='横握，三键朝下 · 下键开始比赛';
     }
     if(s.picker){
       const {devices,index}=s.picker;

@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
 const {test}=require("node:test");
-const {Stillness,prime,correct}=require("../site/dist/motion/zero.js");
+const {Stillness,learn,prime,correct}=require("../site/dist/motion/zero.js");
 function raw(x,y,z,valid=1,load=1000) {
   return new DataView(Uint8Array.from([6,0,0,load,load>>8,0,0,x,x>>8,y,y>>8,z,z>>8,0,valid]).buffer);
 }
@@ -19,7 +19,18 @@ test("medians come from a continuous span of still, valid samples only",()=>{
   }
   assert.deepEqual(s.add(raw(4,-3,2),2480),[3,-4,1]);
 });
-test("one calibration per Bluetooth channel, never shared across slots, new link recalibrates",async()=>{
+test("a live channel learns its zero from frames it was already receiving, once",()=>{
+  const channel={},s=new Stillness();
+  const timed=x=>{const v=raw(x,1,-2),b=new Uint8Array(20);b.set(new Uint8Array(v.buffer));b[15]=50;return new DataView(b.buffer);};
+  let learned=null;
+  for(let i=0;i<40&&!learned;i++)learned=learn(channel,s,timed(2),i*20);
+  assert.deepEqual(learned,[2,1,-2]);
+  assert.deepEqual(JSON.parse(channel.motionZero),[2,1,-2]);
+  assert.equal(learn(channel,s,timed(5),3000),null);
+  assert.deepEqual(JSON.parse(channel.motionZero),[2,1,-2]);
+  assert.equal(learn({},new Stillness(),new DataView(new ArrayBuffer(2)),0),null);
+});
+test("an explicit recalibration belongs to one Bluetooth channel, never shared across slots, new link recalibrates",async()=>{
   const mock=(slot,bias,flags=131)=>{
     const input=new EventTarget(),claims=[],device={gatt:{connected:true}};
     const send=v=>{input.value=v;input.dispatchEvent(new Event("characteristicvaluechanged"));};

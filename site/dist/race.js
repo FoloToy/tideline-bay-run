@@ -25,7 +25,7 @@
     return a.width>40&&a.height>40?{x:(a.left-b.left)/b.width,y:(a.top-b.top)/b.height,w:a.width/b.width,h:a.height/b.height}:null;
   };
   stand.asleep=()=>!!race||$('sheet').open||document.hidden;
-  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0, struck=0, stunned=false, entrants=[];
+  let race=null, paused=false, lastTime=0, accumulator=0, frame=0, lastHud=0, screenTime=0, prevCars=null, goUntil=0, note={text:'',until:0}, struck=0, stunned=false, entrants=[];
   // Build the race scene while the player browses the garage, so 开始比赛 responds instantly.
   const idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
   catalog.ready.then(()=>course.ahead(window.requestIdleCallback||(f=>setTimeout(f,16)),()=>!!race||document.hidden,()=>$('sheet').open));stand.busy=()=>!course.built;window.BayGauge?.watch(course);
@@ -173,6 +173,7 @@
     dialog('help','怎么开');
     para('屏幕朝你，三键在下。哪只手压低，车就往哪边转。');
     para('USB-C 上边往前压加速，往自己回拉刹车。穿过金色问号箱，按最左键放道具。');
+    para('长按中键打开菜单。方向感觉偏了，按一下最右键，当前握姿就是直行。');
     para('键盘用方向键驾驶，空格放道具。三圈后按冲线顺序排名。');
     const row=actions();button(row,'新手教学（约 1 分钟）',()=>start('tutorial'),true,'教学');button(row,'回到车库',closeDialog);
   }
@@ -185,7 +186,7 @@
       this.build={model:model.id,paint:model.paint,kit:'stock'};
     }
     resetLink(){this.clearDrive();this.claim=0;}
-    clearDrive(){this.badGripAt=this.flatAt=this.uprightAt=null;this.gripCentered=false;this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
+    clearDrive(){this.badGripAt=this.flatAt=this.uprightAt=null;this.gripCentered=false;this.gridPitch=null;this.rest=DriveTuning.restingGrip();this.lastPose=null;this.angle=0;this.pitch=0;this.center=null;this.held=0;this.menuAt=null;this.menuArmed=false;this.ignoreHeld=false;this.valid=false;this.sampleAt=-Infinity;this.dual=false;this.savedProfile=null;this.baseProfile=null;}
     get ready(){return this.phase==='paired'&&!!(this.flags&16)&&!(this.flags&4);}
     get inverted(){
       return this.ready && this.badGripAt!==null && this.sampleAt-this.badGripAt>=400 &&
@@ -208,16 +209,33 @@
         this.rest=DriveTuning.restingGrip();
         return false;
       }
-      const rest=this.ready && this.dual && this.rest.read(performance.now(),automatic);
+      const now=performance.now(),rest=this.ready && this.dual && (this.rest.read(now,automatic) || this.rest.read(now,true));
       if(!rest)return false;
       // Auto-center only near a natural upright grip. A held steering or
       // pedal command must never gradually become a new zero.
-      if(automatic && (Math.abs(rest.roll)>12 || Math.abs(rest.pitch)>21))return false;
+      const known=race && this.gridPitch!=null;
+      if(automatic && (Math.abs(rest.roll)>12 || (known?rest.pitch<-12:Math.abs(rest.pitch)>21)))return false;
+      // On the grid people already lean on the gas, or still pull the brake. Neither is a new hold.
+      if(known)rest.pitch=Math.min(rest.pitch,this.gridPitch);
       // A session offset is temporary. Keep the driver's saved steering
       // axes and pedal ranges intact, even if players swap seats.
       this.baseProfile=DriveTuning.recenter(this.savedProfile || DriveTuning.baseline(true),rest.roll,rest.pitch);
       this.gripCentered=true;this.center=rest.roll;
       return true;
+    }
+    // The hold while waiting for the lights counts, not the one minutes ago in the garage.
+    toGrid(){
+      this.gridPitch=this.gripCentered?this.baseProfile?.center.pitch??null:null;
+      this.rest=DriveTuning.restingGrip();
+    }
+    // During a race: the wheel only. The pedals and the saved driver stay as they are,
+    // and a bend is no moment to say which way is straight.
+    straighten(){
+      if(!this.valid||performance.now()-this.sampleAt>320||!this.baseProfile)return;
+      const level=Math.abs(this.angle)<=16,moved=level && DriveTuning.recenter(this.baseProfile,this.angle,this.baseProfile.center.pitch);
+      if(moved){this.gripCentered=true;this.baseProfile=moved;this.center=this.angle;}
+      const who=race.playerCount>1?seatName(this)+' · ':'';
+      note={text:who+(moved?'方向已回正':'端平手柄，再按上键'),until:performance.now()+1500};
     }
     recenter(){
       if(!this.valid||performance.now()-this.sampleAt>320)return false;
@@ -271,7 +289,7 @@
         if(learning && !this.held){
           if(Math.abs(this.pitch)<=28)this.uprightAt??=this.sampleAt;
           this.rest.add(this.lastPose);
-          if(!this.gripCentered && sheetKind!=='school')this.centerAtRest(true);
+          if((race || !this.gripCentered) && sheetKind!=='school')this.centerAtRest(true);
         }
       }
       if(this.valid&&this.center===null){
@@ -307,12 +325,21 @@
         return;
       }
       const seat=racePads.indexOf(this);
-      if(seat>=0&&!this.ignoreHeld&&(this.held&4)&&!(old&4))useItem(seat);
+      if(seat<0||this.ignoreHeld)return;
+      if((this.held&4)&&!(old&4))useItem(seat);
+      if(!dual)return;
+      // Tilting steers, so the other two keys are free: top straightens the wheel, a long
+      // middle press opens the menu. The arcade's own menu answers first when it is there.
+      if(edge===1)this.straighten();
+      if(this.held!==2)this.menuAt=null;
+      else if(this.sampleAt-(this.menuAt??=this.sampleAt)>1250){this.menuAt=null;this.ignoreHeld=true;pause();}
     }
     driveInput(signal=this.signals()){
       const neutral={steer:0,gas:0};
       if(!this.ready||this.ignoreHeld||performance.now()-this.sampleAt>320)return neutral;
-      return {steer:this.held&1?-1:this.held&2?1:signal.steer,gas:signal.throttle};
+      // Old single-axis firmware has no pedals to spare, so its keys still steer.
+      const key=this.dual?0:this.held&1?-1:this.held&2?1:0;
+      return {steer:key||signal.steer,gas:signal.throttle};
     }
     signals(){
       const neutral={valid:false,steer:0,throttle:0,steerDegrees:0,throttleDegrees:0};
@@ -390,7 +417,7 @@
     }
     return gridThumbs.get(key);
   }
-  startingGrid=new BayStartingGrid({pads,lists,voiceOn:()=>config.effects,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,track:course.track,
+  startingGrid=new BayStartingGrid({pads,lists,pair:pairNow,thumbnail:gridThumbnail,sync:syncPad,track:course.track,
     forge:builds=>catalog.prepare?.(builds.map(b=>[b.model,BayView.detail(builds.length),b.kit])),launch:crew=>start('race',crew)});
   const tester=new PadCheck();
   const school=new DrivingSchool({pad,body,voiceOn:()=>config.effects,title:dialog,text:para,buttons:actions,btn:button,describe,pair:pairNow,sync:syncPad,
@@ -510,7 +537,7 @@
     if(sheetKind==='grid'&&startingGrid.seats[link.slot].practice)return [];
     if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'保存|-|-'}];
     if(['test','keycheck'].includes(sheetKind)&&link===panelPad)return [...bars,{type:W.KEYS,label:'1|2|3'}];
-    if(race&&!paused&&!sheet.open&&racePads.includes(link))return [...bars,{type:W.NUMBER,src:2,label:'时速'},{type:W.KEYS,label:'道具|右|左'},guard];
+    if(race&&!paused&&!sheet.open&&racePads.includes(link))return [...bars,{type:W.NUMBER,src:2,label:'时速'},{type:W.KEYS,label:'道具|菜单|'},guard];
     if(sheet.open)return [menu];
     return [...bars,menu,guard];
   }
@@ -637,7 +664,7 @@
       });
     }
     const row=actions();
-    if(link.ready&&(link.flags&1))button(row,'校准手柄方向',()=>{school.ui.pad=link;school.calibrate();});
+    if(link.ready&&(link.flags&1))button(row,'调校手柄方向（可选）',()=>{school.ui.pad=link;school.calibrate();});
     if(link.canWidgets&&link.dual)button(row,'小屏画面倒了？翻转方向',()=>{
       padRotation=padRotation===1?3:1;try{localStorage.setItem('tideline.pad.rotation',String(padRotation));}catch(e){}syncWidgets();
     });
@@ -737,7 +764,7 @@
       const s=$('signal');s.textContent=count;s.classList.remove('pop');void s.offsetWidth;if(count)s.classList.add('pop');
       s.classList.toggle('is-go',count==='GO!');
     }
-    setText('announce',race.phase==='running'&&performance.now()>=goUntil?race.message:'');
+    setText('announce',performance.now()<note.until?note.text:race.phase==='running'&&performance.now()>=goUntil?race.message:'');
     if(practice&&!tutorialMode&&stats){
       const t=stats.tried;
       const guide=!t.left||!t.right?'先左转，再右转，回到路中。':(!pad.ready||pad.dual)&&(!t.up||!t.down)?'试加速、减速，回正后巡航。':!t.item?'试着使用一次道具。':'自由试驾，留意过弯时的手感。';
@@ -795,6 +822,7 @@
     const masses=field.map(model=>model.mass);
     race=new BayRace.Race(course.track,{players:racePads.length,masses,assist:BayDrivers.current().assist,pace:BayDrivers.current().pace});stats=new DriveRun();
     race.seatIds=racePads.map(link=>link.slot);
+    note.until=0;for(const link of racePads)link.toGrid?.();
     if(practice){race.cars.splice(1);race.countdown=1;}
     if(tutorialMode){race.item=null;coach.begin(race,inputSource());}
     tips=null;

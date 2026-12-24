@@ -1,4 +1,3 @@
-const grip = require("./wand-grip.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
@@ -69,13 +68,12 @@ async function run() {
     });
     await page.route("**/motion-games/started/*", route => route.fulfill({ status: 200, body: "" }));
     await page.goto(url + "?lang=zh");
-    // A brand-new browser must finish onboarding (calibration -> wand -> lessons) before PK,
+    // A brand-new browser must finish onboarding (wand -> lessons) before PK,
     // even when the server returns stage=10 for this physical pad SN.
     assert.equal(await page.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await page.click("[data-mode=pvp]");
     assert.match(await page.innerText("#bt-status"), /解锁 PK/);
     await page.click("#btn-connect-wand");
-    await grip(page, 1);
     await page.waitForSelector("#step-choosing:visible");
     await page.click("#btn-skip-wand");
     for (let i = 0; i < 5; i++) {
@@ -92,10 +90,11 @@ async function run() {
     await page.waitForFunction(() => document.querySelector("#room-message").textContent.includes("已经连接"));
     assert(await page.evaluate(() => wands[0].gatt.connected));
     await page.click("#btn-pvp-local");
-    await grip(page,2);
-    const prompts=["grip.mp3","grip-right.mp3","grip-ready.mp3"];
-    assert.deepEqual(await page.evaluate(()=>gripCalls),[...prompts,...prompts]);
+    // Neither wand is ever asked for a grip check, by picture or by voice.
     await page.waitForFunction(() => window.__magic.state.duel?.dual);
+    assert.deepEqual(await page.evaluate(()=>gripCalls),[]);
+    assert(await page.locator("#step-grip").isHidden());
+    assert.deepEqual(await page.evaluate(()=>window.__magic.state.duel.inputs.map(i=>i.calibration.calibrated)),[false,false]);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
     const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));
     assert.notEqual(names[0],names[1]);
@@ -127,8 +126,8 @@ async function run() {
     await page.click("#btn-connect-wand");
     await page.click("#combat-live");
     await page.click("#btn-pvp-local");
-    await grip(page,2);
     await page.waitForFunction(() => window.__magic.state.duel?.dual && window.__magic.state.duel.combat);
+    assert.deepEqual(await page.evaluate(()=>gripCalls),[]);
     await page.waitForFunction(() => wands.every(p=>p.mode===3));
     await page.evaluate(() => {
       window.duelCalls=[];

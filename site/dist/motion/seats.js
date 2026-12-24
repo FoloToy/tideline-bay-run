@@ -46,7 +46,7 @@
       const sub=make("small",words);
       const icon=make("i",card);
       icon.setAttribute("aria-hidden","true");
-      card.onclick=()=>live(i)?show(i):void pair(i);
+      card.onclick=()=>live(i)?show(i):void pair(first(i));
       cards.push({card,title,sub,icon});
 
       const row=make("div",dialog);
@@ -57,7 +57,7 @@
       const detail=make("small",text);
       const action=make("button",row);
       action.dataset.seatAction=i+1;
-      action.onclick=()=>live(i)?drop(i):void pair(i);
+      action.onclick=()=>live(i)?drop(i):void pair(first(i));
       rows.push({row,name,detail,action});
     }
     const feedback=make("p",dialog);
@@ -133,6 +133,9 @@
       refresh();
       if(d?.gatt.connected)d.gatt.disconnect();
     }
+    // P1 runs the menus, so the first pad is P1 whichever card was clicked.
+    // Games that ask for a seat by number still get exactly that one.
+    const first=i=>primaryDevice?.()?i:0;
     // Promise is shared between a picker initiated by the game and one
     // initiated from the toolbar. Retry only GATT, never a user cancellation.
     function pair(i) {
@@ -178,11 +181,8 @@
         void opening.then(()=>{if(!active())releaseUnused();},()=>{});
         const channels=await Promise.race([opening,deadline]);
         if(!active() || !channels)return false;
-        await Promise.race([globalThis.MotionZero.prime(channels,i,()=>active()&&chosen.gatt.connected,()=>{
-          progress(t("拿稳半秒，正在校准","Hold still for half a second"));
-        }),deadline]);
-        if(!active() || !chosen.gatt.connected || inUse())return false;
-        // Release the probe before the game claims its own input protocol.
+        if(!chosen.gatt.connected || inUse())return false;
+        // Start from a clean slot before the game claims its own input protocol.
         await Promise.race([channels.output.writeValueWithResponse(Uint8Array.of(1,1,0)),deadline]);
         if(!active() || !chosen.gatt.connected || inUse())return false;
         zone.seats[i]=channels;

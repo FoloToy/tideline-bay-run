@@ -168,8 +168,7 @@
       this.step = "handshake";
       this.input = channels.input;
       this.out = channels.output;
-      await access.calibrate(this,channels,gen);
-      if (gen !== this.generation) return;
+      access.calibrate(this,channels);
       this.onNotify = e => {
         if (gen === this.generation && root.MotionRuntime?.listening !== false) this.handlePacket(e.target.value);
       };
@@ -277,7 +276,7 @@
         if (upgraded) this.sendClaim();
         if (first) {
           this.changed("paired", this.dual ? T("魔杖已连接", "Wand connected") : T("魔杖已连接 · 固件过旧，只有单轴", "Wand connected · old firmware, single axis"));
-          if (!this.screenKey) this.displayLines(T(["魔法学院", "魔杖已连接", "拇指按住中键"], ["FOLO MAGIC", "WAND READY", "HOLD UPRIGHT"]));
+          if (!this.screenKey) this.displayLines(T(["魔法学院", "下键 = 确认", "按住中键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD MID + DRAW"]));
         }
         return;
       }

@@ -46,6 +46,8 @@ p { line-height: 1.5; }
   :is(.mode-options button, .spell-item, .box-pick, .rail-item, .quick-spell):hover:not(:disabled) { border-color: var(--mp-accent); }
 }
 #mode-detail, .panel p, #sheet p { color: var(--mp-muted); font-size: 14px; }
+#device-actions p { margin: 0 0 12px; line-height: 1.5; }
+#device-actions button { margin: 0 6px 8px 0; }
 #mode-detail { margin: 10px 0 18px; }
 .launch-actions, .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .feedback:not(:empty), .panel p.feedback:not(:empty) { color: var(--mp-accent); margin-top: 8px; }
@@ -344,6 +346,8 @@ body[data-game="magic"] .play-panel { border-color: #ac916764; box-shadow: inset
 .mode-options button { background: linear-gradient(145deg, #233055, #121c39); border-color: #6879a580; }
 .mode-options button[aria-pressed=true] { background: radial-gradient(ellipse at top, #89664770, transparent), #281e37; box-shadow: inset 0 0 15px #e9b8651c; }
 button.play-primary:not(:disabled) { background: linear-gradient(168deg, #ffecc7, #eeb45f); color: #231831; border-color: #fff1c9; box-shadow: 0 3px 20px #fbba4920; }
+/* The shared hover turns the button dark brown. The label here is dark, so stay gold. */
+button.play-primary:hover:not(:disabled) { background: linear-gradient(168deg, #fff5de, #f6c273); border-color: #fff1c9; }
 #game-room .rail-item { position: relative; border-left: 3px solid var(--spell); background: linear-gradient(95deg, color-mix(in srgb, var(--spell) 13%, #101631), #101831); }
 #game-room .rail-item:disabled { cursor: default; opacity: .86; }
 #game-room .rail-item:enabled:hover, #game-room .rail-item.chained { border-color: var(--spell); }

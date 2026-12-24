@@ -73,7 +73,7 @@ async function run() {
     await page.getByRole("button",{name:"连接 P1 手柄"}).click();
     await page.waitForFunction(()=>rig.devices.A001.slot===1);assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.version=1;d.flags=1;d.ack();});
-    await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("平放"));
+    await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("先别挥"));
     assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.flags=3;d.ack();});
     await page.getByRole("heading",{name:"P1 已准备"}).waitFor();await page.locator("#close").click();

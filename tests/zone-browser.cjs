@@ -99,7 +99,7 @@ async function run(){
     await p.locator('#connect').click();
     await p.waitForFunction(()=>document.querySelector('#chip-text').textContent==='Passport-A12B 已连接');
     assert.equal(await p.evaluate(()=>pad.chooser),1);
-    assert.deepEqual(await p.evaluate(()=>JSON.parse(PassportZone.channels.motionZero)),[1,0,0]);
+    assert.equal(await p.evaluate(()=>PassportZone.channels.motionZero),undefined,"pairing asks nobody to hold still");
     assert.match(await p.locator('#connect').textContent(),/管理手柄.*1.*4/);
     const current=()=>p.evaluate(()=>[...document.querySelectorAll('.card')].findIndex(c=>c.getAttribute('aria-current')==='true'));
     await p.evaluate(()=>pad.key(1));assert.equal(await current(),1);
@@ -199,6 +199,8 @@ async function run(){
     }
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
     const zeros=()=>p.evaluate(()=>[PassportZone.channels,...PassportZone.seats.slice(1)].map(s=>JSON.parse(s.motionZero)));
+    // Each pad teaches its zero while it rests in the badminton menus, unnoticed.
+    await p.waitForFunction(()=>[PassportZone.channels,...PassportZone.seats.slice(1)].every(s=>s.motionZero),null,{timeout:3000});
     const before=await zeros();
     assert.deepEqual(before.map(v=>v[0]),[1,2,3,4]);
     // Keep the exact four subscriptions when switching between games of different sizes.
@@ -221,7 +223,7 @@ async function run(){
     await switchGame("magic");
     // Fresh browser must lock PK until the browser completes onboarding.
     await game.locator("[data-mode=pvp][data-locked=true]").waitFor({timeout:9000});
-    // Mark browser onboarding complete (without pre-calibrating grips) to test returning 4-pad switching & calibration.
+    // Mark browser onboarding complete, as an older version stored it, to test returning 4-pad switching.
     await p.evaluate(()=>{
       localStorage.setItem("folo_magic_profile_v3/guest",JSON.stringify({
         version:3,stage:10,seed:"Passport-A12B",legacySeed:null,wandSkipped:false,house:"tide",lessons:{},gripCalibrated:false
@@ -230,12 +232,23 @@ async function run(){
     await switchGame("badminton");
     await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor({timeout:9000});
-    assert.match(await game.locator("#mode-detail").innerText(),/校准.*P2|P2.*校准/);
+    await game.locator("#mode-detail").filter({hasText:/两支魔杖都连好了/}).waitFor({timeout:4000});
+    // Both borrowed pads go straight into the duel. Nobody is asked for a grip check.
     await game.locator("#btn-connect-wand").click();
-    await grip(game,2,-1);
-    await grip(game,1);
-    assert.deepEqual(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
     await game.locator("#duel-scores").waitFor({timeout:10000});
+    const rights=()=>game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2])));
+    assert.deepEqual(await rights(),[1,1]);
+    assert.equal(await game.locator("#step-grip").isVisible(),false);
+    // P2 holds the pad the other way round and teaches it in the wand settings. P1 stays as it is.
+    await game.locator("#room-back").click();
+    await game.locator("#btn-exit-room").click();
+    await game.locator("#wand-settings").click();
+    await game.locator("#wand-calibrate-p2").click();
+    await grip(game,2,-1);
+    await game.locator("#step-welcome").waitFor({timeout:4000});
+    await game.locator("#btn-connect-wand").click();
+    await game.locator("#duel-scores").waitFor({timeout:10000});
+    assert.deepEqual(await rights(),[1,-1]);
     assert.equal(await game.locator("#p2-controls").isVisible(),false);
     assert.equal(await game.locator("#room-create").count(),0);
     assert(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.dual));
@@ -245,10 +258,11 @@ async function run(){
     assert.deepEqual(await p.evaluate(()=>[pad,...others].map(d=>[d.slot,d.subscriptions])),[[1,1],[2,1],[1,1],[2,1]]);
     await switchGame("magic");
     await game.locator("[data-mode=pvp][aria-pressed=true]").waitFor();
-    await game.locator("#mode-detail").filter({hasText:/两支魔杖已校准/}).waitFor({timeout:4000});
+    await game.locator("#mode-detail").filter({hasText:/两支魔杖都连好了/}).waitFor({timeout:4000});
     await game.locator("#btn-connect-wand").click();
     await game.locator("#duel-scores").waitFor({timeout:6500});
-    assert.deepEqual(await game.locator("#duel-scores").evaluate(el=>el.ownerDocument.defaultView.__magic.state.duel.inputs.map(i=>Math.round(i.calibration.right[2]))),[1,-1]);
+    // What P2 taught survives the visit to another game.
+    assert.deepEqual(await rights(),[1,-1]);
     assert.equal(await p.evaluate(()=>pad.chooser),picks);
     assert.deepEqual(await zeros(),before);
     await p.locator("#back").click();
