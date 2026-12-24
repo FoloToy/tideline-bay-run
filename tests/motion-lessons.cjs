@@ -1,5 +1,5 @@
 /* Run on localhost only, without real controllers. Check the video, its layout
-   with the launch controls, localization and the return to the same lobby. */
+   with the launch controls, its steps, localization and the return to the same lobby. */
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const base=process.env.ARCADE_URL||"http://127.0.0.1:8916/";
@@ -29,7 +29,13 @@ assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
         await p.waitForFunction(()=>document.querySelector("#lesson-movie").currentTime>.18);
         const [seconds,file]=await p.evaluate(()=>{const v=document.querySelector("#lesson-movie");return [v.duration,v.currentSrc]});
         const url=new URL(file);
-        assert(seconds>20&&url.pathname.endsWith("/"+id+(lang==="en"?"-en":"")+".mp4"));
+        assert(seconds>8&&seconds<20&&url.pathname.endsWith("/motion/hands/"+id+(lang==="en"?"-en":"")+".mp4"));
+        // The steps add up to the film, the running one is marked, and a press goes there.
+        const steps=p.locator("#motion-lesson .lesson-moves button"), last=await steps.count()-1;
+        assert(last>1);
+        await steps.nth(last).click();
+        await p.waitForFunction(()=>document.querySelector("#motion-lesson .lesson-moves li:last-child button").getAttribute("aria-pressed")==="true");
+        assert(await p.evaluate(()=>{const v=document.querySelector("#lesson-movie");return v.muted&&v.loop&&v.currentTime>v.duration*.55;}));
         const version=await p.evaluate(id=>String(MotionGames.byId(id).updatedAt),id);
         assert.equal(url.searchParams.get("v"),version,"bypass last release's cached lesson");
         if(id==="fishing"){
@@ -38,7 +44,7 @@ assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
             MotionLessons.mount(host,"reel","test")(.25);
             return host.querySelector("span").style.backgroundImage;
           });
-          assert(reel.includes("reel.webp?v="+version),reel);
+          assert(reel.includes("reel"+(lang==="en"?"-en":"")+".webp?v="+version),reel);
         }
         await p.click("#close-lesson");
         await p.waitForFunction(()=>document.querySelector("#lesson-movie").paused);

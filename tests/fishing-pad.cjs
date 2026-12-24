@@ -69,25 +69,28 @@ for (const turns of [.8, 1.5, 2.5]) {
   assert.ok(Math.abs(mean - 40) < 3, `mean sensor step ${mean.toFixed(1)} ms`);
 }
 
-// Rod: neutral grip, then the front raised ~55 degrees; lift follows the pitch in between.
+// Rod: no setup. The first rest is the zero; the front raised 24 degrees is half a lift.
 {
   const synth = new FrameSynth(), rod = new MotionInput();
   let now = 1000;
   const hold = (pitch, ms, keys = 0) => { for (let t = 0; t < ms; t += 40) { now += 40; rod.ingest(synth.push(0, pitch, keys, true, now), now); } };
-  hold(0, 600); rod.captureRod(false, true);
-  hold(-55, 600); rod.captureRod(true, true);
-  assert.ok(rod.rodCalibrated && Math.abs(rod.rodSpan * deg - 55) < 1, `rod span ${(rod.rodSpan * deg).toFixed(1)}`);
-  hold(-27.5, 600);
+  hold(0, 40);
+  assert.ok(rod.rodCalibrated, 'playable from the first frame');
+  hold(0, 600);
+  hold(-24, 600);
   assert.ok(Math.abs(rod.lift - .5) < .03, `half lift ${rod.lift.toFixed(3)}`);
   hold(0, 600);
   assert.ok(rod.lift < .03, `rod back down ${rod.lift.toFixed(3)}`);
-  hold(0, 80, 2);
-  assert.equal(rod.buttons, 4, 'middle key is the cast button');
   hold(0, 80, 1);
-  assert.equal(rod.buttons, 1, 'top key reels in single-pad mode');
+  assert.equal(rod.buttons, 4, 'top key is the cast button');
+  const tap = ms => { hold(0, ms, 2); assert.equal(rod.buttons, 0, 'nothing happens while the middle key is down'); hold(0, 40, 0); return rod.buttons; };
+  assert.equal(tap(160), 1, 'a tap of the middle key centres the rod as it comes up');
+  hold(0, 40, 0);
+  assert.equal(rod.buttons, 0, 'once');
+  assert.equal(tap(1000), 0, 'a long one belongs to the arcade menu');
   hold(0, 80, 4);
   assert.equal(rod.buttons, 0, 'bottom key stays with the firmware (hold to exit)');
-  now += 40; rod.ingest(synth.push(0, 0, 2, false, now), now);
+  now += 40; rod.ingest(synth.push(0, 0, 1, false, now), now);
   assert.equal(rod.ready, false, 'invalid pose sample is not ready');
 }
 console.log('fishing pad ok');

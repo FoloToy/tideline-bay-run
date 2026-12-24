@@ -39,15 +39,17 @@ const mock=require('./race-pad-mock.cjs');
     }
     await tap(3,4);await step(1,'item');
     await tap(1,4);
-    assert(await action(1,'ready').isVisible());await tap(1,2);
+    assert(await action(1,'ready').isVisible());await tap(1,4);
     assert.equal(await seat(1).getAttribute('data-state'),'ready');
     await step(3,'grip');assert(await launch.isDisabled());
-    await action(3,'end-practice').click();await action(3,'ready').click();assert(await launch.isEnabled());
+    // The far right key is the way out of a practice for whoever holds that pad, and nobody else.
+    await tap(1,1);await step(3,'grip');
+    await tap(3,1);await action(3,'ready').click();assert(await launch.isEnabled());
 
     // From 1P's launch cursor: undo, empty 2P, empty 4P, then confirm.
-    for(let i=0;i<3;i++)await tap(1,1);
-    assert.equal(await seat(4).getAttribute('data-focused'),'true');await tap(1,2);
-    await action(4,'known-0').waitFor();assert(await launch.isDisabled());await tap(1,2);
+    for(let i=0;i<3;i++)await tap(1,2);
+    assert.equal(await seat(4).getAttribute('data-focused'),'true');await tap(1,4);
+    await action(4,'known-0').waitFor();assert(await launch.isDisabled());await tap(1,4);
     await page.waitForFunction(()=>rigs[3].mode===2);
     assert.equal(await page.evaluate(()=>rig.chooserCount),2);
     await step(4,'grip');

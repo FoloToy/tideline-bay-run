@@ -608,7 +608,7 @@
 
     buildPassportModel() {
       // Held upright like a wand: long edge vertical, screen turned to the left,
-      // the three keys on the edge that faces the player, thumb on the middle key.
+      // the three keys on the edge that faces the player, thumb on the top key.
       // The bottom key is OK; holding it for 3 s leaves Gamepad mode, so the game never asks for it.
       this.passportGroup = new T.Group();
       this.passportGroup.position.set(0, 1.15, 0.4);
@@ -630,7 +630,7 @@
       this.lcdCanvas.height = 320;
       this.lcdTex = new T.CanvasTexture(this.lcdCanvas);
       this.lcdTex.colorSpace = T.SRGBColorSpace;
-      this.updatePassportLCD("HOLD UPRIGHT", "Thumb on middle key");
+      this.updatePassportLCD("HOLD UPRIGHT", "Thumb on top key");
 
       const screen = new T.Mesh(
         new T.PlaneGeometry(0.78, 1.04),
@@ -641,13 +641,13 @@
       const keyMat = new T.MeshStandardMaterial({ color: 0xf08a24, emissive: 0x5a2600, emissiveIntensity: 0.4, roughness: 0.45 });
       this.okKeyMat = new T.MeshStandardMaterial({ color: 0xffa640, emissive: 0xff8a1a, emissiveIntensity: 0.6, roughness: 0.35 });
       [0.62, 0.38, 0.14].forEach((ky, idx) => {
-        const key = new T.Mesh(new T.BoxGeometry(0.05, 0.17, 0.1), idx === 1 ? this.okKeyMat : keyMat);
+        const key = new T.Mesh(new T.BoxGeometry(0.05, 0.17, 0.1), idx === 0 ? this.okKeyMat : keyMat);
         key.position.set(0.49, ky, 0);
         device.add(key);
       });
       this.okRing = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffb54a, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
       this.okRing.scale.set(0.42, 0.42, 1);
-      this.okRing.position.set(0.55, 0.38, 0);
+      this.okRing.position.set(0.55, 0.62, 0);
       device.add(this.okRing);
 
       const beam = new T.Mesh(

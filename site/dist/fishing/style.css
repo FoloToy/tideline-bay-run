@@ -96,13 +96,13 @@ header nav.header-actions button{white-space:nowrap;flex:none}
  body[data-phase=caught] .center{top:172px;left:5%;width:90%}
 }
 
-/* Thumb on the button rail. Position the callout over the middle key
-   in each endpoint of the Blender strip, including reduced motion. */
-#setup #rod-class:is([data-stage="level"],[data-stage="lift"]) {width:min(100%,520px)}
-#setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #rod-demo {width:min(100%,43vh)}
+/* Thumb on the button rail. The callout points at the middle key while the
+   pad is level, and steps aside as soon as the player lifts it. */
+#setup #rod-class[data-stage="grip"] {width:min(100%,520px)}
+#setup #rod-class[data-stage="grip"] #rod-demo {width:min(100%,43vh)}
+#rod-demo {container-type:inline-size}
 #rod-demo .rod-key {
-  --key-y:32.3%;
-  position:absolute;top:var(--key-y);left:6.5%;transform:translateY(-50%);width:20%;
+  position:absolute;top:32.3%;left:6.5%;transform:translateY(-50%);width:20%;
   padding:.33em 0;color:#ffdb95;background:#102334;border:1px solid currentColor;border-radius:.56em;
   font:700 clamp(11px,1.05em,16px)/1.2 var(--mp-font);text-align:center;pointer-events:none;
 }
@@ -111,7 +111,6 @@ header nav.header-actions button{white-space:nowrap;flex:none}
   content:"";position:absolute;left:200%;top:50%;width:38%;aspect-ratio:1;
   transform:translate(-50%,-50%);border:2px solid #ffcd6e;border-radius:50%;background:#ffbc4226;box-shadow:0 0 0 3px #663c1977;
 }
-#rod-demo[data-clip="grip-lift"] .rod-key {--key-y:33.4%;left:8%}
 #rod-demo.raising .rod-key {visibility:hidden}
 #rod-demo .rod-side {
   position:absolute;top:4%;right:3%;width:32%;overflow:hidden;border-radius:.65em;
@@ -122,80 +121,43 @@ header nav.header-actions button{white-space:nowrap;flex:none}
   content:attr(data-label);display:block;font:700 clamp(9px,.8em,12px)/1.1 var(--mp-font);padding:.42em 0
 }
 #rod-demo .rod-side .lesson-pose {border-radius:0}
-#rod-demo {container-type:inline-size}
 @container (max-width:174px) {
   #rod-demo .rod-side {display:none}
 }
-#setup #rod-steps {list-style:none;display:flex;gap:.6em;margin:1em 0 .4em;padding:0}
-#setup #rod-steps li {
-  flex:1;border-bottom:3px solid var(--entry-line);padding:.3em 0 .5em;color:var(--entry-copy);
-  font:650 .92em/1.35 var(--mp-font);white-space:pre
-}
-#setup #rod-steps li[aria-current=step] {border-color:var(--entry-button);color:var(--entry-button)}
-#setup #rod-steps:not([hidden]) + #rod-cal-status {min-height:3.4em;margin:.7em 0}
-#setup #rod-card #cancel-cal {width:100%;margin-top:.5em}
-#setup #reel-card #recalibrate-rod {margin-top:.55em}
+#setup #rod-class[data-stage="grip"] #class-hint {margin-top:.75em;min-height:1.6em}
 @media(max-width:800px),(max-height:520px){
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #rod-demo {width:100%}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) .rod-key {font-size:clamp(9px,2.4vw,13px);width:24%;left:5%}
-  #setup #rod-class #rod-demo[data-clip="grip-lift"] .rod-key {left:6.5%}
+  #setup #rod-class[data-stage="grip"] #rod-demo {width:100%}
+  #setup #rod-class[data-stage="grip"] .rod-key {font-size:clamp(9px,2.4vw,13px);width:24%;left:5%}
   #rod-demo .rod-key::after {left:176%}
   #rod-demo .rod-key::before {width:66%}
-  #setup #rod-steps:not([hidden]) + #rod-cal-status {margin:.55em 0}
+  #setup #rod-class[data-stage="grip"] #class-hint {margin-top:0;min-height:0}
 }
-#setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #class-hint {margin-top:.75em;min-height:1.6em}
-
-/* Keep the pose and the confirmation in view together on short screens. */
+/* Short landscape screens: picture and Start side by side, without scrolling. */
 @media(max-height:520px) and (orientation:landscape) {
-  body #setup:has(#rod-steps:not([hidden])) .tackle-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1fr)}
-  #setup:has(#rod-steps:not([hidden])) :is(.tide-steps,.play-kicker) {display:none}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]):not([hidden]) {display:block;text-align:center;padding:.55em}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #rod-demo {width:min(100%,62dvh);margin:.4em auto}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #class-hint {min-height:0;margin:.2em 0}
-  #setup .tackle-panel:has(#rod-steps:not([hidden])) {padding:.6em .9em;gap:.5em}
-  #setup #quick-setup:has(#rod-steps:not([hidden])) .mode-tabs {margin-bottom:.3em}
-  #setup #quick-setup:has(#rod-steps:not([hidden])) .mode-tabs button {min-height:2.25em;padding:.32em}
-  #setup #rod-card:has(#rod-steps:not([hidden])) h3 {display:none}
-  #setup #rod-card #rod-device {margin:.55em 0}
-  #setup #rod-steps {margin:.1em 0}
-  #setup #rod-steps li {padding:.25em 0}
-  #setup #rod-steps:not([hidden]) + #rod-cal-status {font-size:.9em;line-height:1.3;min-height:2.6em;margin:.35em 0}
-  #setup #rod-card #cancel-cal {min-height:2.4em;margin-top:.35em;padding:.35em}
+  body #setup:has(#rod-class[data-stage="grip"]:not([hidden])) .tackle-layout {display:grid;grid-template-columns:minmax(0,.8fr) minmax(280px,1fr)}
+  #setup:has(#rod-class[data-stage="grip"]:not([hidden])) :is(.tide-steps,.play-kicker,#rod-card h3) {display:none}
+  #setup #rod-class[data-stage="grip"]:not([hidden]) {display:block;text-align:center;padding:.5em}
+  #setup #rod-class[data-stage="grip"] #rod-demo {width:min(100%,max(46dvh,180px));margin:.4em auto}
+  #setup .tackle-panel:has(#rod-card:not([hidden])) {padding:.6em .9em}
+  #setup #quick-setup .mode-tabs {margin-block:0 .5em}
+  #setup .tackle-panel #rod-cal-status {margin:.3em 0 .6em;font-size:.88em;line-height:1.45}
 }
-@media(max-height:340px) and (orientation:landscape) {
-  #setup .tackle-panel:has(#rod-steps:not([hidden])) {padding:.45em .7em;gap:.3em}
-  #setup #rod-card:has(#rod-steps:not([hidden])) #rod-device {display:none}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #rod-demo {width:min(100%,55dvh)}
+/* Portrait phones: a full row for the picture, so the side view fits beside the hand. */
+@media(max-width:520px) and (orientation:portrait) {
+  #setup #rod-class[data-stage="grip"]:not([hidden]) {grid-template-columns:auto 1fr;gap:.38em .45em;padding:.58em .82em}
+  #setup #rod-class[data-stage="grip"] h3 {text-align:right;font-size:1.04em}
+  #setup #rod-class[data-stage="grip"] #rod-demo {grid-area:2/1/3/3;width:min(100%,clamp(181px,calc(34dvh - 20px),285px))}
+  #setup #rod-class[data-stage="grip"] #class-hint {grid-area:3/1/4/3;text-align:center;line-height:1.34}
 }
-
-/* Give the two angles a full row in portrait, with the key in thumb reach. */
-@media (max-width:520px) and (orientation:portrait) {
-  #setup:has(#rod-steps:not([hidden])) :is(.play-kicker,.tide-steps,#rod-card h3) {display:none}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]):not([hidden]) {
-    grid-template-columns:auto 1fr;gap:.38em .45em;padding:.58em .82em;
-  }
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) h3 {text-align:right;font-size:1.04em}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #rod-demo {
-    grid-area:2/1/3/3;width:min(100%,clamp(181px,calc(34dvh - 20px),285px));
-  }
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]) #class-hint {
-    grid-area:3/1/4/3;min-height:0;margin:.1em 0;text-align:center;line-height:1.34
-  }
+/* Start stays within reach of the thumb however short the screen is. */
+@media(max-width:520px),(max-height:520px) {
+  body #setup .tackle-panel .dialog-bottom:has(#start:not([hidden])) {position:sticky;bottom:0;z-index:1;background:var(--entry-panel);padding:.5em 0;margin:0}
 }
-@media (max-width:520px) and (orientation:portrait) and (max-height:745px) {
-  #setup .tackle-panel:has(#rod-steps:not([hidden])) {padding:.55em .75em;gap:.4em}
-  #setup #quick-setup:has(#rod-steps:not([hidden])) .mode-tabs {margin-bottom:.25em}
-  #setup #quick-setup:has(#rod-steps:not([hidden])) .mode-tabs button {min-height:2.35em;padding:.32em}
-  #setup #rod-steps {margin:.25em 0}
-  #setup #rod-steps:not([hidden]) + #rod-cal-status {margin:.35em 0;font-size:.92em;min-height:2.65em;line-height:1.33}
-  #setup #rod-card #cancel-cal {min-height:2.5em;margin-top:.3em;padding:.32em}
-}
-@media(max-width:520px) and (orientation:portrait) and (max-height:610px) {
-  #setup #rod-card:has(#rod-steps:not([hidden])) #rod-device {display:none}
-  #setup #rod-steps li {padding:.22em 0}
-  #setup #rod-steps:not([hidden]) + #rod-cal-status {font-size:.86em}
-  #setup #rod-class:is([data-stage="level"],[data-stage="lift"]):not([hidden]) {gap:.22em .4em;padding:.46em .65em}
-}
+/* The button the pad's bottom key will press. */
+#setup .pad-choice {outline:3px solid var(--entry-button);outline-offset:3px}
+#setup #pad-tools {border-block:1px solid var(--entry-line);margin:1em 0;padding:1em 0;display:flex;flex-wrap:wrap;gap:.6em}
+#setup #pad-tools button {flex:1 1 9em}
+#setup #pad-tools p {flex:1 0 100%;margin:0}
 
 
 /* Live drag gear control and tactile fish-fight cues */

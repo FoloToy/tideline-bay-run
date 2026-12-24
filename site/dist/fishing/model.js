@@ -1,7 +1,7 @@
 /* Pure fishing simulation and motion protocol; shared by browser and Node tests. */
 (function (root) {
   'use strict';
-  const CircleReel=typeof module!=='undefined'&&module.exports?require('./orbit.js').CircleReel:root.CircleReel;
+  const {CircleReel,FirstTurns}=typeof module!=='undefined'&&module.exports?require('./orbit.js'):root;
   const LURES=(typeof module!=='undefined'&&module.exports?require('./lures.js'):root.FishingLures).LURES;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   // Species-inspired game balancing values, not measured biological force data.
@@ -604,8 +604,8 @@
       accel: [8, 10, 12].map(i => v.getInt16(i, true) / 4096),
       gyro: [14, 16, 18].map(i => v.getInt16(i, true) / 16) };
   }
-  // Operates on calibrated rod travel (0 = level, 1 = raised), at sensor rate.
-  // A low start prevents the first lowering after calibration from launching a cast.
+  // Operates on rod travel (0 = at rest, 1 = raised), at sensor rate.
+  // A low start prevents simply lowering the rod from launching a cast.
   class CastSwing {
     constructor() { this.reset(); }
     reset() {
@@ -631,7 +631,7 @@
         if (now<this.fastUntil) { this.peak=0; this.low=false; return 0; }
       }
       // Gentle throws and 05-only pads: release on the downward acceleration.
-      // Always arm from low, so lowering the rod after calibration is harmless.
+      // Always arm from low, so lowering a rod that starts high is harmless.
       if (lift <= .2) this.low = true;
       if (!this.low) return 0;
       if (lift >= .5 && lift >= this.peak) {
@@ -652,83 +652,20 @@
     }
   }
 
-  // Device +X is the rail with three keys, +Y the tip of the rod. The
-  // screen faces sideways in the player's hand. An angle between two
-  // arbitrary vectors alone would accept turning the screen face-up.
-  class RodCalibration {
-    constructor() {
-      this.raised=false;
-      this.pending=null;
-      this.retry=false;
-    }
-    static reusable(grip) {
-      if (!grip?.rodCalibrated) return false;
-      const {neutral,rodTangent,rodSpan}=grip;
-      const unit=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite) &&
-        Math.abs(Math.hypot(...v)-1)<.1;
-      if (!unit(neutral) || !unit(rodTangent) || !Number.isFinite(rodSpan) ||
-          rodSpan<.3 || rodSpan>Math.PI*.54 ||
-          Math.abs(neutral.reduce((s,x,i)=>s+x*rodTangent[i],0))>=.15) return false;
-      // Older saves accepted an arbitrary second pose, including a wrist
-      // roll. Rebuild both endpoints and check them against today's cues.
-      const lifted=neutral.map((v,i)=>v*Math.cos(rodSpan)+rodTangent[i]*Math.sin(rodSpan));
-      return !RodCalibration.correction(neutral) && !RodCalibration.correction(lifted,neutral);
-    }
-    static correction(vector,neutral) {
-      if (!vector) return 'wait';
-      const [x,y,z]=vector;
-      const elevation=Math.asin(clamp(y,-1,1))*180/Math.PI;
-      if (!neutral && Math.abs(elevation)>24) return 'level';
-      // Leave room for a relaxed wrist and for a nearly vertical tip.
-      const width=Math.hypot(x,z);
-      if (width>.22 && x<.56*width) return 'edge';
-      if (neutral) {
-        if (vector.reduce((s,v,i)=>s+v*neutral[i],0)<-.09) return 'high';
-        const initial=Math.asin(clamp(neutral[1],-1,1))*180/Math.PI;
-        if (elevation<18 || elevation-initial<22-1e-5) return 'lift';
-      }
-      return '';
-    }
-    cue(rod) {
-      return RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral) ||
-        (this.pending ? 'record' : this.retry ? 'retry' : 'confirm');
-    }
-    confirm(rod,now) {
-      if (!rod.fresh(now) || RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral)) return;
-      this.pending={start:now,last:now,vector:rod.lastVector};
-      this.retry=false;
-      return this.update(rod,now);
-    }
-    update(rod,now) {
-      const tap=this.pending;
-      if (!tap) return;
-      // A press may briefly disturb the grip. It may settle at the same
-      // pose, but never carry approval over to a different pose or link.
-      if (now-tap.last>=350 || now-tap.start>1450) {
-        this.pending=null;
-        this.retry=true;
-        return;
-      }
-      if (!rod.fresh(now)) return;
-      tap.last=now;
-      const moved=rod.lastVector.reduce((sum,x,i)=>sum+x*tap.vector[i],0)<Math.cos(14*Math.PI/180);
-      if (moved || RodCalibration.correction(rod.lastVector,rod.pendingRodNeutral)) {
-        this.pending=null;
-        this.retry=true;
-        return;
-      }
-      const poses=rod.poseSamples.filter(p=>now-p.time<=350);
-      if (poses.length<3 || poses.at(-1).time!==rod.received ||
-          poses.at(-1).time-poses[0].time<125) return;
-      const vector=rod.averagePose(poses);
-      if (!vector || RodCalibration.correction(vector,rod.pendingRodNeutral)) return;
-      rod.setRodPose(this.raised,vector);
-      this.pending=null;
-      if (this.raised) return 'done';
-      this.raised=true;
-      rod.poseSamples=[];
-      return 'level';
-    }
+  // Device +Y is the tip of the rod, whichever side of the pad faces up: on edge with
+  // the three keys on top as in the lesson, flat like a remote, or upright like a phone.
+  // One resting pose therefore says everything. It is the zero, and tipping +Y up lifts.
+  const RAD = Math.PI / 180, ROD_SPAN = 48 * RAD;
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  function rodGrip(rest, side) {
+    const out = Math.hypot(rest[0], rest[2]);
+    let level = out > .05 ? [rest[0] / out, 0, rest[2] / out] : side || [1, 0, 0];
+    // Close to vertical the sideways part is mostly noise and may even point backwards.
+    if (side && (out < .2 || out < .5 && dot3(level, side) < 0)) level = side;
+    // An arm hanging down is not the start of a lift, and past upright there is no room left.
+    const tilt = clamp(Math.atan2(rest[1], dot3(rest, level)), -30 * RAD, 75 * RAD);
+    const c = Math.cos(tilt), s = Math.sin(tilt);
+    return { rodSide: level, neutral: [c * level[0], s, c * level[2]], rodTangent: [-s * level[0], c, -s * level[2]] };
   }
 
   class MotionInput {
@@ -740,17 +677,23 @@
       this.last = null; this.seq = null; this.time = null; this.received = this.lastGood = -Infinity;
       this.neutral = null; this.axis = 2; this.sign = 1; this.angles = [0, 0, 0];
       this.lift = 0; this.lean = 0; this.rate = 0; this.buttons = 0; this.ready = false;
-      this.reelCalibrated = false; this.rodCalibrated = false;
-      this.rodNeutralCaptured=false;this.pendingRodNeutral=null;this.poseSamples=[];this.lastVector=null;
+      this.reelCalibrated = false;
+      // rodCalibrated: the rod has a zero, taken silently from the first frame or restored.
+      this.rodCalibrated = false; this.rodProvisional = false; this.rodSide = null;
+      // Set by the game while no fish is on. Only then may the zero follow the hand.
+      this.slack = false; this.restSince = null;
+      // Height the rod is held at for casting, and what the hand does once a fish is on.
+      this.castHeight = null; this.fishHold = null;
+      this.poseSamples=[];this.lastVector=null;
       this.rawLift=0;this.displayLift=0;this.strikeSerial=0;
       this.clearLiftWindow();
       this.reelGesture='gyro';this.orbit=new CircleReel();this.orbitFallback=new CircleReel();this.orbitFallback.kind='cone-gravity';
       this.crank=new CircleReel();this.crank.kind='crank';
       this.orbit.eitherDirection=this.crank.eitherDirection=this.orbitFallback.eitherDirection=this.eitherDirection;
       this.spinHistory=[];this.spinAxis=null;this.reelTurns=0;this.reelClock=null;
-      this.reelSource=null;this.reelSensor=null;this.previewRate=0;
+      this.reelSource=null;this.reelSensor=null;this.first=new FirstTurns();this.overlap=0;this.windingFor=0;
       this.pendingFit=null;this.quietStart=null;
-      this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = Math.PI / 3;
+      this.neutral = [0, 0, 1]; this.rodTangent = [1, 0, 0]; this.rodSpan = ROD_SPAN;
     }
     clearLiftWindow() {
       this.rawHistory=[];
@@ -780,7 +723,7 @@
         // Do not synthesize a zero-speed crank in the middle of a circle.
         // Keep only the last good reading for a single short interruption.
         if (this.reelGesture==='cone' && this.reelCalibrated && now-this.lastGood<115) return true;
-        this.rate=0;this.liftVelocity=0;this.reelClock=null;
+        this.rate=0;this.liftVelocity=0;this.reelClock=null;this.first.stop();
         for(const o of [this.orbit,this.orbitFallback,this.crank]){
           o.rate=0;o.previousPhase=null;o.history=[];o.delta=0;
         }
@@ -817,9 +760,12 @@
         if (speed>32) this.poseSamples=[];
         else this.poseSamples.push({time:now,vector,speed});
         while(this.poseSamples.length && (now-this.poseSamples[0].time>580 || this.poseSamples.length>80))this.poseSamples.shift();
-        const along = vector.reduce((s, v, i) => s + v * this.rodTangent[i], 0);
+        // Playable from the first frame. The first moment of rest then refines it.
+        if (!this.rodCalibrated) { this.centreRod(vector); this.rodProvisional = true; }
+        this.settleRod(now, previous ? Math.min(.25, (now - previous.time) / 1000) : 0, Math.min(.25, gap / 1000));
+        const along = dot3(vector, this.rodTangent);
         const target = clamp(Math.asin(clamp(along,-1,1)) / this.rodSpan, 0, 1);
-        // Lateral roll/lean axis perpendicular to the calibrated lift plane.
+        // Lateral roll/lean axis perpendicular to the lift plane.
         const n=this.neutral, r=this.rodTangent;
         const sx=n[1]*r[2]-n[2]*r[1], sy=n[2]*r[0]-n[0]*r[2], sz=n[0]*r[1]-n[1]*r[0];
         const sn=Math.hypot(sx,sy,sz);
@@ -860,7 +806,7 @@
           this.rawHistory = [];
         }
         // Display the current pose, independent of the slower line/tension
-        // simulation. Ease into the calibrated top and damp only hand tremor.
+        // simulation. Ease into the top and damp only hand tremor.
         const view = target + .72 * target * (1 - target);
         const delta = view - this.displayLift;
         const response = !poseDt || Math.abs(delta) >= .045 ? 1 : 1 - Math.exp(-poseDt * 22);
@@ -911,6 +857,7 @@
       }
       this.reelSource=source;this.reelCalibrated=true;
       this.pendingFit=this.quietStart=this.reelClock=null;
+      this.first.stop();
       this.finishReelCalibration();
     }
     trackReel(frame,dt) {
@@ -918,13 +865,19 @@
       const sensor=raw?'motion':'tilt';
       if(this.reelSensor && this.reelSensor!==sensor)this.beginReelCalibration('cone');
       this.reelSensor=sensor;
+      const first=this.first;
+      first.ingest(frame.gyro,raw?frame.rawAccel:null,dt);
       if(this.pendingFit){
-        if(this.pendingFit.sensor===sensor)return this.settleReel(frame,dt,sensor);
-        this.beginReelCalibration('cone');
-        dt=0;
+        // The remembered circle slips in at the first quiet moment. A player who is
+        // already winding is not kept waiting for it: this circle is learned afresh.
+        this.windingFor=first.rate>.2?this.windingFor+dt:0;
+        if(this.pendingFit.sensor===sensor && this.windingFor<1){
+          this.rate=first.rate;this.reelTurns+=first.delta;
+          return this.settleReel(frame,dt,sensor);
+        }
+        this.pendingFit=this.quietStart=null;
       }
-      const speed=Math.hypot(...frame.gyro);
-      this.previewRate=speed>16 ? clamp(speed/125,0,6) : 0;
+      const speed=Math.hypot(...frame.gyro), known=this.reelSource;
       // Choose one physical signal for this calibration. Switching between
       // phases or learning from a later reverse turn would invert the handle.
       if(!this.reelSource || this.reelSource==='tip'){
@@ -960,17 +913,26 @@
         }
       }
       this.reelCalibrated=!!this.reelSource;
-      if(this.reelSource==='spin'){
+      // A new fit starts without a phase or a direction. Stay on the first estimate until
+      // it has both, so the handle never hesitates in the turn that taught it.
+      if(this.reelSource!==known)this.overlap=1;
+      const settled=this.reelSource==='spin' || !this.eitherDirection || this.learnedReel.direction;
+      this.overlap=Math.max(0,(settled?Math.min(this.overlap,.24):this.overlap)-dt);
+      if(!this.reelSource || this.overlap>0 && first.rate>.04){
+        if(this.reelSource && this.reelSource!=='spin')this.learnedReel.rate=first.rate;
+        this.rate=first.rate;this.reelTurns+=first.delta;
+      }else if(this.reelSource==='spin'){
         const forward=frame.gyro.reduce((sum,v,i)=>sum+v*this.spinAxis[i],0);
         const turn = this.eitherDirection ? Math.abs(forward) : forward;
         this.rate=dt && turn>15 && turn>speed*.68 ? clamp(turn/360,0,6) : 0;
         this.reelTurns+=this.rate*dt;
       }else{
-        const source=this.reelSource==='crank'?this.crank:this.reelSource==='tilt'?this.orbitFallback:this.orbit;
+        const source=this.learnedReel;
         this.rate=source.rate;
         if(this.eitherDirection || this.rate>.04)this.reelTurns+=source.delta||0;
       }
     }
+    get learnedReel() { return this.reelSource==='crank'?this.crank:this.reelSource==='tilt'?this.orbitFallback:this.orbit; }
     // UI stays in its current step through a bad packet. A bad packet
     // never counts toward a hold, a cast or an in-game button edge.
     recent(now) { return now-this.lastGood < 350; }
@@ -986,49 +948,117 @@
       const vector=mean.map(x=>x/length);
       return poses.some(p=>p.vector.reduce((sum,x,i)=>sum+x*vector[i],0)<Math.cos(8*Math.PI/180)) ? null : vector;
     }
-    captureRod(raised = false, averaged = false) {
-      if (!this.last) throw new Error('请先连接鱼竿手柄');
-      if (!this.ready) throw new Error('已收到数据，但静止校准尚未完成；请将工卡放桌面静置两秒');
-      const [x, y, z] = this.last.accel;
-      const mag = Math.hypot(x, y, z);
-      if (mag < .8 || mag > 1.2) throw new Error('请保持手柄静止后重试');
-      let vector = [x / mag, y / mag, z / mag];
-      if(averaged){
-        const poses=this.poseSamples;
-        if(this.steadyProgress()<1 || poses.at(-1).time!==this.received)throw Error('请拿稳手柄约半秒');
-        vector=this.averagePose(poses);
-        if (!vector) throw Error('姿势还在变化，请拿稳后重试');
-      }
-      this.setRodPose(raised,vector);
+    // A pose the hand is really resting in, not one it is passing through slowly.
+    restPose() {
+      const poses=this.poseSamples;
+      if (this.steadyProgress()<1 || dot3(poses[0].vector,poses.at(-1).vector)<Math.cos(3*RAD)) return null;
+      return this.averagePose(poses);
     }
-    setRodPose(raised,vector) {
-      if (raised) {
-        if(!this.rodNeutralCaptured)throw Error('请先平握并记录起点，再记录扬竿终点');
-        const neutral=this.pendingRodNeutral||this.neutral;
-        const dot = clamp(vector.reduce((s, v, i) => s + v * neutral[i], 0), -1, 1);
-        const span = Math.acos(dot);
-        if (span < Math.PI / 9 || span > Math.PI * 8 / 9) throw new Error('当前两姿势相差'+Math.round(span*180/Math.PI)+'°，需在20°到160°之间；请抬高工卡前端后重试');
-        this.rodTangent = vector.map((v, i) => (v - dot * neutral[i]) / Math.sin(span));this.neutral=neutral;this.pendingRodNeutral=null;
-        this.rodSpan = span; this.rodCalibrated = true;this.rawLift=1;this.lift=1;this.displayLift=1;
-      } else {this.pendingRodNeutral=vector;this.rodNeutralCaptured=true;if(!this.rodCalibrated){this.neutral=vector;this.rawLift=0;this.lift=0;this.displayLift=0;}}
+    centreRod(pose) { Object.assign(this,rodGrip(pose,this.rodSide)); this.rodCalibrated=true; }
+    get zeroHeight() { return Math.asin(clamp(this.neutral[1],-1,1)); }
+    // A pad pointing at the floor says where the arm hangs, not where the rod is fished.
+    markCastHeight() {
+      this.castHeight=this.zeroHeight<-25*RAD ? 10*RAD : this.zeroHeight;
+      this.fishHold=null;
+    }
+    // "This is where I hold it": the start press, the top key and the settings button.
+    recentre() {
+      const pose=this.restPose() || this.lastVector;
+      if (!pose) return false;
+      this.centreRod(pose);
+      this.rodProvisional=false;
+      this.markCastHeight();
+      this.rawLift=this.lift=this.displayLift=0;
       this.clearLiftWindow();
+      return true;
+    }
+    // Nobody holds a pad still on request, but everybody rests between casts. Let the
+    // zero follow that rest: down almost at once, up only after a real pause, never
+    // with a fish on. Small differences are left alone so the rod does not wander.
+    settleRod(now,dt,elapsed) {
+      if (this.slack) {
+        this.fishHold=null;
+        this.followRest(now,dt);
+        if (this.castHeight===null || this.zeroHeight>this.castHeight) this.markCastHeight();
+      } else {
+        if (this.rodProvisional) this.followRest(now,dt);
+        this.liftFromHang(elapsed);
+      }
+    }
+    // An arm often hangs while waiting, and the strike counts from down there. The fight
+    // does not: the zero returns to the casting height, or to wherever the hand really
+    // goes low between pumps, so somebody who fishes from a lower hold keeps theirs.
+    liftFromHang(dt) {
+      if (this.castHeight===null || !this.lastVector) return;
+      const hold=this.fishHold ??= {wait:this.zeroHeight,strikes:this.strikeSerial,peak:-Infinity,low:Infinity,lows:[],up:false};
+      if (this.castHeight-hold.wait<3*RAD) return;
+      const height=Math.asin(clamp(this.lastVector[1],-1,1)), poses=this.poseSamples;
+      // A short pause at the bottom of a pump is enough.
+      const paused=poses.length>2 && poses.at(-1).time-poses[0].time>=110;
+      hold.peak=Math.max(hold.peak,height);
+      if (!hold.up) {
+        const struck=this.sensorClock-this.lastStrikeTime;
+        const raised=paused && height>hold.wait+20*RAD && struck>.35;
+        // Let the strike itself land first.
+        if (!raised && !(this.strikeSerial>hold.strikes && struck>.3)) return;
+        hold.up=true;
+      }
+      if (paused) hold.low=Math.min(hold.low,height);
+      if (height>hold.low+12*RAD) { hold.lows=[...hold.lows.slice(-1),hold.low]; hold.low=Infinity; }
+      // One deep bow, or an arm dropped once, is not a new way to hold the rod.
+      const low=hold.lows.length ? Math.max(...hold.lows) : hold.low;
+      this.tiltZero(Math.max(hold.wait,Math.min(this.castHeight,hold.peak-25*RAD,low)),dt);
+    }
+    tiltZero(height,dt) {
+      const tilt=this.zeroHeight+(height-this.zeroHeight)*(1-Math.exp(-dt/.2));
+      const [x,,z]=this.rodSide, c=Math.cos(tilt);
+      this.centreRod([c*x,Math.sin(tilt),c*z]);
+    }
+    followRest(now,dt) {
+      const rest=this.restPose();
+      if (!rest) { this.restSince=null; return; }
+      this.restSince ??= now;
+      if (this.rodProvisional) { this.rodProvisional=false; this.centreRod(rest); return; }
+      if (!dt) return;
+      const rise=Math.asin(clamp(dot3(rest,this.rodTangent),-1,1)), off=Math.acos(clamp(dot3(rest,this.neutral),-1,1));
+      const low=rise<-3*RAD && this.neutral[1]>-.49;
+      // Holding the rod back before a throw is aiming, not a new way to hold it.
+      const paused=now-this.restSince>(rise>20*RAD?3000:800);
+      // Another side of the pad faces up: it was turned in the hand, or lifted off a table.
+      const face=Math.hypot(rest[0],rest[2]);
+      const turned=face>.5 && Math.abs(rest[0]*this.rodSide[0]+rest[2]*this.rodSide[2])<face*.5;
+      if (turned) { this.centreRod(rest); return; }
+      // Back up from a hanging arm: the casting height is already known.
+      const height=Math.min(this.castHeight ?? -Infinity,Math.asin(clamp(rest[1],-1,1)));
+      if (height>this.zeroHeight+3*RAD) { this.tiltZero(height,dt); return; }
+      if (!low && !(paused && (rise>3*RAD || off>12*RAD))) return;
+      if (off>70*RAD) { this.centreRod(rest); return; }
+      const k=1-Math.exp(-dt/(low?.16:1.1)), next=this.neutral.map((x,i)=>x+(rest[i]-x)*k), n=Math.hypot(...next);
+      this.centreRod(next.map(x=>x/n));
+    }
+    // Grips saved by an earlier version keep their own range. Only a recording whose
+    // tip does not rise is useless, such as a pad turned over between its two poses.
+    static validGrip(grip) {
+      if (!grip?.rodCalibrated) return false;
+      const {neutral,rodTangent,rodSpan}=grip;
+      const unit=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite) && Math.abs(Math.hypot(...v)-1)<.1;
+      return unit(neutral) && unit(rodTangent) && Math.abs(dot3(neutral,rodTangent))<.15 &&
+        Number.isFinite(rodSpan) && rodSpan>=.3 && rodSpan<=Math.PI*.54 && rodTangent[1]>.3;
+    }
+    restoreRod(grip) {
+      if (!MotionInput.validGrip(grip)) return false;
+      const {neutral,rodTangent,rodSpan}=grip;
+      Object.assign(this,{neutral,rodTangent,rodSpan,rodCalibrated:true,rodProvisional:false,rodSide:rodGrip(neutral).rodSide});
+      this.markCastHeight();
+      return true;
     }
     beginReelCalibration(gesture='gyro') {
       this.reelGesture=gesture;this.angles=[0,0,0];this.rate=0;
-      this.pendingFit=this.quietStart=null;this.previewRate=0;
+      this.pendingFit=this.quietStart=null;this.first.stop();this.overlap=this.windingFor=0;
       this.orbit.begin();this.orbit.kind=gesture==='cone'?'cone':'orbit';
       this.orbitFallback.begin();this.crank.begin();
       this.spinHistory=[];this.spinAxis=null;this.reelSource=null;this.reelClock=null;
       this.reelCalibrated=false;
-    }
-    reelProgress() {
-      if (this.reelCalibrated) return 1;
-      // Idle BLE notifications are not calibration progress. A fixed-tilt
-      // crank moves in raw acceleration even without angular velocity.
-      const moving = this.orbit.recent.filter(p => Math.hypot(...p.v) > 16/120).length;
-      const linear = this.crank.recent.filter(({v},i,list) =>
-        i && Math.hypot(...v.map((x,j) => x-list[i-1].v[j])) > .012).length;
-      return Math.min(.92,Math.max(moving,linear)/36);
     }
     finishReelCalibration() {
       if(this.reelGesture==='cone' && this.reelSource){
@@ -1046,7 +1076,7 @@
       return this.ready && now-this.received<350;
     }
   }
-  const api = { CastSwing, RodCalibration, FishingGame, FISH, DRAG_GEARS, ARCHETYPE_INFO, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
+  const api = { CastSwing, FishingGame, FISH, DRAG_GEARS, ARCHETYPE_INFO, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tide = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -35,18 +35,14 @@
     entry.output = link.out;
     zone.seatChanged?.();
   }
-  async function calibrate(link,channels,gen) {
-    const active=()=>gen===link.generation && !!link.device?.gatt.connected;
-    const zero=await window.MotionZero.prime(channels,link.slot,active,()=>{
-      if (active()) link.changed(link.phase,"P"+(link.slot+1)+T(" · 静止校准，请拿稳半秒"," · Hold still for half a second to calibrate"));
-    });
-    if (active()) {
-      link.gyroZero=zero;
-      link.pendingZero=zero ? null : new window.MotionZero.Stillness();
-    }
+  // Pairing never asks anyone to hold still. A zero learned earlier on this very
+  // connection is reused, otherwise the first quiet moment of play supplies it.
+  function calibrate(link,channels) {
+    link.gyroZero=channels.motionZero ? JSON.parse(channels.motionZero) : null;
+    link.pendingZero=link.gyroZero ? null : new window.MotionZero.Stillness();
   }
-  // If the pad was moving during connection, finish at the first quiet
-  // 06 window. A long swing must never be interpreted as a new offset.
+  // Finish at the first quiet 06 window. A long swing must never be
+  // interpreted as a new offset.
   function angularRate(link,v) {
     if (link.pendingZero) {
       const zero=link.pendingZero.add(v,performance.now());
@@ -76,7 +72,10 @@
     return navigator.bluetooth;
   }
   const available = () => !!radio() && window.isSecureContext;
-  const choose = () => radio().requestDevice({filters:[{services:[uuid(1)]}]});
+  // A press made with the pad is no click, and browsers open their list only for a real one.
+  const choose = () => (zone || window.PassportZone)?.needsClick?.()
+    ? Promise.reject(new DOMException("A real click is needed", "NotFoundError"))
+    : radio().requestDevice({filters:[{services:[uuid(1)]}]});
   const known = () => radio()?.getDevices?.() || Promise.resolve([]);
   const steps = {
     link:["建立蓝牙连接","Connecting"],

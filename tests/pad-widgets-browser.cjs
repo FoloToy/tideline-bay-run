@@ -28,7 +28,7 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.locator('#close').click();
 
     // Garage: landscape, live tilt bars, menu keys, case orientation measured relative to the three-keys-down grip.
-    await waitKeys('上|确认|下');
+    await waitKeys('确认|下|上');
     const garage=await p.evaluate(()=>rig.layout);
     assert.equal(garage.rotation,1);
     assert.deepEqual(garage.widgets.map(w=>w.type),[3,3,5,6]);
@@ -70,20 +70,33 @@ const gamepadMock=require('./race-pad-mock.cjs');
     await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});
     await p.waitForFunction(()=>rig.values[0]===0);
 
-    // Race: item / right / left keys, speed readout from the page.
+    // Race: item and menu keys, speed readout from the page. Tilting alone steers.
     await p.locator('#go').click();
     await p.locator('.grid-seat[data-slot="1"] [data-action="ready"]').click();
     await p.locator('.grid-launch').click();
     await p.waitForFunction(()=>rig.state?.phase==='running');
-    await waitKeys('道具|右|左');
+    await waitKeys('道具|菜单|');
     assert((await p.evaluate(()=>rig.layout.widgets.map(w=>w.label))).includes('时速'));
     await p.waitForFunction(()=>rig.values[2]>60);
     assert.equal(await p.evaluate(()=>rig.values[3]),0);
     assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P 1/3圈 第'))));
 
+    // No key steers. A tap of the middle one makes a nearly level grip straight ahead.
+    const tapMiddle=async()=>{await p.evaluate(()=>{rig.mask=2;});await p.waitForTimeout(140);await p.evaluate(()=>{rig.mask=0;});};
+    await p.evaluate(()=>{rig.angle=77;rig.pitch=90;});await p.waitForFunction(()=>rig.steer>.2);
+    await p.evaluate(()=>{rig.mask=1;});await p.waitForTimeout(200);
+    assert(await p.evaluate(()=>rig.steer>.2),'the top key leaves the wheel alone');
+    await p.evaluate(()=>{rig.mask=0;});await p.waitForTimeout(80);
+    await tapMiddle();await p.waitForFunction(()=>rig.steer===0);
+    await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});await p.waitForFunction(()=>rig.steer<-.2);
+    await tapMiddle();await p.waitForFunction(()=>rig.steer===0);
+    await p.waitForTimeout(200);
+    assert.equal(await p.locator('#sheet[open]').count(),0,'a short middle press is not a menu');
+    // Holding it opens the menu even without the arcade around the game.
+    await p.evaluate(()=>{rig.mask=2;});await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
+    await p.evaluate(()=>{rig.mask=0;});
     // Pause: the screen keeps the landscape grip and shows only the menu keys.
-    await p.keyboard.press('Escape');await p.getByRole('heading',{name:'比赛暂停'}).waitFor();
-    await waitKeys('上|确认|下');
+    await waitKeys('确认|下|上');
     assert.equal(await p.evaluate(()=>rig.layout.widgets.length),1);
     await p.getByRole('button',{name:'返回车库'}).click();
 

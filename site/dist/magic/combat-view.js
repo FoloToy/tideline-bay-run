@@ -7,7 +7,7 @@
   const audio = root.MagicAudio;
   const commentary = root.MagicDuelAudio;
 
-  root.createCombatView = function ({ duel, world, T, spellOf, setHud, popDamage, refresh, finish, cancel, hint }) {
+  root.createCombatView = function ({ duel, world, T, spellOf, setHud, popDamage, refresh, finish, cancel, hint, pads }) {
     const g = duel.combat;
     const sides = [0, 1].map(i => {
       const key = "p" + (i + 1);
@@ -166,7 +166,7 @@
           s.miss = near ? T("未出招 · 像", "Miss · near ") + spellOf(near.element) : T("幅度太小", "Too small");
           s.label.textContent = s.miss;
           audio.playMiss();
-          setHud(s.name + " · " + s.miss + T("，可以直接接下一笔", ". Cast again now."));
+          setHud(s.name + " · " + s.miss + (near && pads ? T("，杖尖朝屏幕倾一点再画", ". Lean the tip toward the screen and cast again.") : T("，可以直接接下一笔", ". Cast again now.")));
         }
       },
       resume() {

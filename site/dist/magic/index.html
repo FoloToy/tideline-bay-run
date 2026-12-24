@@ -34,17 +34,16 @@
         <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
       </div>
       <div class="play-tools">
-        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+        <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
           <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
           <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
           <span class="rate-readout"></span>
         </div>
         <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
         <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
-        <button class="play-link" id="wand-lab" hidden data-en="Spell check">测手势</button>
-        <button class="play-link" id="wand-test" hidden data-en="Direction check">测方向</button>
-        <button class="play-link" id="wand-calibrate" hidden data-en="Calibrate P1">校准 P1</button>
-        <button class="play-link" id="wand-calibrate-p2" hidden data-en="Calibrate P2">校准 P2</button>
+        <button class="play-link" id="wand-lab" data-pad-skip hidden data-en="Spell check">测手势</button>
+        <button class="play-link" id="wand-test" data-pad-skip hidden data-en="Direction check">测方向</button>
+        <button class="play-link" id="wand-settings" hidden data-en="Wand settings">魔杖设置</button>
         <button class="play-link" id="btn-view-cert" hidden data-en="My wand">我的魔杖</button>
         <button class="play-link" data-audio-settings data-en="Audio">声音设置</button>
       </div>
@@ -65,9 +64,9 @@
           <p id="mode-detail"></p>
           <div class="launch-actions">
             <button id="watch-lesson" type="button">观看教学视频</button><button id="btn-connect-wand" class="play-primary"></button>
-            <button id="btn-mouse-start" class="play-secondary"></button>
+            <button id="btn-mouse-start" data-pad-skip class="play-secondary"></button>
           </div>
-          <p id="wand-help" hidden data-en="Aim at a button and press the middle key. Top key to center.">光点对准按钮，按中键选择。上键回到屏幕中心。</p>
+          <p id="wand-help" data-pad-skip hidden data-en="Bottom key: confirm. Hold the top key: draw a spell. Tip toward the screen + tap the middle key: center the light.">下键确认。按住上键画魔咒，松开施法。杖尖朝屏幕轻按中键，光点回到中心。</p>
           <p id="bt-status" class="feedback" role="status"></p>
         </div>
       </section>
@@ -87,7 +86,7 @@
       <button id="room-back" class="play-secondary play-small"></button>
       <h1 id="room-title"></h1>
       <div class="room-tools">
-        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+        <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
           <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
           <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
           <span class="rate-readout"></span>
@@ -150,9 +149,9 @@
           <line x1="121" y1="126" x2="150" y2="112" stroke="#f2d594" stroke-dasharray="3 3"/>
           <text x="150" y="108" class="fig-label" data-en="Keys face you">三个键朝着自己</text>
           <line x1="40" y1="134" x2="96" y2="148" stroke="#ffb54a" stroke-dasharray="3 3"/>
-          <text x="4" y="130" class="fig-label gold" data-en="Thumb holds the middle key">大拇指按住中间键</text>
+          <text x="4" y="130" class="fig-label gold" data-en="Thumb on the top key">拇指搭在最上面的键</text>
           <line x1="200" y1="226" x2="124" y2="180" stroke="#ff7a66" stroke-dasharray="3 3"/>
-          <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Or tap OK briefly">也可短按底部 OK</text>
+          <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Bottom key = OK">最下面的键 = 确认</text>
           <text x="236" y="256" text-anchor="end" class="fig-label muted" data-en="(hold 3 s = leave Gamepad mode)">（按住 3 秒会退出手柄模式）</text>
         </svg></div>
           <div id="grip-steps" class="cal-steps"></div>
@@ -258,7 +257,7 @@
           </details>
         </section>
         <div id="room-roll"></div>
-        <details id="debug-panel" class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
+        <details id="debug-panel" data-pad-skip class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
       </div>
     </div>
   </main>
@@ -301,7 +300,11 @@
     <div class="play-sheet-head"><h2 id="sheet-title"></h2><button id="close" aria-label="关闭" data-en-label="Close">×</button></div>
     <div id="grimoire-grid" class="grimoire-grid" hidden></div>
     <div id="bt-guide-modal" hidden><p id="bt-guide-reason"></p><button id="bt-use-mouse" class="play-primary"></button></div>
-    <div id="device-actions" hidden><p id="device-name"></p><button id="btn-disconnect" class="play-secondary" data-en="Disconnect pad">断开手柄</button></div>
+    <div id="device-actions" hidden><p id="device-name"></p><p id="device-note" role="status"></p>
+      <button id="wand-center" class="play-secondary" data-en="Center">回中</button>
+      <button id="wand-calibrate" class="play-secondary" data-en="Recalibrate P1">重新校准 P1</button>
+      <button id="wand-calibrate-p2" class="play-secondary" hidden data-en="Recalibrate P2">重新校准 P2</button>
+      <button id="btn-disconnect" class="play-secondary" data-en="Disconnect pad">断开手柄</button></div>
     <div id="voice-settings" hidden>
       <div class="sound-section">
         <h3 data-en="Duelling club">决斗俱乐部</h3>

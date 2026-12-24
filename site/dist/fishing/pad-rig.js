@@ -2,7 +2,7 @@
    把每条 05 roll pitch keys valid 还原成鱼竿 / 转轮算法要的六轴帧：
    accel = 重力方向单位向量（drive_pose.h 的精确逆变换），gyro = 相邻两帧重力方向的转速，
    seq / time 由收包时间合成；蓝牙成批到达时按估计包间隔摊开，避免 dt=0 打断摇轮。
-   按键：中键（体感手柄的确认键）→ 抛竿位 4；上键 → 位 1；下键长按留给固件退出。 */
+   按键：上键 → 抛竿位 4；中键轻按 → 位 1（摆正、调拖力），中键长按是专区菜单；下键确认，长按留给固件退出。 */
 (function (root) {
   "use strict";
   const RAD = Math.PI / 180;
@@ -12,9 +12,18 @@
     return [-Math.sin(r), -Math.cos(r) * Math.sin(p), Math.cos(r) * Math.cos(p)];
   }
 
+  // The middle key means the same in every game of the arcade: held it opens the menu, and
+  // a tap takes the present hold as the middle.
+  class MiddleKey {
+    tapped(keys, now) {
+      const at = this.at, down = (keys & 7) === 2;
+      if (down) this.at ??= now; else this.at = null;
+      return !keys && at != null && now - at < 480;
+    }
+  }
   class FrameSynth {
     constructor() { this.reset(); }
-    reset() { this.seq = 0; this.clock = null; this.arrived = null; this.period = 40; this.up = null; this.at = null; }
+    reset() { this.middle = new MiddleKey(); this.seq = 0; this.clock = null; this.arrived = null; this.period = 40; this.up = null; this.at = null; }
     push(roll, pitch, keys, valid, now) {
       const gap = this.arrived === null ? Infinity : now - this.arrived;
       this.arrived = now;
@@ -29,7 +38,7 @@
       }
       this.up = valid ? up : null; this.at = this.clock;
       this.seq = (this.seq + 1) & 0xffff;
-      const buttons = (keys & 2 ? 4 : 0) | (keys & 1 ? 1 : 0);
+      const buttons = (keys & 1 ? 4 : 0) | (this.middle.tapped(keys, now) ? 1 : 0);
       return { valid: !!valid, calibrated: !!valid, buttons, keys, seq: this.seq, time: Math.round(this.clock) & 0xffff, accel: up, gyro, roll, pitch };
     }
   }
@@ -44,6 +53,7 @@
     resetLink() { this.synth?.reset(); this.axes = false; this.pose = null; this.requested = 0; this.fallback = false; }
     get dual() { return !!(this.flags & 32); }
     get ready() { return this.phase === "paired" && this.dual && !(this.flags & 4) && !!this.axes; }
+    rejoin() { this.requested = 0; return super.rejoin(); }
     ping() {
       if (this.requested && performance.now() - this.requested > 1700) this.fallback = true;
       if ((this.flags & 128) && root.MagicGesture?.MotionPose && !this.fallback) {

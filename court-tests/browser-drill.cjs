@@ -42,8 +42,8 @@ async function run(){
   if(process.env.COURT_QA)await p.screenshot({path:path.join(process.env.COURT_QA,'badminton-drill.png')});
   const frames=await p.evaluate(()=>rig.devices.A001.frames);
   for(const frame of frames)for(const line of frame)assert(Buffer.byteLength(line)<=18,line);
-  assert.deepEqual(frames.at(-1),['P1 挥拍练习','练习完成','左右选 确认']);
-  await p.evaluate(()=>{const d=rig.devices.A001;d.notify([3,1]);});
+  assert.deepEqual(frames.at(-1),['P1 挥拍练习','练习完成','上选 下确认']);
+  await p.evaluate(()=>{const d=rig.devices.A001;d.notify([3,2]);});
   await p.waitForFunction(()=>window.played||!document.querySelector('#court').hidden);
   assert.deepEqual(errors,[]);
   console.log('Swing drill: four guided steps, other-side backhand, drop and fast bands, pad screen and start passed.');

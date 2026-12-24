@@ -1,8 +1,8 @@
 /* Each pad owns one stable seat and its own cursor, car and practice instance.
    The browser's Bluetooth chooser is the only control shared by the seats. */
 window.BayStartingGrid=class BayStartingGrid {
-  constructor({pads,lists,pair,thumbnail,launch,sync,voiceOn,forge,track}) {
-    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync,voiceOn,forge,track});
+  constructor({pads,lists,pair,thumbnail,launch,sync,forge,track}) {
+    Object.assign(this,{pads,lists,pair,thumbnail,launch,sync,forge,track});
     this.seats=pads.map((pad,index)=>({pad,index,cursor:'model',edit:null,ready:false,
       keyboard:false,deviceId:null,practice:null,pendingPractice:false,awaitClick:false,picker:null,trained:false}));
     this.fields=['model','paint','kit'];
@@ -13,11 +13,11 @@ window.BayStartingGrid=class BayStartingGrid {
     this.root=root;this.active=true;
     const intro=document.createElement('div');
     intro.className='grid-intro';
-    intro.innerHTML='<p>按准备前，把手柄横握拿稳半秒，三键朝下，每席单独回正。</p>';
+    intro.innerHTML='<p>横握手柄，三键朝下。发车时怎么舒服怎么拿，那就是直行。</p>';
     root.append(intro);
     this.cards=document.createElement('div');this.cards.className='grid-seats';root.append(this.cards);
     this.footer=document.createElement('div');this.footer.className='grid-footer';
-    this.footer.innerHTML='<output aria-live="polite"></output><p class="grid-keys"></p><button type="button" class="grid-launch" data-action="launch"><i class="flag" aria-hidden="true"></i><span>开始比赛</span></button>';
+    this.footer.innerHTML='<output aria-live="polite"></output><p class="grid-keys" data-pad-skip></p><button type="button" class="grid-launch" data-action="launch"><i class="flag" aria-hidden="true"></i><span>开始比赛</span></button>';
     this.footer.querySelector('button').onclick=()=>this.finish();
     root.append(this.footer);
     for(const s of this.seats){
@@ -92,7 +92,7 @@ window.BayStartingGrid=class BayStartingGrid {
       if(this.active&&s.pendingPractice&&!s.practice)this.train(s);
     }else{
       if(s.online)for(const t of this.seats)if(t.picker?.owner===s){t.picker=null;t.awaitClick=false;}
-      if(s.online){if(s.ready && !s.centered)window.CalibrationVoice?.stop();s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
+      if(s.online){s.ready=false;s.edit=null;s.practice?.stop();s.practice=null;}
       s.online=false;
       if(link.phase==='idle'&&!link.retryDevice){
         s.awaitClick=false;
@@ -192,9 +192,8 @@ window.BayStartingGrid=class BayStartingGrid {
     if(action==='practice'){this.train(s);return;}
     if(action==='undo'){window.CalibrationVoice?.stop();s.ready=false;s.cursor='ready';s.edit=null;}
     if(action==='ready'){
-      s.centered=!s.keyboard && (s.pad.centerAtRest() || s.pad.gripCentered);
+      if(!s.keyboard)s.pad.centerAtRest();
       s.ready=true;s.edit=null;s.cursor='undo';
-      if(!s.keyboard && s.pad.dual && !s.centered) window.CalibrationVoice?.say('center',this.voiceOn?.());
       if(this.canLaunch())for(const t of this.seats)if(t.ready)t.cursor='launch';
     }
     if(this.fields.includes(action)){
@@ -207,12 +206,9 @@ window.BayStartingGrid=class BayStartingGrid {
   }
   input(link,edge){
     const s=this.seats[link.slot];if(!this.active||!this.occupied(s))return;
-    if(s.ready && link.dual && s.centered!==link.gripCentered){
-      s.centered=link.gripCentered;this.render(s);
-      if(s.centered && !this.seats.some(t=>t.ready && !t.keyboard && t.pad.dual && !t.centered))
-        window.CalibrationVoice?.say('ready',this.voiceOn?.());
-    }
     if(s.practice){
+      // The key on the far right leaves, because nothing else on the pad can press that button here.
+      if(edge===1){this.endPractice(s);return;}
       const sample=link.signals();
       if(link.dual && s.practice.step.id==='grip' && link.rest.read()){
         // Assess a natural resting pose before applying an old dead zone.
@@ -224,17 +220,17 @@ window.BayStartingGrid=class BayStartingGrid {
     const target=this.seats.find(t=>t.picker?.owner===s);
     if(target){
       const picker=target.picker,n=picker.devices.length;
-      if(edge===1||edge===4){picker.index=(picker.index+(edge===1?1:-1)+n+2)%(n+2);this.refresh();}
-      if(edge===2){
+      if(edge===1||edge===2){picker.index=(picker.index+(edge===2?1:-1)+n+2)%(n+2);this.refresh();}
+      if(edge===4){
         if(picker.index<n)this.pickKnown(target,picker.index);
         else if(picker.index===n)target.card.querySelector('[data-action="pair"]')?.focus();
         else{target.picker=null;target.awaitClick=false;this.refresh();}
       }
       return;
     }
-    if(edge===2){this.confirm(s,s.cursor,true);return;}
-    if(edge!==4&&edge!==1)return;
-    const delta=edge===4?-1:1;
+    if(edge===4){this.confirm(s,s.cursor,true);return;}
+    if(edge!==1&&edge!==2)return;
+    const delta=edge===1?-1:1;
     if(s.edit)this.turn(s,s.edit,delta);
     else{
       const options=this.options(s),i=options.indexOf(s.cursor);
@@ -281,21 +277,23 @@ window.BayStartingGrid=class BayStartingGrid {
     const note=card.querySelector('.grid-seat-note');
     const selectedHint=selected.map(t=>(t.index+1)+'P').join(' / ');
     // One line of help, in the words of whatever this seat holds: a pad, a keyboard or a touch screen.
-    const ok=s.keyboard?'回车':'中键',touch=s.keyboard&&window.matchMedia?.('(pointer: coarse)')?.matches;
+    const ok=s.keyboard?'回车':'下键',touch=s.keyboard&&window.matchMedia?.('(pointer: coarse)')?.matches;
     let message='';
     if(state==='empty')message=s.awaitClick?'请在电脑上点此席的「添加手柄」打开蓝牙列表。':selectedHint?selectedHint+' 选中了这个空位':s.pad.message!=='待配对'?s.pad.message:'';
     else if(state==='offline'||state==='joining')message=s.pad.message;
-    else if(state==='ready')message=s.cursor==='launch'?(touch?'可以开始比赛':ok+'开始比赛'):s.cursor.startsWith('add')?'中键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.keyboard?'等待其他车手准备':'左右切换发车或添加手柄';
-    else if(state==='editing')message=touch?'点左右箭头更换':s.edit?(s.keyboard?'← → 换':'左右换')+this.names[s.edit]+' · '+ok+'确定':s.cursor.startsWith('add')?'中键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.trained&&s.cursor==='ready'?'练习完成 · '+ok+'准备':(s.keyboard?'↑ ↓ 选项目 · ':'左右选项目 · ')+ok+(this.names[s.cursor]||'确定');
+    else if(state==='ready')message=s.cursor==='launch'?(touch?'可以开始比赛':ok+'开始比赛'):s.cursor.startsWith('add')?'下键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.keyboard?'等待其他车手准备':'上键、中键切换发车或添加手柄';
+    else if(state==='editing')message=touch?'点左右箭头更换':s.edit?(s.keyboard?'← → 换':'上、中键换')+this.names[s.edit]+' · '+ok+'确定':s.cursor.startsWith('add')?'下键选择 '+(Number(s.cursor.slice(3))+1)+'P 空位':s.trained&&s.cursor==='ready'?'练习完成 · '+ok+'准备':(s.keyboard?'↑ ↓ 选项目 · ':'上、中键选项目 · ')+ok+(this.names[s.cursor]||'确定');
     if(s.ready && s.cursor==='launch' && s.pad.dual && !s.keyboard){
-      message=s.centered?'已按握姿回正 · 中键开始比赛':'横握拿稳半秒，自动回正';
+      message='横握，三键朝下 · 下键开始比赛';
     }
     if(s.picker){
       const {devices,index}=s.picker;
-      if(index<devices.length)message='中键重连 '+(devices[index].name||'手柄');
-      else if(index>devices.length)message='中键返回本席';
+      if(index<devices.length)message='下键重连 '+(devices[index].name||'手柄');
+      else if(index>devices.length)message='下键返回本席';
     }
     if(note.textContent!==message)note.textContent=message;
+    // On the big screen the arcade points and presses for P1. The others use their keys here.
+    if(!s.index&&(state==='ready'||state==='editing'))note.dataset.padSkip='space';else delete note.dataset.padSkip;
     const token=[b.model,b.paint,b.kit].join('/');
     if(!img.hidden&&s.previewKey!==token){
       const was=s.previewKey&&!this.calm?img.cloneNode():null;s.previewKey=token;
@@ -324,7 +322,7 @@ window.BayStartingGrid=class BayStartingGrid {
       if(state==='empty'&&s.index===0&&!s.awaitClick)this.button(actions,'keyboard','键盘 / 触屏加入');
       if(s.awaitClick||state==='offline')this.button(actions,'cancel',state==='offline'?'移出此席':'取消');
     }else if(state==='joining')this.button(actions,'cancel','取消连接');
-    else if(state==='training')this.button(actions,'end-practice','返回选车');
+    else if(state==='training')this.button(actions,'end-practice',s.keyboard?'返回选车':'返回选车（最右边的键）');
     else{
       for(const field of this.fields){
         const values=this.lists[field],choice=values.find(o=>o.id===b[field]),row=document.createElement('div');
@@ -359,7 +357,7 @@ window.BayStartingGrid=class BayStartingGrid {
     const keys=this.footer.querySelector('.grid-keys'),hands=[this.seats.some(s=>s.pad.ready)&&'pad',this.seats[0].keyboard&&'board'].filter(Boolean).join();
     if(keys.dataset.hands!==hands){
       keys.dataset.hands=hands;
-      keys.innerHTML=[/pad/.test(hands)&&'<kbd>左</kbd><kbd>右</kbd><span>切换</span><kbd>中</kbd><span>确认</span>',/board/.test(hands)&&'<kbd>←</kbd><kbd>→</kbd><span>更换</span><kbd>↑</kbd><kbd>↓</kbd><span>选项目</span><kbd>Enter</kbd><span>确认</span>'].filter(Boolean).join('<em></em>');
+      keys.innerHTML=[/pad/.test(hands)&&'<kbd>上</kbd><kbd>中</kbd><span>切换</span><kbd>下</kbd><span>确认</span>',/board/.test(hands)&&'<kbd>←</kbd><kbd>→</kbd><span>更换</span><kbd>↑</kbd><kbd>↓</kbd><span>选项目</span><kbd>Enter</kbd><span>确认</span>'].filter(Boolean).join('<em></em>');
     }
     const n=this.seats.filter(s=>this.occupied(s)).length,r=this.seats.filter(s=>s.ready).length;
     const go=this.footer.querySelector('button');go.disabled=!this.canLaunch();
@@ -373,11 +371,11 @@ window.BayStartingGrid=class BayStartingGrid {
     const target=this.seats.find(t=>t.picker?.owner===s);
     if(target){
       const {devices,index}=target.picker;
-      return [id+' 添加'+(target.index+1)+'P',index<devices.length?devices[index].name||'上次手柄':index===devices.length?'电脑配对':'返回','左右选 确认'];
+      return [id+' 添加'+(target.index+1)+'P',index<devices.length?devices[index].name||'上次手柄':index===devices.length?'电脑配对':'返回','中选 下确认'];
     }
     if(s.practice){const lines=s.practice.lcd();return [id+' '+lines[0],lines[1],lines[2]];}
     const names={model:'车型',paint:'车漆',kit:'配件',ready:'准备',undo:'取消准备',practice:'练习',launch:'开始比赛'};
     const title=s.cursor.startsWith('add')?'添加'+(Number(s.cursor.slice(3))+1)+'P':names[s.cursor]||'选择';
-    return [id+(s.ready?' 已就绪':' 车库'),s.edit?s.pad.build[s.edit]:title,s.edit?'左右选 保存':'左右选 确认'];
+    return [id+(s.ready?' 已就绪':' 车库'),s.edit?s.pad.build[s.edit]:title,s.edit?'中换 下保存':'中选 下确认'];
   }
 };

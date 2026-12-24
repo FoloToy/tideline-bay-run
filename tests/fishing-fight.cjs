@@ -110,11 +110,10 @@ test('light species land briskly without an artificial 4.5s wait', () => {
   assert.ok(fightTime < 4.5, `light fish lands quickly (${fightTime.toFixed(2)}s)`);
 });
 
-test('MotionInput senses lateral lean on a calibrated side grip without disturbing lift', () => {
+test('MotionInput senses lateral lean on a side grip without disturbing lift', () => {
   const m = new MotionInput();
-  m.setRodPose(false, [1, 0, 0]);
-  m.setRodPose(true, [Math.SQRT1_2, Math.SQRT1_2, 0]);
   let t = 0, seq = 0;
+  for (; seq < 12; t += 40, seq++) m.ingest({ time: t, seq, valid: true, calibrated: true, buttons: 0, accel: [1, 0, 0], gyro: [0, 0, 0] }, t);
   for (let i = 0; i < 12; i++) {
     t += 40; seq++;
     const a = 32 * Math.PI / 180;

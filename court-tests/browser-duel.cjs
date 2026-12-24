@@ -73,7 +73,7 @@ async function run() {
     await page.getByRole("button",{name:"连接 P1 手柄"}).click();
     await page.waitForFunction(()=>rig.devices.A001.slot===1);assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.version=1;d.flags=1;d.ack();});
-    await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("平放"));
+    await page.waitForFunction(()=>document.querySelector("#paddle-0").textContent.includes("先别挥"));
     assert.ok(await page.locator("#court").isHidden());
     await page.evaluate(()=>{const d=rig.devices.A001;d.flags=3;d.ack();});
     await page.getByRole("heading",{name:"P1 已准备"}).waitFor();await page.locator("#close").click();
@@ -95,7 +95,7 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector("#resume")?.disabled);
     assert.ok(await page.locator("#sheet").isVisible());
     await page.evaluate(()=>rig.selected="A001");await page.locator("#relink").click();
-    await page.waitForFunction(()=>!document.querySelector("#resume").disabled);await page.evaluate(()=>rig.devices.A001.notify([3,1]));
+    await page.waitForFunction(()=>!document.querySelector("#resume").disabled);await page.evaluate(()=>rig.devices.A001.notify([3,2]));
     await page.waitForFunction(()=>document.querySelector("#cpu").textContent==="1");
     while(await page.locator("#cpu").textContent()!=="7") {
       await page.waitForFunction(()=>document.querySelector("#cue").textContent==="P2发球");
@@ -103,8 +103,8 @@ async function run() {
       await page.waitForFunction(()=>document.querySelector("#cue").textContent==="P2得分");
     }
     await page.waitForFunction(()=>rig.devices.A001.frames.at(-1)?.[0]==="P1 你输了" && rig.devices.B002.frames.at(-1)?.[0]==="P2 你赢了");
-    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","中:再来一局"]);
-    await page.evaluate(()=>{rig.devices.A001.notify([3,0]);rig.devices.A001.notify([3,1]);});await page.locator('[data-mode="solo"]').click();
+    assert.deepEqual(await page.evaluate(()=>rig.devices.B002.frames.at(-1)),["P2 你赢了","7 : 0","下:再来一局"]);
+    await page.evaluate(()=>{rig.devices.A001.notify([3,1]);rig.devices.A001.notify([3,2]);});await page.locator('[data-mode="solo"]').click();
     await play.click();await page.waitForFunction(()=>document.querySelector("#cue").textContent==="你发球");
     await page.evaluate(()=>rig.devices.A001.notify([3,2]));
     await page.waitForFunction(()=>document.querySelector("#rally").textContent.includes("1 拍"));
@@ -136,10 +136,10 @@ async function run() {
       await host.locator("#link"+(slot+1)).click();
     }
     await court.waitForFunction(()=>document.querySelector("#input-status").textContent==="4 只手柄已就绪");
-    await host.evaluate(()=>rig.devices.D004.notify([3,1]));
+    await host.evaluate(()=>rig.devices.D004.notify([3,2]));
     await court.getByRole("heading",{name:"P4 已准备"}).waitFor();
     await court.locator('#sheet-content [data-lcd=play][aria-current=true]').waitFor();
-    await host.evaluate(()=>rig.devices.D004.notify([3,1]));
+    await host.evaluate(()=>rig.devices.D004.notify([3,2]));
     await court.locator("#court").waitFor({state:"visible"});
     assert.equal(await court.locator("#split-hud>div").count(),4);
     await host.waitForFunction(()=>Object.values(rig.devices).every((d,i)=>d.frames.at(-1)?.[0]==="P"+(i+1)+" 潮汐羽球"));

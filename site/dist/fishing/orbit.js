@@ -113,6 +113,12 @@
    }
    const gap=this.elapsed-this.lastMotion;
    this.lastMotion=this.elapsed;
+   if(this.refit && this.direction && gap<.25){
+    // Same circle, new phase origin: keep winding the way the hand already goes.
+    this.previousPhase=phase;this.pending=0;this.delta=this.rate*dt;
+    this.history.push({t:this.elapsed,d:this.delta,dt:gap});
+    return;
+   }
    if(this.previousPhase===null || gap>=.25){
     this.previousPhase=phase;
     this.direction=0;this.pending=0;this.history=[];
@@ -161,5 +167,62 @@
    Object.assign(this,fit);this.calibrated=true;this.previousPhase=null;this.history=[];this.rate=0;
   }
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={CircleReel};else root.CircleReel=CircleReel;
+ // Winds line before any circle has been learned, from the very first turn. A hand going
+ // round keeps turning the direction of its motion one way. Waving, tapping and picking
+ // the pad up do not. The rate is that turning itself, so it needs no radius or centre.
+ class FirstTurns{
+  constructor(){this.base=null;this.stop();}
+  stop(){this.rate=this.delta=0;this.kind='';this.clear();}
+  clear(){this.last=null;this.normal=[0,0,0];this.weight=this.arc=this.idle=this.gap=0;this.steps=[];this.roll=[];}
+  ingest(gyro,raw,dt){
+   this.delta=0;
+   if(!(dt>0&&dt<.25)){this.stop();return;}
+   const speed=Math.hypot(...gyro);
+   let push=null;
+   if(raw){
+    push=this.base?raw.map((x,i)=>x-this.base[i]):[0,0,0];
+    const k=this.base?1-Math.exp(-dt):1;
+    this.base=(this.base||raw).map((x,i)=>x+(raw[i]-x)*k);
+   }
+   // Stay with one signal for a whole turn: a wrist tracing a cone, or a hand cranking
+   // round without changing its tilt.
+   const kind=speed>28?'wrist':this.kind!=='wrist'&&push&&Math.hypot(...push)>.04?'crank':'';
+   this.gap+=dt;
+   if(!kind){
+    this.idle+=dt;
+    if(this.idle>.115){this.rate=0;this.kind='';this.clear();}
+    return;
+   }
+   if(this.kind&&this.kind!==kind){this.rate=0;this.clear();this.gap=dt;}
+   this.kind=kind;this.idle=0;
+   const v=kind==='wrist'?gyro:push,n=Math.hypot(...v),u=v.map(x=>x/n),span=this.gap;
+   this.gap=0;
+   let turn=0;
+   if(this.last){
+    const [a,b]=[this.last,u],c=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const s=Math.hypot(...c),angle=Math.atan2(s,dot(a,b));
+    if(angle>2.3){this.rate=0;this.clear();this.last=u;return;}
+    this.normal=this.normal.map((x,i)=>x*.85+c[i]);this.weight=this.weight*.85+s;
+    const steady=Math.hypot(...this.normal)>this.weight*.8;
+    this.arc=steady?this.arc+angle:0;
+    if(steady&&this.arc>1.2)turn=angle/(2*Math.PI);
+   }
+   this.last=u;
+   // Rolling the pad about its own axis keeps one direction instead.
+   this.roll.push({v:gyro.map(x=>x*span),t:span});
+   while(this.roll.length>1&&this.roll.reduce((t,p)=>t+p.t,0)>.62)this.roll.shift();
+   if(!turn){
+    const net=Math.hypot(...[0,1,2].map(i=>this.roll.reduce((t,p)=>t+p.v[i],0)));
+    const path=this.roll.reduce((t,p)=>t+Math.hypot(...p.v),0);
+    if(net>=150&&net>path*.95)turn=speed*span/360;
+   }
+   this.steps.push({turn,t:span});
+   while(this.steps.length>1&&this.steps.reduce((t,p)=>t+p.t,0)>.17)this.steps.shift();
+   const target=Math.min(6,this.steps.reduce((t,p)=>t+p.turn,0)/this.steps.reduce((t,p)=>t+p.t,0));
+   this.delta=Math.min(turn,span*6);
+   this.rate+=(target-this.rate)*(1-Math.exp(-dt*28));
+   if(this.rate<.04)this.rate=0;
+  }
+ }
+ if(typeof module!=='undefined'&&module.exports)module.exports={CircleReel,FirstTurns};else Object.assign(root,{CircleReel,FirstTurns});
 })(typeof globalThis!=='undefined'?globalThis:this);

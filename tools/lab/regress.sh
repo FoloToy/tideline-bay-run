@@ -34,10 +34,10 @@ for group in ${*:-race badminton magic fishing shared}; do
       each court-window
       for t in court-tests/*.cjs; do run "$t" playtest/Tideline-Club.html; done ;;
     magic)
-      each "magic-combat magic-audio magic-rate magic-wand wand-grip wand-motion magic-browser magic-dual-browser"
+      each "magic-combat magic-audio magic-rate magic-wand wand-grip wand-motion magic-browser magic-dual-browser magic-onboarding-browser magic-online-browser"
       run site/dist/magic/test-gestures.mjs ;;
     fishing)
-      each "fishing-assets fishing-feedback fishing-fight fishing-pad reel-response rod-response fishing-phone" ;;
+      each "fishing-assets fishing-feedback fishing-fight fishing-pad fishing-start reel-response rod-response fishing-phone" ;;
     shared)
       each "motion-input motion-zero calibration-voice motion-themes motion-lessons motion-seats-browser race-center-browser zone-browser motion-air-browser"
       each controller-ui playtest/Bay-Run.html ;;

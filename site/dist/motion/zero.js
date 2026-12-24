@@ -31,6 +31,18 @@
     }
   }
 
+  // Listens to frames somebody else already asked for. Connecting never waits for
+  // this and nobody has to hold still: the first quiet half second does the job, and
+  // until then the firmware's own bias correction is good enough to play with.
+  function learn(channel,collector,v,now) {
+    if (channel.motionZero || (v.byteLength!==15 && v.byteLength!==20)) return null;
+    const bias=collector.add(v.byteLength===15 ? v : new DataView(v.buffer,v.byteOffset,15),now);
+    if (bias) channel.motionZero=JSON.stringify(bias);
+    return bias;
+  }
+
+  // An explicit recalibration, asked for by the player or by a creator game. Connecting
+  // never runs this.
   // Subscribe only to the existing characteristic. Probe capabilities with
   // the original 3-byte claim so legacy gamepads never get a raw-mode claim.
   async function prime(channel,seat,active,progress=()=>{}) {
@@ -77,7 +89,7 @@
       input.removeEventListener("characteristicvaluechanged",receive);
     }
   }
-  const api={Stillness,correct,prime};
+  const api={Stillness,correct,learn,prime};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   if (typeof window!=="undefined") globalThis.MotionZero=api;
 })();

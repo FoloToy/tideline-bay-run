@@ -48,7 +48,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     const goal = limit();
     $("lab-heading").textContent=task ? task.icon+" "+L(task.name)+"   "+(Math.min(goal,count(task.id).length+1))+" / "+goal
       : mode === "train" ? T("五招采样完成","Samples complete") : T("本轮验收完成","Retest complete");
-    $("lab-guide").textContent=task ? T("按住中键，","Hold middle, ")+instructions[selected]+T("，画完松开。每次只画一笔。"," and release. One stroke at a time.") :
+    $("lab-guide").textContent=task ? T("按住上键，","Hold the top key, ")+instructions[selected]+T("，画完松开。每次只画一笔。"," and release. One stroke at a time.") :
       T("下方显示每招命中次数和尝试次数。","Hits and attempts are shown below.");
     if(task) plot($("lab-model"),GUIDES[task.id],"#ffcf86");
     else $("lab-guide").textContent = T("本轮共命中 ","Correct this round ")+data[mode].filter(r=>r.target===r.predicted).length+" / "+data[mode].length;
@@ -95,7 +95,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     lastUp=0;
     $("lab-feedback").textContent=selected<0 ?
       T("点下方招式可单独复测，点「新一轮」重新开始。","Select a spell below to retest it, or start a new round.") :
-      T("等待中键 · 白点是起点","Waiting for middle key · White dot marks the start");
+      T("等待上键 · 白点是起点","Waiting for top key · White dot marks the start");
     $("lab-path").replaceChildren();
     render();
   }
@@ -164,7 +164,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     released=null;
     if (!stroke) {
       stroke={points:[],start:now,target:SPELLS[selected].id,pen:makePen(),last:now,gap:0,interruptions:0};
-      $("lab-feedback").textContent=T("正在画… 画完松开中键","Drawing… release when done");
+      $("lab-feedback").textContent=T("正在画… 画完松开上键","Drawing… release when done");
     }
     stroke.gap=Math.max(stroke.gap,Math.round(now-stroke.last));
     stroke.last=now;
@@ -187,7 +187,7 @@ window.createWandLab = function ({$, T, L, SPELLS, GUIDES, gameClock, maxDuratio
     cancel();
     if (!drawing) return;
     $("lab-path").replaceChildren();
-    $("lab-feedback").textContent=T("信号中断，松开中键后重新画这一笔。","Signal lost. Release middle and redraw this stroke.");
+    $("lab-feedback").textContent=T("信号中断，松开上键后重新画这一笔。","Signal lost. Release the key and redraw this stroke.");
   }
   return {sample,interrupt,open(id){
     cancel();

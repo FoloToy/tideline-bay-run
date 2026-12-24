@@ -32,7 +32,8 @@
   // those events with ~25 Hz samples. Keep it opt-in for very light swings.
   class CourtPad extends PassportPad {
     resetLink(){
-      this.lightSwing=this.rawReady=false;
+      this.lightSwing=this.rawReady=this.keysOnly=false;
+      this.menuKey=null;
       this.rawSince=this.goodAt=this.rest=this.lastStroke=null;
       this.previousKeys=this.burst=this.quietSince=null;
     }
@@ -43,6 +44,32 @@
       this.screenKey="";
       this.ping();
     }
+    // Court mode reports a key when it is let go, never while it is held. Between
+    // rallies nobody swings, so the pad streams instead: a long middle press then
+    // reaches the arcade's menu exactly as in the other games.
+    useKeys(on){
+      on=!!on && this.phase==="paired" && (this.flags&133)===129;
+      if(on===this.keysOnly)return;
+      this.keysOnly=on;
+      this.menuKey=null;
+      this.screenKey="";
+      this.ping();
+    }
+    menuFrame(v){
+      const now=this.lastAck=performance.now(),held=v.getUint8(13)&7;
+      // A pad at rest here teaches its gyro zero in passing, ready for light swings.
+      if(v.getUint8(14))MotionPadAccess.angularRate(this,v);
+      if(!held){
+        const press=this.menuKey;
+        this.menuKey={mask:0,at:now};
+        // A press that began before this mode, or a long one, belongs to somebody else.
+        // Menus need the keys only, not a swing detector that has settled.
+        if(press?.mask && now-press.at<480 && !(this.flags&4)){
+          const key=press.mask&1?0:press.mask&2?1:2;
+          this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true,key);
+        }
+      }else if(this.menuKey && !this.menuKey.mask)this.menuKey={mask:held,at:now};
+    }
     get ready(){
       return super.ready || (this.phase==="paired" && !!this.rawReady && !(this.flags&4));
     }
@@ -52,11 +79,13 @@
         this.screenKey="";
         if(setup?.kind==="test" && setup.id===this.slot)showTest(this.slot);
       }
+      if(!this.lightSwing && this.keysOnly)return this.write([1,1,this.wireSlot,3]);
       if(!this.lightSwing || (this.flags&129)!==129 || (this.flags&4))return super.ping();
       this.rawSince??=performance.now();
       return this.write([1,1,this.wireSlot,3]);
     }
     packet(v){
+      if(this.keysOnly && !this.lightSwing && v.byteLength===15 && v.getUint8(0)===6){this.menuFrame(v);return;}
       if(v.byteLength!==15 || v.getUint8(0)!==6){
         if(!this.lightSwing || v.getUint8(0)===1)super.packet(v);
         return;
@@ -173,8 +202,25 @@
   }
   function syncScreens() {
     if (host)return;
-    pads.forEach((pad,side)=>{if(pad.phase==="paired")pad.display(screenFor(side));});
+    const rally=active && !sheet.open, swings=rally || ["test","drill"].includes(setup?.kind);
+    pads.forEach((pad,side)=>{
+      if(pad.phase!=="paired")return;
+      pad.useKeys?.(!swings);
+      pad.display(screenFor(side));
+    });
   }
+  // The middle key means the menu in every game of the arcade. Where people swing, a pad
+  // reports a key only as it comes up, so the end of a long press pauses. A key squeezed
+  // by the swing itself does not count. The arcade's own menu answers P1 first.
+  const swungAt=[];
+  function middlePress(side){if(!(performance.now()-swungAt[side]<350))pause();}
+  // Whose pad is it? The arcade points and presses in every menu, the racket is ours.
+  // Its main menu offers our own pause sheet too, under "options".
+  if(window.MotionRuntime)window.MotionRuntime.options=()=>pause();
+  if(window.MotionRuntime)window.MotionRuntime.padState=()=>({
+    state:!sheet.open && active || ["test","drill"].includes(setup?.kind) && sheet.open ? "play" : "menu",
+    first:"#sheet .primary:enabled,#sheet .dialog-actions button:enabled,#play"
+  });
   function postState(pad) {
     relay.send({type:"state",side:pad.slot,phase:pad.phase,name:pad.name,message:pad.message,ready:pad.ready});
   }
@@ -222,6 +268,9 @@
       if(pad.phase==="paired" && !pad.bridgeActive){pad.bridgeActive=true;pad.display(CourtLCD({id:pad.slot,state:"bridge"}));}
     }
     if(active && !canPlay() && !paused && match.phase!=="over")pause("手柄未就绪");
+    // The pad is back while its sheet is still up: only the match is waiting now.
+    const waiting=active && paused && canPlay() && sheet.querySelector("h2[data-pad]");
+    if(waiting){waiting.removeAttribute("data-pad");waiting.textContent="比赛暂停";}
     refreshInputs();syncScreens();
     if(!active && !host && setup?.kind==="pair" && setup.id===pad.slot) {
       if(pad.ready && practiceAfterPair===pad.slot)showDrill(pad.slot);
@@ -232,18 +281,20 @@
   }
   function onPadStroke(side,power,aim,speed,button,key) {
     const data=stats[side];
-    if(button)data.buttons++;else {data.swings++;data.speed=speed;}
+    if(button)data.buttons++;else {data.swings++;data.speed=speed;swungAt[side]=performance.now();}
     if(host)relay.send({type:"stroke",side,power,aim,speed,button,key});
-    else if(pads[side].ready){
+    else if(pads[side].ready || (button && sheet.open)){
       if(active&&sheet.open&&(paused||match.phase==="over")){if(button)menuKey(key,side);}
       else if(!active){
-        if(button && (!setup||setup.kind!=="test"||key===1))menuKey(key,side);
+        const free=key===1 && setup?.kind==="drill" && pads[side].flags&1;
+        if(button && !free && (!setup||setup.kind!=="test"||key===2))menuKey(key,side);
         if(!button && setup?.kind==="drill" && setup.id===side)drillSwing(power,aim,speed);
         if(setup?.kind==="test" && setup.id===side){
           const log=$("test-live");if(log)log.textContent="P"+(side+1)+" · 挥拍 "+data.swings+" 次 · "+data.speed+" °/s · 按键 "+data.buttons+" 次";
         }
         syncScreens();
-      }else stroke(power,aim,side);
+      }else if(key===1 && pads[side].flags&1)middlePress(side);
+      else stroke(power,aim,side);
     }
     if(!active||paused)refreshInputs();
   }
@@ -273,17 +324,17 @@
     if(!sheet.open){
       // The lobby belongs to P1. Picking up a second racket must not
       // send both players back to solo. Each pad can still open its setup.
-      if(key===1)showReady(side);
-      else if(side===0 && (key===0||key===2))setCount((count-1+(key===2?3:1))%4+1);
+      if(key===2)showReady(side);
+      else if(side===0)setCount((count-1+(key===0?3:1))%4+1);
       return;
     }
     const buttons=menuButtons();if(!buttons.length)return;
-    if(key===1){buttons[menuIndex]?.click();return;}
-    menuIndex=(menuIndex+(key===2?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
+    if(key===2){buttons[menuIndex]?.click();return;}
+    menuIndex=(menuIndex+(key===0?-1:1)+buttons.length)%buttons.length;markMenu();buttons[menuIndex].focus();
   }
   function menu(kind,id,title,description,actions){
     if (kind!==setup?.kind || id!==setup.id) window.CalibrationVoice?.stop();
-    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>横握手柄，USB-C 在上、三键在底。左 / 右键选择，中键确认。</p>");
+    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint' data-pad-skip>上键、中键选择，下键确认。</p>");
     content.querySelector("h2").textContent=title;content.querySelector("p").textContent=description;
     const bar=content.querySelector(".dialog-actions");
     for(const [label,lcd,action] of actions){
@@ -301,8 +352,7 @@
     if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
     actions.push(["返回球场首页","home",()=>closeSheet()]);
     menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
-    if(p.phase==="paired" && (p.flags & 7)===1) window.CalibrationVoice?.say("still",sound,id);
-    else window.CalibrationVoice?.stop();
+    window.CalibrationVoice?.stop();
     if(!remote){
       const guide=PadSetup.link("没有「体感手柄」？恢复默认固件",()=>({game:"潮汐羽球",
         onConnect:!p.ready&&!["paired","connecting","reconnecting"].includes(p.phase)?()=>p.pair():null}));
@@ -341,7 +391,7 @@
       "轻挥模式 · 竖握手柄，停稳后轻挥，观察次数和速度。":
       "手柄识别 · 像握球拍一样竖握，向前挥拍，观察次数和速度。",actions);
     window.CalibrationVoice?.say("racket",sound,id);
-    content.querySelector(".menu-hint").textContent="中键确认，左 / 右键切换选项。";
+    content.querySelector(".menu-hint").textContent="上键、中键切换选项，下键确认。";
     const log=document.createElement("p");log.className="test-reading";log.id="test-live";
     log.textContent="P"+(id+1)+" · 挥拍 "+stats[id].swings+" 次 · "+stats[id].speed+" °/s";content.querySelector(".dialog-actions").before(log);syncScreens();
   }
@@ -355,7 +405,7 @@
     const panel=document.createElement("div");panel.className="drill";
     panel.innerHTML="<ol class='drill-steps'></ol><div class='drill-scenes'><div class='drill-demo'></div><canvas class='drill-court' width='416' height='176' aria-label='挥拍落点'></canvas></div><p class='test-reading' id='drill-live' aria-live='polite'>挥动手柄开始练习</p>";
     content.querySelector(".dialog-actions").before(panel);
-    content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握；选按钮时横握，左 / 右键选择，中键确认。";
+    content.querySelector(".menu-hint").textContent="挥拍时像握球拍一样竖握。上键切换，下键确认。";
     for(const step of SwingDrill.STEPS){
       const li=document.createElement("li");li.dataset.step=step.id;
       li.innerHTML="<b></b><span></span><i aria-hidden='true'></i>";
@@ -517,13 +567,13 @@
       const b=$(id);b.classList.add("pad-choice");b.dataset.lcd=action;
       b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i>=0&&i!==menuIndex){menuIndex=i;markMenu();}};
     }
-    const hint=document.createElement("p");hint.className="menu-hint";hint.textContent="底边左右键选择，中键确认。";content.append(hint);
+    const hint=document.createElement("p");hint.className="menu-hint";hint.dataset.padSkip="";hint.textContent="上键、中键选择，下键确认。";content.append(hint);
     menuIndex=0;markMenu();
   }
   function pause(title="比赛暂停") {
     if (!active || paused || match.phase === "over") return;
     paused=true;match.buffer=null;match.players.forEach(p=>p.buffer=null);keys.clear(); gameClock.cancelAnimationFrame(raf);
-    modal('<h2>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
+    modal('<h2'+(canPlay()?'':' data-pad')+'>'+title+'</h2><p>比分与来球位置已保留。</p><div class="dialog-actions"><button id="resume">继续比赛</button><button id="restart">重新开局</button><button id="back">返回专区</button></div>');
     const relink=document.createElement("button"); relink.id="relink";
     $("resume").after(relink);
     relink.onclick=()=>{const p=pads.slice(0,count).find(p=>!p.ready);if(p && p.phase!=="connecting")p.pair();};

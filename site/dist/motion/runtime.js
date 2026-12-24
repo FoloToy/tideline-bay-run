@@ -7,6 +7,26 @@
   const tasks=new Map(),clients=new Set(),unsub=[];
   let seq=0,phase="boot",sdk=null,ready=false,painted=false;
   const now=()=>performance.now();
+  // A native wrapper suspends sound itself. In the web arcade nobody does, so
+  // remember what this game started and silence it under the main menu.
+  const sounds=new Set(),muted=[];
+  let waking=0;
+  if(window.HTMLMediaElement){
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){sounds.add(this);return play.call(this);};
+  }
+  for(const name of ["AudioContext","webkitAudioContext"]){
+    const Base=window[name];
+    if(Base)window[name]=class extends Base{constructor(...args){super(...args);sounds.add(this);}};
+  }
+  function hush(){
+    for(const sound of sounds){
+      if(typeof sound.suspend==="function"){
+        if(sound.state==="closed")sounds.delete(sound);
+        else if(sound.state==="running"){sound.suspend().catch(()=>{});muted.push(()=>sound.resume().catch(()=>{}));}
+      }else if(!sound.paused){sound.pause();muted.push(()=>sound.play().catch(()=>{}));}
+    }
+  }
   function stop(t){
     if(t.frame)window.cancelAnimationFrame(t.handle);
     else window.clearTimeout(t.handle);
@@ -75,6 +95,8 @@
     get phase(){return phase;},
     get hosted(){return !!sdk;},
     get running(){return phase!=="paused"&&phase!=="exited";},
+    // Controllers may speak again slightly before the picture moves.
+    get listening(){return phase!=="exited"&&(phase!=="paused"||!!waking);},
     get pending(){return tasks.size;},
     requestAnimationFrame:fn=>schedule(true,false,fn),
     cancelAnimationFrame:cancel,
@@ -87,6 +109,25 @@
       if(phase==="paused")safe(()=>client.pause?.());
       else if(phase==="active")safe(()=>client.enter?.());
       return ()=>clients.delete(client);
+    },
+    // The arcade's main menu opens over a running game. Freeze it like a hosted
+    // app. Resuming first hands the pads back, then lets the picture move, so a
+    // game never wakes to a missing controller.
+    pause(){
+      if(sdk||phase==="exited")return false;
+      window.clearTimeout(waking);waking=0;
+      if(phase!=="paused")change("pause");
+      hush();
+      return true;
+    },
+    resume(){
+      if(sdk||phase!=="paused"||waking)return;
+      notify("wake");
+      waking=window.setTimeout(()=>{
+        waking=0;
+        for(const on of muted.splice(0))safe(on);
+        change("resume");
+      },380);
     },
     closeAudio(context){
       if(context&&context.state!=="closed")safe(()=>context.close().catch(()=>{}));

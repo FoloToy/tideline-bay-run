@@ -1,4 +1,3 @@
-const grip = require("./wand-grip.cjs");
 // Runs against the local game preview with its real, isolated passport-api.
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -25,37 +24,11 @@ async function device(context, sn, lang) {
   return page;
 }
 
-// Thumb on the middle key (bit 1), wand still, until the hold ring fills; then release.
-async function holdMiddle(page, ms = 1150) {
-  await page.evaluate(async ms => {
-    const end = performance.now() + ms;
-    while (performance.now() < end) {
-      window.wandSample(2, -90);
-      await new Promise(resolve => setTimeout(resolve, 40));
-    }
-    window.wandSample(0, -90);
-  }, ms);
-}
-
 async function enrol(page, house) {
   await page.locator("#btn-connect-wand").click();
-  await page.locator("#step-grip").waitFor();
-  // A short OK requests capture, but two instantaneous frames cannot prove a steady grip.
-  await page.evaluate(() => { window.wandSample(4, -90); window.wandSample(0, -90); });
-  assert.equal(await page.evaluate(() => window.__magic.state.gripPhase), "hold");
-  await holdMiddle(page);
-  await page.waitForFunction(() => window.__magic.state.gripPhase === "flick");
-  await page.evaluate(async () => {
-    for (const pitch of [-85,-78,-74,-71,-72,-76,-83,-90]) {
-      window.wandSample(0, pitch);
-      await new Promise(r=>setTimeout(r,40));
-    }
-  });
-  await page.waitForFunction(() => window.__magic.state.gripPhase === "check");
-  assert(await page.evaluate(() => window.__magic.state.calibration.calibrated));
-  if (artifacts && !await page.evaluate(() => MotionI18n.isEn)) await page.screenshot({ path: path.join(artifacts, "grip-check.png") });
-  await holdMiddle(page);
+  // Straight to the wand shop: nobody is asked to calibrate first.
   await page.locator("#step-choosing").waitFor();
+  assert(await page.locator("#step-grip").isHidden());
   for (let i = 0; i < 3; i++) await page.locator("#btn-try-wand").click();
   await page.waitForFunction(() => window.MagicAudio.voice.currentSrc.endsWith("/wand-chose-you.mp3") && window.MagicAudio.voice.currentTime > 0);
   if (await page.locator("html").getAttribute("lang") === "zh-CN" && !await page.evaluate(() => MotionI18n.isEn))
@@ -94,7 +67,6 @@ async function run() {
     host.on("request",r=>{if(r.url().includes("/api/motion/duels"))requests.push(r.url());});
     await host.evaluate(sn=>{window.partnerName=sn;},guestSN);
     await host.locator("#btn-pvp-local").click();
-    await grip(host,2);
     await host.locator("#duel-hud").waitFor();
     assert.deepEqual(await host.locator(".fighter .wand-name").allTextContents(),[wand.design.name.zh,secondWand.design.name.zh]);
     assert.equal(await host.evaluate(()=>__magic.state.duel.dual),true);
@@ -107,16 +79,16 @@ async function run() {
     await sameBrowser.locator("#practice-drawer").waitFor();
     const restored = await sameBrowser.evaluate(() => ({ wand: window.__magic.state.wand, house: window.__magic.state.house.id }));
     assert.equal(restored.house, "grove"); assert.deepEqual(restored.wand, wand);
-    // A brand-new browser with empty cache MUST still calibrate, select wand (skippable) and learn spells even for hostSN.
+    // A brand-new browser with empty cache MUST still select a wand (skippable) and learn spells even for hostSN.
     const clean = await browser.newContext(options);
     const fresh = await device(clean, hostSN, "zh");
     fresh.on("pageerror", err => errors.push(err.message));
     assert.equal(await fresh.getAttribute("[data-mode=duel]", "data-locked"), "true");
     assert.equal(await fresh.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await fresh.locator("#btn-connect-wand").click();
-    await fresh.locator("#step-grip").waitFor();
+    await fresh.locator("#step-choosing").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Browser-scoped enrolment, same-browser restore, fresh-browser calibration/onboarding gate and local dual wands passed.");
+    console.log("Browser-scoped enrolment, same-browser restore, fresh-browser onboarding gate and local dual wands passed.");
   } finally { await browser.close(); }
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });

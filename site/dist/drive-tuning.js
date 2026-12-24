@@ -182,7 +182,8 @@
     const frames=[];
     function add(sample) {
       if (!validPacket(sample,true)) return;
-      if (Math.abs(sample.roll)>18 || Math.abs(sample.pitch)>28) { frames.length=0; return; }
+      // Someone leaning back in a sofa holds the screen well past upright.
+      if (Math.abs(sample.roll)>18 || Math.abs(sample.pitch)>42) { frames.length=0; return; }
       const prev=frames.at(-1);
       if (prev && (sample.at-prev.at>205 || length(offset(sample,prev,true))>4)) frames.length=0;
       frames.push(sample);

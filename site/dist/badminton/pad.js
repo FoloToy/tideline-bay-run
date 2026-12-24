@@ -124,9 +124,8 @@
         return;
       }
       this.out=channels.output; this.input=channels.input;
-      await access.calibrate(this,channels,gen);
-      if(gen!==this.generation)return;
-      this.received=e=>{if(gen===this.generation && window.MotionRuntime?.running!==false)this.packet(e.target.value);};
+      access.calibrate(this,channels);
+      this.received=e=>{if(gen===this.generation && window.MotionRuntime?.listening!==false)this.packet(e.target.value);};
       this.input.addEventListener("characteristicvaluechanged",this.received);
       this.step="handshake";
       if(this.phase==="connecting")this.changed("connecting","已连上，正在确认手柄模式…");
@@ -142,7 +141,7 @@
     dropped(message) {
       if(this.phase==="reconnecting") { this.attemptFailed(); return; }
       const device=this.device;
-      if(this.hosted || !this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
+      if(this.hosted || zone?.bringsBack || !this.autoReconnect || !device || this.phase!=="paired") { this.close(message); return; }
       this.teardown(false);
       this.retryDevice=device; this.retryCount=0; this.retryMessage=message;
       this.retryLater();
@@ -195,13 +194,15 @@
       return this.queue;
     }
     ping() { return this.write([1,1,this.wireSlot]); }
+    // After a pause the silence was ours, not the pad's.
+    rejoin() { this.menuKey=null; this.lastAck=performance.now(); return this.ping(); }
     packet(v) {
       if(v.byteLength===4 && v.getUint8(0)===1 && v.getUint8(1)===1 && v.getUint8(2)===this.wireSlot) {
         clearTimeout(this.deadline); this.lastAck=performance.now();
         const flags=v.getUint8(3), first=this.phase!=="paired";
         if(first || this.flags!==flags) {
           this.flags=flags;
-          this.changed("paired",flags&4?"采集中，请长按确认退出":!(flags&1)?"已配对 · 按键模式":flags&2?"已配对 · 体感就绪":"已配对 · 请平放手柄");
+          this.changed("paired",flags&4?"采集中，请长按确认退出":!(flags&1)?"已配对 · 按键模式":flags&2?"已配对 · 体感就绪":"已配对 · 先别挥，马上就好");
         }
       } else if(this.ready && v.byteLength===4 && v.getUint8(0)===2) {
         const speed=v.getUint16(1,true);
@@ -210,8 +211,16 @@
         const key=v.getUint8(1); this.onStroke(this.slot,key===2?.70:.55,[-.95,.95,0][key],0,true,key);
       }
     }
+    // The arcade's menu drew over this pad's screen. Put the game's own back.
+    redraw() {
+      const lines=this.lines, layout=this.layoutKey && JSON.parse(this.layoutKey);
+      this.screenKey=this.layoutKey=this.valuesKey="";
+      if(lines)this.display(lines);
+      if(layout)this.widgets(...layout);
+    }
     display(lines) {
       if(this.phase!=="paired")return;
+      this.lines=lines;
       if(window.MotionI18n?.lcd)lines=window.MotionI18n.lcd(lines);
       const key=JSON.stringify(lines);
       if(this.screenKey===key)return;
@@ -242,7 +251,7 @@
         else access.release(this,this.returning);
       }
       this.hosted=false;
-      this.input=this.out=this.device=this.pending=null; this.screenKey=""; this.drawing=false;
+      this.input=this.out=this.device=this.pending=this.lines=null; this.screenKey=""; this.drawing=false;
       this.layoutKey=this.valuesKey=""; this.valuesBusy=false; this.valuesNext=null;
       this.flags=0; this.step="";
       if(forget)this.name="";
@@ -293,9 +302,10 @@
     }
   }
   window.MotionRuntime?.manage({
+    wake(){for(const link of links)if(link.out){link.rejoin();link.redraw();}},
     resume(){
       for(const link of links)if(link.out){
-        link.lastAck=performance.now();link.ping();
+        link.rejoin();
       }
     },
     exit(){

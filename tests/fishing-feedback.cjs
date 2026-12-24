@@ -91,17 +91,22 @@ function frames(m){
 test('restoring a reel requires matching sensor and a new stationary interval without crediting old motion',()=>{
  const m=new MotionInput({eitherDirection:true}),tick=frames(m);
  assert(m.queueReelFit(grip));
- for(let i=0;i<32;i++)tick(490);
- assert(!m.reelCalibrated);
+ for(let i=0;i<20;i++)tick(490);
+ assert(!m.reelCalibrated,'the remembered circle waits for a quiet moment');
+ assert(m.rate>1,'line already comes in meanwhile');
+ for(let i=0;i<5;i++)tick(0,true,false);
+ assert.equal(m.rate,0);
+ const before=m.reelTurns;
  for(let i=0;i<4;i++)tick();
  tick(0,true,false);
  for(let i=0;i<3;i++)tick();
  assert(!m.reelCalibrated);
  for(let i=0;i<5 && !m.reelCalibrated;i++)tick();
- assert(m.reelCalibrated);assert.equal(m.reelTurns,0);assert.equal(m.rate,0);
- tick(360);assert.equal(m.reelTurns,0);
- tick(-360);assert.equal(m.reelTurns,.04);
- tick(360,true,true,900);assert.equal(m.reelTurns,.04);assert.equal(m.rate,0);
+ assert(m.reelCalibrated);assert.equal(m.reelTurns,before);assert.equal(m.rate,0);
+ const wound=()=>+(m.reelTurns-before).toFixed(6);
+ tick(360);assert.equal(wound(),0);
+ tick(-360);assert.equal(wound(),.04);
+ tick(360,true,true,900);assert.equal(wound(),.04);assert.equal(m.rate,0);
  tick(0,false);assert(!m.reelCalibrated);
 });
 test('sensor mismatch and invalid stored geometry never enable the reel',()=>{

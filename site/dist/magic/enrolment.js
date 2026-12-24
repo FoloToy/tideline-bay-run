@@ -3,7 +3,7 @@
 
   // Onboarding progress, chosen wand and house belong to the current browser
   // (scoped by signed-in account when present), so a fresh browser always
-  // goes through calibration, wand selection (skippable) and spell lessons
+  // goes through wand selection (skippable) and spell lessons
   // even when connecting a physical pad previously enrolled on another computer.
   const PROFILE_PREFIX = "folo_magic_profile_v3/";
   const SCOPE_KEY = "folo_magic_profile_scope_v3";
@@ -48,7 +48,6 @@
       wandSkipped: false,
       house: "",
       lessons: {},
-      gripCalibrated: false,
       saved: false
     };
   }
@@ -87,7 +86,6 @@
       wandSkipped: !!raw.wandSkipped,
       house: typeof raw.house === "string" && HOUSES.has(raw.house) ? raw.house : "",
       lessons: sanitizeLessons(raw.lessons),
-      gripCalibrated: !!raw.gripCalibrated,
       saved: true
     };
   }
@@ -109,8 +107,7 @@
       legacySeed: next.legacySeed,
       wandSkipped: next.wandSkipped,
       house: next.house,
-      lessons: next.lessons,
-      gripCalibrated: next.gripCalibrated
+      lessons: next.lessons
     };
     try {
       localStorage.setItem(PROFILE_PREFIX + scope, JSON.stringify(stored));
@@ -137,8 +134,7 @@
         legacySeed: Number.isInteger(old.legacySeed) ? old.legacySeed : null,
         wandSkipped: false,
         house: old.house,
-        lessons: sanitizeLessons(old.lessons),
-        gripCalibrated: true
+        lessons: sanitizeLessons(old.lessons)
       }, scope);
     } catch (_) {
       return null;

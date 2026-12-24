@@ -168,10 +168,9 @@
       this.step = "handshake";
       this.input = channels.input;
       this.out = channels.output;
-      await access.calibrate(this,channels,gen);
-      if (gen !== this.generation) return;
+      access.calibrate(this,channels);
       this.onNotify = e => {
-        if (gen === this.generation && root.MotionRuntime?.running !== false) this.handlePacket(e.target.value);
+        if (gen === this.generation && root.MotionRuntime?.listening !== false) this.handlePacket(e.target.value);
       };
       this.input.addEventListener("characteristicvaluechanged", this.onNotify);
       if (gen !== this.generation) return;
@@ -277,7 +276,7 @@
         if (upgraded) this.sendClaim();
         if (first) {
           this.changed("paired", this.dual ? T("魔杖已连接", "Wand connected") : T("魔杖已连接 · 固件过旧，只有单轴", "Wand connected · old firmware, single axis"));
-          if (!this.screenKey) this.displayLines(T(["魔法学院", "魔杖已连接", "拇指按住中键"], ["FOLO MAGIC", "WAND READY", "HOLD UPRIGHT"]));
+          if (!this.screenKey) this.displayLines(T(["魔法学院", "下键 = 确认", "按住上键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD TOP + DRAW"]));
         }
         return;
       }
@@ -393,9 +392,14 @@
       this.valid = valid;
       this.sampleAt = now;
 
+      // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
+      // The middle key belongs to the arcade's menu when held, so here it only counts as a
+      // tap, for one sample as it comes up.
+      const middle = keys === 2, tapped = !keys && this.middleAt != null && now - this.middleAt < 480;
+      this.middleAt = middle ? this.middleAt ?? now : null;
+      keys = keys & 5 | (tapped ? 2 : 0);
       const prev = this.keys;
       this.keys = keys;
-      // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       this.handlers.onSample?.({
         gyro, roll, sensorAt, gap, weight,
         pitch,
@@ -487,9 +491,19 @@
   window.addEventListener("pagehide", () => PassportPad.leaveZone());
 
   root.MotionRuntime?.manage({
+    // The arcade's menu used this pad and its screen. Take both back.
+    wake(){
+      for(const link of zoneLinks)if(link.out){
+        const lines=link.screenKey && JSON.parse(link.screenKey);
+        // Silence while paused is not an old pad: ask for full motion again.
+        link.lastAck=link.lastTimed=performance.now();link.motionRequested=0;link.sendClaim();
+        link.screenKey="";
+        if(lines)link.displayLines(lines);
+      }
+    },
     resume(){
       for(const link of zoneLinks)if(link.out){
-        link.lastAck=performance.now();link.sendClaim();
+        link.lastAck=link.lastTimed=performance.now();link.motionRequested=0;link.sendClaim();
       }
     },
     exit(){for(const link of zoneLinks)link.close();}
