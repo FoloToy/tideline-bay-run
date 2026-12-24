@@ -34,15 +34,15 @@
         <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
       </div>
       <div class="play-tools">
-        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+        <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
           <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
           <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
           <span class="rate-readout"></span>
         </div>
         <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
         <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
-        <button class="play-link" id="wand-lab" hidden data-en="Spell check">测手势</button>
-        <button class="play-link" id="wand-test" hidden data-en="Direction check">测方向</button>
+        <button class="play-link" id="wand-lab" data-pad-skip hidden data-en="Spell check">测手势</button>
+        <button class="play-link" id="wand-test" data-pad-skip hidden data-en="Direction check">测方向</button>
         <button class="play-link" id="wand-settings" hidden data-en="Wand settings">魔杖设置</button>
         <button class="play-link" id="btn-view-cert" hidden data-en="My wand">我的魔杖</button>
         <button class="play-link" data-audio-settings data-en="Audio">声音设置</button>
@@ -64,9 +64,9 @@
           <p id="mode-detail"></p>
           <div class="launch-actions">
             <button id="watch-lesson" type="button">观看教学视频</button><button id="btn-connect-wand" class="play-primary"></button>
-            <button id="btn-mouse-start" class="play-secondary"></button>
+            <button id="btn-mouse-start" data-pad-skip class="play-secondary"></button>
           </div>
-          <p id="wand-help" hidden data-en="Bottom key: confirm. Hold the middle key: draw a spell. Tip toward the screen + top key: center the light.">下键确认。按住中键画魔咒，松开施法。杖尖朝屏幕按上键，光点回到中心。</p>
+          <p id="wand-help" data-pad-skip hidden data-en="Bottom key: confirm. Hold the top key: draw a spell. Tip toward the screen + tap the middle key: center the light.">下键确认。按住上键画魔咒，松开施法。杖尖朝屏幕轻按中键，光点回到中心。</p>
           <p id="bt-status" class="feedback" role="status"></p>
         </div>
       </section>
@@ -86,7 +86,7 @@
       <button id="room-back" class="play-secondary play-small"></button>
       <h1 id="room-title"></h1>
       <div class="room-tools">
-        <div class="wand-rate" hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
+        <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
           <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
           <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
           <span class="rate-readout"></span>
@@ -149,7 +149,7 @@
           <line x1="121" y1="126" x2="150" y2="112" stroke="#f2d594" stroke-dasharray="3 3"/>
           <text x="150" y="108" class="fig-label" data-en="Keys face you">三个键朝着自己</text>
           <line x1="40" y1="134" x2="96" y2="148" stroke="#ffb54a" stroke-dasharray="3 3"/>
-          <text x="4" y="130" class="fig-label gold" data-en="Thumb holds the middle key">大拇指按住中间键</text>
+          <text x="4" y="130" class="fig-label gold" data-en="Thumb on the top key">拇指搭在最上面的键</text>
           <line x1="200" y1="226" x2="124" y2="180" stroke="#ff7a66" stroke-dasharray="3 3"/>
           <text x="236" y="242" text-anchor="end" class="fig-label warn" data-en="Bottom key = OK">最下面的键 = 确认</text>
           <text x="236" y="256" text-anchor="end" class="fig-label muted" data-en="(hold 3 s = leave Gamepad mode)">（按住 3 秒会退出手柄模式）</text>
@@ -257,7 +257,7 @@
           </details>
         </section>
         <div id="room-roll"></div>
-        <details id="debug-panel" class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
+        <details id="debug-panel" data-pad-skip class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
       </div>
     </div>
   </main>

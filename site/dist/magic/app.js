@@ -16,8 +16,9 @@
   const E = window.MagicElements;
   const ORDER = SPELLS.map(spell => spell.id);
   const MAX_STROKE_MS = 4200;
-  // The middle key casts. The bottom key is OK and confirms in menus; holding it for 3 s leaves Gamepad mode.
-  const KEY_TOP = 1, KEY_MIDDLE = 2, KEY_OK = 4;
+  // The top key casts, a tap on the middle key centres the light. Held, the middle key is the
+  // arcade's menu in every game. The bottom key is OK; holding it for 3 s leaves Gamepad mode.
+  const KEY_CAST = 1, KEY_CENTER = 2, KEY_OK = 4;
   const HOLD_MS = 900;
   // Seconds until the clash beams lock (world3d CAST + LOCK).
   const CLASH_LOCK = 0.6;
@@ -68,7 +69,7 @@
   }
 
   function castHint() {
-    if (usePad) return T("杖尖朝屏幕倾一点，按住中键画一笔，松开施法", "Lean the tip toward the screen, hold the middle key, draw one stroke and release");
+    if (usePad) return T("杖尖朝屏幕倾一点，按住上键画一笔，松开施法", "Lean the tip toward the screen, hold the top key, draw one stroke and release");
     return touch ? T("用手指在场景中画出手势，抬手施法", "Draw on the scene with one finger. Lift to cast.")
       : T("按住鼠标在场景中画出手势，松开施法", "Drag on the scene to trace the gesture. Release to cast.");
   }
@@ -245,8 +246,31 @@
     if (state.stroke?.source === "pad") cancelStroke();
   }
 
+  // Whose pad is it? On the big screen the arcade points and presses in every menu, with one
+  // cursor for all games. It asks here many times a second. A duel is the wand's alone;
+  // elsewhere the academy still reads the movement and the top key, for drawing.
+  let asked = { state: "", at: -Infinity };
+  const arcadePoints = () => asked.state !== "play" && performance.now() - asked.at < 700;
+  // Its main menu offers our own pause sheet too, under "options".
+  if (window.MotionRuntime) window.MotionRuntime.options = () => openSheet("pause");
+  if (window.MotionRuntime) window.MotionRuntime.padState = () => {
+    const duel = state.duel && !state.duel.finished, sheet = document.querySelector("dialog[open]");
+    const drawing = sheet ? sheet.matches("#lab-sheet, #wand-test-sheet") : !$("game-room").hidden && state.view !== "duel";
+    asked = { state: !sheet && duel ? "play" : drawing ? "cast" : "menu", at: performance.now() };
+    return { state: asked.state, first: ".house-banner.active,.play-primary:enabled,#btn-resume,#btn-rematch,.box-pick,#btn-connect-wand" };
+  };
+
   function pointWand(s, trigger, calibration = state.calibration) {
     const pos = aim.update(calibration.tilt(s), s.sensorAt ?? s.at);
+    if (arcadePoints() && state.stroke?.source !== "pad") {
+      highlight(null);
+      wandDot.hidden = overlay.hidePointer = true;
+      if (!$("game-room").hidden) {
+        world.syncWandTilt(aim.tilt.x, aim.tilt.y);
+        $("tilt-dot").style.transform = "translate(" + (pos.x-.5)*92 + "px," + (pos.y-.5)*92 + "px)";
+      }
+      return null;
+    }
     const x = Math.max(2, Math.min(innerWidth - 2, pos.x * innerWidth));
     const y = Math.max(2, Math.min(innerHeight - 2, pos.y * innerHeight));
     const host = document.querySelector("dialog[open]") || document.body;
@@ -369,10 +393,10 @@
         gameClock.clearTimeout(input.release);
         input.release=input.pen=null;
         input.points=[];
-        input.blocked=!!(s.keys & KEY_MIDDLE);
+        input.blocked=!!(s.keys & KEY_CAST);
         overlay.dualTrails[0]=[];
       }
-      state.blockUntilRelease=!!(s.keys & KEY_MIDDLE);
+      state.blockUntilRelease=!!(s.keys & KEY_CAST);
       return;
     }
     if (gripSession && !$("sheet").open) {
@@ -389,8 +413,8 @@
     if (!s.valid || !Number.isFinite(s.roll) || !Number.isFinite(s.pitch) || document.hidden) return;
     const keys = s.keys & 7;
     const pressed = mask => (keys & mask) && !(prevKeys & mask);
-    const trigger = !!(keys & KEY_MIDDLE);
-    const recenter = pressed(KEY_TOP), click = pressed(KEY_MIDDLE), okDown = pressed(KEY_OK);
+    const trigger = !!(keys & KEY_CAST);
+    const recenter = pressed(KEY_CENTER), click = pressed(KEY_CAST), okDown = pressed(KEY_OK);
     prevKeys = keys;
     if (!trigger) {
       state.blockUntilRelease = false;
@@ -413,7 +437,7 @@
         $("test-controls").hidden = true;
         checkHolds = [];
         checkRest = [];
-        $("test-guide").textContent = T("松开中键，跟着提示轻轻倾斜，保持到下一步。","Release the key. Tilt gently and hold each pose until the next prompt.");
+        $("test-guide").textContent = T("松开上键，跟着提示轻轻倾斜，保持到下一步。","Release the key. Tilt gently and hold each pose until the next prompt.");
         showCheckStep();
       }
       sampleDirection(s);
@@ -422,7 +446,7 @@
     if (recenter && !trigger && !state.stroke) {
       if (state.calibration.center(s)) persist();
       aim.reset();
-      if (!lobby) setHud(T("已重新居中（上键）", "Centered with the top key"));
+      if (!lobby) setHud(T("已重新居中（中键）", "Centered with the middle key"));
     }
     if (!trigger) state.calibration.follow(s);
     const target = pointWand(s, trigger);
@@ -451,7 +475,7 @@
       return;
     }
     if (menuPress || lobby || $("sheet").open) return;
-    if (okDown) setHud(T("光点对准按钮再按下键确认，施法用中键", "Aim at a button and tap the bottom key to confirm. Cast with the middle key."));
+    if (okDown) setHud(T("对准按钮再按下键确认，施法用上键", "Aim at a button and tap the bottom key to confirm. Cast with the top key."));
     if (house) {
       if (click && target?.matches(".house-banner")) lockedHouse = target;
       if (lockedHouse && !state.houseBusy && holdKey(trigger, s)) {
@@ -487,7 +511,7 @@
     return first($("room-desk"), ".house-banner.active") || first($("room-desk"), ".play-primary") || first($("room-desk"), ".box-pick");
   }
 
-  // ---------- Middle-key hold (pick a house) ----------
+  // ---------- Top-key hold (pick a house) ----------
   const hold = { start: 0, samples: [], needRelease: false };
   function setHold(k) {
     document.documentElement.style.setProperty("--hold", k.toFixed(3));
@@ -499,7 +523,7 @@
     hold.needRelease = needRelease;
     setHold(0);
   }
-  // Returns the samples once the middle key has been held for HOLD_MS. A shaky sample restarts the hold.
+  // Returns the samples once the top key has been held for HOLD_MS. A shaky sample restarts the hold.
   function holdKey(trigger, s, still = true) {
     if (!trigger || hold.needRelease) return null;
     const now = performance.now();
@@ -554,7 +578,7 @@
       if (performance.now() - state.stroke.startAt > MAX_STROKE_MS) {
         state.blockUntilRelease = true;
         endStroke();
-        setHud(T("一笔画太久了：先松开中间键，再画下一笔", "That stroke ran long — release the middle key, then draw again"));
+        setHud(T("一笔画太久了：先松开上键，再画下一笔", "That stroke ran long — release the top key, then draw again"));
       }
     } else {
       state.blockUntilRelease = false;
@@ -591,7 +615,7 @@
         setHud(T("正在画… 像", "Drawing… looks like ") + byId(live.id).icon + " " + spellName(live.id), true);
       } else {
         overlay.pointer.color = state.house.color;
-        setHud(st.source === "pad" ? T("正在画……松开中间键施放", "Drawing… release the middle key to cast") : T("正在画……松开施放", "Drawing… release to cast"), true);
+        setHud(st.source === "pad" ? T("正在画……松开上键施放", "Drawing… release the top key to cast") : T("正在画……松开施放", "Drawing… release to cast"), true);
       }
     }
   }
@@ -944,8 +968,8 @@
     const phase = link?.connected ? state.gripPhase : "mouse";
     if (gripSession && gripSession.spokenPhase !== phase) {
       gripSession.spokenPhase = phase;
-      const cue = { hold: "grip", flick: "grip-right", left: "grip-left",
-        sweep: "grip-sweep", check: "grip-ready" }[phase];
+      // The other lines were recorded when the middle key still cast.
+      const cue = { flick: "grip-right", left: "grip-left" }[phase];
       if (cue && !document.hidden) AudioFX.speak(cue);
       else AudioFX.stopVoice();
     }
@@ -961,11 +985,11 @@
     const doneBefore = current.length ? Math.min(...current) : 0;
     $("grip-steps").innerHTML = steps.map((t, i) => `<span class="cal-pill${current.includes(i) ? " active" : i < doneBefore ? " done" : ""}">${t}</span>`).join("");
     const text = {
-      hold: T("三个键朝自己。按中键或短按 OK，拿稳约 1 秒。也可以点下方「记录中心」。","Face the keys toward you. Press the middle key, tap OK or click Record center. Hold still for a second."),
-      flick: T("松开中键。杖尖慢慢向右倾斜一点，再回到刚才的位置。手腕不用拧。", "Release the middle key. Lean the tip to your right, then return to center without twisting."),
+      hold: T("三个键朝自己。按上键或短按 OK，拿稳约 1 秒。也可以点下方「记录中心」。","Face the keys toward you. Press the top key, tap OK or click Record center. Hold still for a second."),
+      flick: T("松开上键。杖尖慢慢向右倾斜一点，再回到刚才的位置。手腕不用拧。", "Release the top key. Lean the tip to your right, then return to center without twisting."),
       left: T("刚才的方向有些斜。现在向左轻倾，停一下再回正，不用按键。", "That tilt was diagonal. Without pressing a key, lean left, pause and return."),
-      sweep: T("换成对战时的握法。按住中键向右画一横，画完松手。", "Use your duel grip. Hold the middle key and sweep right, then release."),
-      check: T("试试左右倾斜。收向自己，光点上移。压向屏幕，光点下移。按中键或短按 OK 继续。","Try leaning left and right. Pull back to move up, push away to move down. Press the middle key or tap OK to continue."),
+      sweep: T("换成对战时的握法。按住上键向右画一横，画完松手。", "Use your duel grip. Hold the top key and sweep right, then release."),
+      check: T("试试左右倾斜。收向自己，光点上移。压向屏幕，光点下移。按上键或短按 OK 继续。","Try leaning left and right. Pull back to move up, push away to move down. Press the top key or tap OK to continue."),
       mouse: T("手柄已断开。可以返回大厅重新连接，或继续在屏幕上练习。", "Pad disconnected. Reconnect from the lobby or practise on screen.")
     }[phase];
     $("grip-text").textContent = text;
@@ -979,14 +1003,14 @@
     document.querySelector(".grip-figure").classList.toggle("pulse-ok", phase === "hold" || phase === "check");
     document.querySelectorAll("#tilt-pad [data-dir]").forEach(el => el.classList.remove("seen", "on"));
     world.updatePassportLCD(
-      { hold: T("按中键或点OK", "TAP MID OR OK"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), sweep: T("中键右扫","SWEEP RIGHT"), mouse: T("等待连接", "CONNECT") }[phase],
-      T("竖握 · 按中键或短按 OK", "Upright · tap middle or OK")
+      { hold: T("按上键或点OK", "TAP TOP OR OK"), flick: T("向右倾再回正", "TILT RIGHT"), left: T("向左倾再回正","TILT LEFT"), check: T("校准完成", "CALIBRATED"), sweep: T("上键右扫","SWEEP RIGHT"), mouse: T("等待连接", "CONNECT") }[phase],
+      T("竖握 · 按上键或短按 OK", "Upright · tap top or OK")
     );
-    if (phase === "hold") lcd([gripSession.side + " 校准", "竖握拿稳", "按中键或点OK"], ["CALIBRATE", "HOLD UPRIGHT", "TAP MID OR OK"]);
+    if (phase === "hold") lcd([gripSession.side + " 校准", "竖握拿稳", "按上键或点OK"], ["CALIBRATE", "HOLD UPRIGHT", "TAP TOP OR OK"]);
     else if (phase === "flick") lcd(["方向校正", "杖尖向右倾", "再回正"], ["CALIBRATE", "TILT RIGHT", "THEN RETURN"]);
     else if (phase === "left") lcd(["方向校正","杖尖向左倾","再回正"],["CALIBRATE","TILT LEFT","THEN RETURN"]);
-    else if (phase === "sweep") lcd([gripSession.side+" 右扫", "按住中键", "向右画一横"],["SWEEP RIGHT","HOLD MIDDLE","THEN RELEASE"]);
-    else if (phase === "check") lcd(["校准完成", "晃晃看箭头", "按中键继续"], ["CALIBRATED", "WAVE TO TEST", "MID: NEXT"]);
+    else if (phase === "sweep") lcd([gripSession.side+" 右扫", "按住上键", "向右画一横"],["SWEEP RIGHT","HOLD TOP KEY","THEN RELEASE"]);
+    else if (phase === "check") lcd(["校准完成", "晃晃看箭头", "按上键继续"], ["CALIBRATED", "WAVE TO TEST", "TOP: NEXT"]);
   }
 
   function showTiltArrows(tilt) {
@@ -998,7 +1022,7 @@
         state.gripSeen.add(el.dataset.dir);
         el.classList.add("seen");
         AudioFX.playChime(520 + state.gripSeen.size * 90, 0.16, "sine", 0.05);
-        if (state.gripSeen.size === 4) $("grip-feedback").textContent = T("四个方向都对！按中键继续。", "All four directions work! Press the middle key to continue.");
+        if (state.gripSeen.size === 4) $("grip-feedback").textContent = T("四个方向都对！按上键继续。", "All four directions work! Press the top key to continue.");
       }
     });
   }
@@ -1015,8 +1039,8 @@
   function receiveGrip(s) {
     const g = gripSession;
     if (!g || document.hidden || window.MotionLessons?.open || $("sheet").open) return;
-    const keys = s.keys & (KEY_MIDDLE | KEY_OK);
-    const pressed = keys && !(g.lastKeys & (KEY_MIDDLE | KEY_OK));
+    const keys = s.keys & (KEY_CAST | KEY_OK);
+    const pressed = keys && !(g.lastKeys & (KEY_CAST | KEY_OK));
     g.lastKeys = s.keys;
     if (state.gripPhase === "hold" && pressed) requestCenter();
     // A confirmation only consumes a button edge. Its pose may be invalid.
@@ -1030,7 +1054,7 @@
     }
     if (state.gripPhase === "sweep") {
       const samples=g.sweep;
-      if (keys & KEY_MIDDLE) {
+      if (keys & KEY_CAST) {
         if (samples.length<90) samples.push(s);
         $("grip-feedback").textContent = T("向右画一横，画完松手。","Sweep right, then release.");
       } else if (samples.length) {
@@ -1043,7 +1067,7 @@
           AudioFX.playChime(784,.24);
           setHud($("grip-feedback").textContent);
         } else {
-          $("grip-feedback").textContent=T("这笔太短或转弯了。请再按住中键，向右画一横。","Try a longer, straight sweep right while holding the middle key.");
+          $("grip-feedback").textContent=T("这笔太短或转弯了。请再按住上键，向右画一横。","Try a longer, straight sweep right while holding the top key.");
         }
       }
       return;
@@ -1175,14 +1199,14 @@
     $("lesson-name").textContent = L(s.name);
     $("lesson-latin").textContent = s.latin;
     $("lesson-hint").textContent = usePad
-      ? T("按住中键，光点会从图案起点出发。", "Hold the middle key to start at the first dot. ") + L(s.hint)
+      ? T("按住上键，光点会从图案起点出发。", "Hold the top key to start at the first dot. ") + L(s.hint)
       : L(s.gesture) + " · " + L(s.hint);
     $("lesson-effect").textContent = `${T("决斗中：", "In a duel: ")}${L(s.effect)}`;
     $("lesson-feedback").textContent = "";
     overlay.guideSpellId = id;
     world.setPracticeProp(id);
     setHud(castHint());
-    lcd([s.lcd.zh, s.gesture.zh, "按住中键画咒"], [s.lcd.en, s.gesture.en.toUpperCase(), "HOLD MID + DRAW"]);
+    lcd([s.lcd.zh, s.gesture.zh, "按住上键画咒"], [s.lcd.en, s.gesture.en.toUpperCase(), "HOLD TOP + DRAW"]);
     if (announce) AudioFX.speak("teach-" + id);
   }
 
@@ -1209,7 +1233,7 @@
       : T("没认出来：动作再大一点、干脆一点", "Not recognised — make it bigger and crisper");
     if (!res) msg = usePad ? T("动作太小了，杖尖再摆远一点", "Too small — swing the tip a little further") : T("轨迹太短了，试着画大一点", "That stroke was too short. Try a larger gesture.");
     if (usePad && id === "expelliarmus" && res && !res.matched) {
-      msg = T("中键别松。先向右，往左下折回，再向右收尾。", "Keep holding the middle key. Right, down-left, then right again.");
+      msg = T("上键别松。先向右，往左下折回，再向右收尾。", "Keep holding the top key. Right, down-left, then right again.");
     }
     // Close to upright nothing tells how the pad is turned in the hand. A lean does.
     if (usePad && state.lesson.attempts === 2) msg += " · " + T("杖尖再朝屏幕倾一点", "Lean the tip further toward the screen");
@@ -1345,10 +1369,10 @@
       ? T("等等……你听见了吗？还没碰它，盒子就自己在响。", "Listen… the case is humming before you even touch it.")
       : [L(wand.wood.name), L(wand.core.name)].join(" · ") + "　" + (i
         ? T("来，换这一支。", "Here, try this one.") : T("挥一下，看看它的脾气。", "Give it a wave and see what happens."));
-    setHud(usePad ? T("轻挥魔杖，或按住中键画一笔", "Wave or hold the middle key and draw")
+    setHud(usePad ? T("轻挥魔杖，或按住上键画一笔", "Wave or hold the top key and draw")
       : T("在场景中画一笔，或点「挥杖试试」", "Draw on the scene or tap “Give it a wave”"));
-    lcd(["魔杖铺", last ? "最后一只杖盒" : "第" + (i + 1) + "支 " + wand.design.name.zh, "轻挥或中键画"],
-      ["WAND SHOP", last ? "THE LAST CASE" : (i + 1) + " " + wand.design.name.en.toUpperCase(), "WAVE OR HOLD MID"]);
+    lcd(["魔杖铺", last ? "最后一只杖盒" : "第" + (i + 1) + "支 " + wand.design.name.zh, "轻挥或上键画"],
+      ["WAND SHOP", last ? "THE LAST CASE" : (i + 1) + " " + wand.design.name.en.toUpperCase(), "WAVE OR HOLD TOP"]);
     afterStep(() => {
       trial.busy = false;
       $("btn-try-wand").disabled = false;
@@ -1541,9 +1565,9 @@
     showStep("step-house");
     world.setCameraMode("wand_reveal");
     world.showRevealedWand(state.wand);
-    setHud(usePad ? T("光点对准学院徽章，按下键确认，按住中键约 1 秒也行", "Aim at a crest and tap the bottom key, or hold the middle key for a second") : T("点选一种学院颜色", "Tap a house colour"));
+    setHud(usePad ? T("对准喜欢的学院徽章，按下键确认", "Aim at a crest and tap the bottom key") : T("点选一种学院颜色", "Tap a house colour"));
     $("house-sub").textContent = usePad
-      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章按下键，或按住中键等光条走满，之后开始学习魔咒。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and tap the bottom key, or hold the middle key until the bar fills. Then learn the spells.`)
+      ? T(`你的魔杖有点偏向${L(lean.name)}，但选择权在你。对准喜欢的徽章按下键，之后开始学习魔咒。`, `Your wand leans toward ${L(lean.name)}, but the choice is yours. Aim at any crest and tap the bottom key. Then learn the spells.`)
       : padSN() ? T("点选你喜欢的学院颜色，随后开始学习魔咒。手柄已连接，这次选择会计入学院人数。", "Tap your house colour, then start spell lessons. Your connected pad counts towards its house.")
         : T("选一种喜欢的颜色，随后开始学习魔咒。你的魔杖与学院会保存在当前浏览器。", "Choose a colour, then start spell lessons. Your wand and house are saved in this browser.");
     $("house-banners").innerHTML = HOUSES.map((h, i) => `
@@ -1554,14 +1578,14 @@
         <span class="house-motto">${L(h.motto)}</span>
       </button>`).join("");
     document.querySelectorAll(".house-banner").forEach(btn => {
-      btn.addEventListener("mouseenter", () => hoverHouse(Number(btn.dataset.idx)));
+      for (const type of ["mouseenter", "focus"]) btn.addEventListener(type, () => hoverHouse(Number(btn.dataset.idx)));
       btn.addEventListener("click", () => {
         AudioFX.unlock();
         confirmHouse(Number(btn.dataset.idx));
       });
     });
     hoverHouse(state.houseHover, true);
-    AudioFX.speak(usePad ? "house-wand" : "house-touch");
+    if (usePad) AudioFX.stopVoice(); else AudioFX.speak("house-touch");
   }
 
   function hoverHouse(idx, force = false) {
@@ -1572,7 +1596,7 @@
     world.setHouseGlow(h.hex);
     overlay.pointer.color = h.color;
     if (!force) AudioFX.playChime(440 + idx * 110, 0.18, "sine", 0.06);
-    lcd(["下键确认学院", `< ${h.name.zh} >`, "按住中键也行"], ["BOTTOM KEY: OK", `< ${h.name.en.toUpperCase()} >`, "OR HOLD MIDDLE"]);
+    lcd(["下键确认学院", `< ${h.name.zh} >`, "选你喜欢的"], ["BOTTOM KEY: OK", `< ${h.name.en.toUpperCase()} >`, "YOUR CHOICE"]);
   }
 
   function confirmHouse(idx, immediate = false) {
@@ -1689,10 +1713,10 @@
       world.clearExchange();
       hideDuelOverlay();
       renderRivals();
-      setHud(mode === "pvp" ? T("双人同屏 · 按住中键画咒，松开施法", "Same screen · hold middle, draw and release") : T("选择一位对手", "Pick an opponent"));
+      setHud(mode === "pvp" ? T("双人同屏 · 按住上键画咒，松开施法", "Same screen · hold the top key, draw and release") : T("选择一位对手", "Pick an opponent"));
       // Only a click on the page may open the Bluetooth picker, so the pad cannot connect wand 2.
-      if (mode === "pvp") lcd(["双人 PK", "点屏幕连2号", "按住中键画咒"], ["TWO-PLAYER DUEL", "CLICK: ADD WAND 2", "HOLD MID + DRAW"]);
-      else lcd(["决斗俱乐部", "下键选对手", "按住中键画咒"], ["DUELING CLUB", "BOTTOM KEY: PICK", "HOLD MID + DRAW"]);
+      if (mode === "pvp") lcd(["双人 PK", "点屏幕连2号", "按住上键画咒"], ["TWO-PLAYER DUEL", "CLICK: ADD WAND 2", "HOLD TOP + DRAW"]);
+      else lcd(["决斗俱乐部", "下键选对手", "按住上键画咒"], ["DUELING CLUB", "BOTTOM KEY: PICK", "HOLD TOP + DRAW"]);
     }
   }
 
@@ -1704,7 +1728,7 @@
     state.duel = null;
     if (partner.phase === "connecting") partner.close();
     switchView("ceremony");
-    for (const link of [pad1, partner]) link.displayLines(T(["魔法学院", "下键 = 确认", "按住中键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD MID + DRAW"]));
+    for (const link of [pad1, partner]) link.displayLines(T(["魔法学院", "下键 = 确认", "按住上键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD TOP + DRAW"]));
     refreshLauncher();
     $("btn-connect-wand").focus({ preventScroll: true });
     if (!fromHistory && webHistory() && history.state?.magicRoom) history.back();
@@ -1736,8 +1760,8 @@
     if (kind === "audio") updateVoiceSettings();
     if (kind === "device") {
       $("device-name").textContent = pad1.name + (partner.connected ? " · P2 " + partner.name : "");
-      $("device-note").textContent = T("不用校准就能玩。光点偏了，把杖尖朝向屏幕按上键，或者点「回中」。只有左右总是反着，才需要重新校准。",
-        "No calibration needed. If the light is off, point the tip at the screen and tap the top key, or press Center. Recalibrate only if left and right stay swapped.");
+      $("device-note").textContent = T("不用校准就能玩。光点偏了，把杖尖朝向屏幕轻按中键，或者点「回中」。只有左右总是反着，才需要重新校准。",
+        "No calibration needed. If the light is off, point the tip at the screen and tap the middle key, or press Center. Recalibrate only if left and right stay swapped.");
       $("wand-calibrate-p2").hidden = !partner.connected;
     }
     $("pause-actions").hidden = kind !== "pause" && kind !== "result";
@@ -1845,7 +1869,7 @@
     $("toggle-guide").textContent = overlay.showGuide ? T("引导：开", "Guide: on") : T("引导：关", "Guide: off");
     $("toggle-guide").setAttribute("aria-pressed", String(overlay.showGuide));
     renderSpellList();
-    lcd([s.lcd.zh, s.gesture.zh, "按住中键画咒"], [s.lcd.en, s.gesture.en.toUpperCase(), "HOLD MID + DRAW"]);
+    lcd([s.lcd.zh, s.gesture.zh, "按住上键画咒"], [s.lcd.en, s.gesture.en.toUpperCase(), "HOLD TOP + DRAW"]);
   }
 
   function practiceCast(res) {
@@ -1975,7 +1999,7 @@
   function cancelDual() {
     overlay.dualTrails = [[],[]];
     for (const [i,input] of (state.duel?.inputs || []).entries()) {
-      input.blocked = !!((i ? partner : pad1).keys & KEY_MIDDLE);
+      input.blocked = !!((i ? partner : pad1).keys & KEY_CAST);
       input.pen = null;
       gameClock.clearTimeout(input.release);
       input.points = [];
@@ -1989,7 +2013,7 @@
     if (!duel?.dual || document.hidden || duel.finished || duel.pausedAt != null || $("sheet").open) return;
     const input = duel.inputs[side - 1];
     const link = side === 1 ? pad1 : partner;
-    const held = Boolean(sample.keys & KEY_MIDDLE);
+    const held = Boolean(sample.keys & KEY_CAST);
     if (!sample.valid) return;
     if (!held) input.blocked = false;
     if (input.blocked) return;
@@ -2007,10 +2031,10 @@
     }
     input.energy = 0;
     if (!canDraw(duel, side)) return;
-    if ((sample.keys & KEY_TOP) && !(sample.prevKeys & KEY_TOP) && !held) {
+    if ((sample.keys & KEY_CENTER) && !(sample.prevKeys & KEY_CENTER) && !held) {
       input.calibration.center(sample);
       saveGrip(link,input.calibration);
-      link.displayLines(T(["已居中", "按住中键画咒", ""], ["CENTERED", "HOLD MID + CAST", ""]));
+      link.displayLines(T(["已居中", "按住上键画咒", ""], ["CENTERED", "HOLD TOP + CAST", ""]));
     }
     const status = $("p" + side + "-status");
     if (!held && input.points.length) input.pen?.pause(sample,input.calibration.tilt(sample));
@@ -2053,7 +2077,7 @@
         if (result?.matched) castDuelSpell(side, result.id);
         else if (!duel.combat) {
           status.textContent = T("再挥一次", "Try again");
-          link.displayLines(T(["没认出来", "杖尖朝屏幕倾", "按住中键再画"], ["TRY AGAIN", "TIP TO THE SCREEN", "HOLD MID + CAST"]));
+          link.displayLines(T(["没认出来", "杖尖朝屏幕倾", "按住上键再画"], ["TRY AGAIN", "TIP TO THE SCREEN", "HOLD TOP + CAST"]));
         }
       }, input.pen.delay(input.points, !!duel.combat));
     }
@@ -2169,7 +2193,7 @@
     const seen = match.last?.round || 0;
     const dual = kind === "local" && !!rival.calibration;
     const inputs = dual ? [state.calibration, rival.calibration].map((calibration, i) =>
-      ({ calibration, blocked: !!((i ? partner : pad1).keys & KEY_MIDDLE), points: [], held: false, start: 0, release: null, energy: 0 })) : [];
+      ({ calibration, blocked: !!((i ? partner : pad1).keys & KEY_CAST), points: [], held: false, start: 0, release: null, energy: 0 })) : [];
     const d = { kind, rival, seat, match, dual, inputs, combat, buffered: [null, null], finished: false, choices: [null, null], sending: false,
       revealedRound: seen, resolvedRound: seen, anim: null, clashLive: null, hpShown: [...match.hp] };
     state.duel = d;
@@ -2212,7 +2236,7 @@
     DuelAudio.start(kind);
     if (combat) {
       const hint = usePad
-        ? T("杖尖朝屏幕，按住中键画咒，松开接下一招 · 上挑防御", "Tip toward the screen. Hold middle to draw, release, cast again. Lift to guard.")
+        ? T("杖尖朝屏幕，按住上键画咒，松开接下一招 · 上挑防御", "Tip toward the screen. Hold the top key to draw, release, cast again. Lift to guard.")
         : T("画咒或点招，可连续出招 · 上挑防御", "Draw or tap spells to chain hits. Lift to guard.");
       d.combatView = window.createCombatView({ duel:d, world, T, spellOf, setHud, popDamage, hint, pads: usePad,
         refresh: () => refreshCastButtons(d),
@@ -2220,8 +2244,8 @@
         cancel: () => { cancelStroke(); cancelDual(); }
       });
       [pad1, ...(dual ? [partner] : [])].forEach((link,i) => {
-        if (usePad) link.displayLines(T([i+1+"号连击", "按住中键画咒", "杖尖朝屏幕倾"],
-          ["P"+(i+1)+" COMBOS", "HOLD MID + CAST", "TIP TO THE SCREEN"]));
+        if (usePad) link.displayLines(T([i+1+"号连击", "按住上键画咒", "杖尖朝屏幕倾"],
+          ["P"+(i+1)+" COMBOS", "HOLD TOP + CAST", "TIP TO THE SCREEN"]));
       });
       return;
     }
@@ -2532,18 +2556,18 @@
       [pad1, partner].forEach((link, index) => {
         const ready = match.ready[index];
         const next = match.last && byId(E.byId[E.next(match.last.moves[index])].spell).lcd;
-        link.displayLines(T([index + 1 + "号巫师", ready ? "已锁招" : "按住中键画咒", next ? "接" + next.zh + "+1" : "上键居中"],
-          ["WIZARD " + (index + 1), ready ? "LOCKED" : "HOLD MID + CAST", next ? "+1 " + next.en : "TOP: CENTER"]));
+        link.displayLines(T([index + 1 + "号巫师", ready ? "已锁招" : "按住上键画咒", next ? "接" + next.zh + "+1" : "中键居中"],
+          ["WIZARD " + (index + 1), ready ? "LOCKED" : "HOLD TOP + CAST", next ? "+1 " + next.en : "MID: CENTER"]));
       });
-      setHud(T("各自按住中间键画咒，松开锁招 · 按上键重新居中", "Both wizards: hold the middle key to draw, release to lock. Tap the top key to center."));
+      setHud(T("各自按住上键画咒，松开锁招 · 轻按中键重新居中", "Both wizards: hold the top key to draw, release to lock. Tap the middle key to center."));
       return;
     }
     const locked = d.sending || match.ready[me];
     setHud(locked ? T("招式已锁定，等待对方亮招…", "Spell locked. Waiting for your opponent…") :
       usePad ? castHint() : T("画手势或点选招式，双方选好后同时亮招", "Draw a gesture or tap a spell. Both reveal together."));
     const chainLcd = chainEl ? byId(E.byId[chainEl].spell).lcd : null;
-    lcd(["第" + match.round + "回合", locked ? "已锁招" : "按住中键出招", chainLcd ? "接" + chainLcd.zh + "+1" : "五行决斗"],
-      ["ROUND " + match.round, locked ? "SPELL LOCKED" : "HOLD MID + CAST", chainLcd ? "+1 " + chainLcd.en : "ELEMENTAL DUEL"]);
+    lcd(["第" + match.round + "回合", locked ? "已锁招" : "按住上键出招", chainLcd ? "接" + chainLcd.zh + "+1" : "五行决斗"],
+      ["ROUND " + match.round, locked ? "SPELL LOCKED" : "HOLD TOP + CAST", chainLcd ? "+1 " + chainLcd.en : "ELEMENTAL DUEL"]);
   }
 
   function finishDuel(d) {
@@ -2651,7 +2675,7 @@
     gameClock.clearTimeout(releaseTimer);
     releaseTimer = null;
     state.stroke = null;
-    state.blockUntilRelease = !!(prevKeys & KEY_MIDDLE);
+    state.blockUntilRelease = !!(prevKeys & KEY_CAST);
     overlay.trail = [];
     overlay.pointer.active = false;
     overlay.hidePointer = usePad || state.view === "duel";
@@ -2683,7 +2707,7 @@
 
   const lab = DEBUG && window.createWandLab({ $, T, L, SPELLS, GUIDES, gameClock,
     makePen: () => new window.MagicGesture.WandPen(state.calibration),
-    flags: () => pad1.flags, maxDuration: MAX_STROKE_MS, isHeld: () => !!(prevKeys & KEY_MIDDLE),
+    flags: () => pad1.flags, maxDuration: MAX_STROKE_MS, isHeld: () => !!(prevKeys & KEY_CAST),
     classify: pts => recognize(pts,null,{minSize:minSize("pad"),wand:true})
   });
   $("wand-lab").onclick = () => {
@@ -2713,7 +2737,7 @@
       return;
     }
     const elapsed = performance.now() - checkStart;
-    if (checkGrip && checkIndex === 0 && elapsed > 350 && elapsed < 1120 && !(s.keys & KEY_MIDDLE)) {
+    if (checkGrip && checkIndex === 0 && elapsed > 350 && elapsed < 1120 && !(s.keys & KEY_CAST)) {
       checkRest.push(s);
     }
     if (elapsed < 1200) return;
@@ -2792,7 +2816,7 @@
     checkIndex = -1;
     $("test-time").value = 0;
     $("test-progress").textContent = T("魔杖调试 · 方向测试","Wand debug · Direction check");
-    $("test-action").textContent = T("按一下中键开始","Press the middle key to start");
+    $("test-action").textContent = T("按一下上键开始","Press the top key to start");
     $("test-report").textContent = T("等待手柄数据…","Waiting for pad input…");
     $("test-guide").textContent = T("竖握手柄，三个键朝自己，杖尖稍向电脑倾。按键后跟着提示做 6 个动作，约 16 秒。不会改变校准。","Hold upright, keys facing you, tip slightly forward. Follow six prompts in about 16 seconds. Calibration stays unchanged.");
     checkTimer = gameClock.setInterval(tickCheck, 70);

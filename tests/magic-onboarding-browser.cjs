@@ -87,7 +87,7 @@ async function neverCalibrated(page) {
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("folo_wand_grip_v2/"))), false);
   assert.doesNotMatch(await page.innerText("body"), CALIBRATE);
 }
-// Six-axis frames as the pad sends them: the wand rests, then draws one spell with the middle key.
+// Six-axis frames as the pad sends them: the wand rests, then draws one spell with the top key.
 // lean tips the wand to the player's right, forward tips it to the screen, bank twists the pad in the
 // hand, and turned makes the player draw in another direction than asked (180: left instead of right).
 async function draw(page, id, { bank = 0, lean = 0, forward = 0, turned = 0, width = 30, pad = 0 } = {}) {
@@ -341,7 +341,7 @@ test("the first five casts of a new player work with the pad simply held upright
     await page.goto(base + "magic/?lang=zh");
     await toFirstLesson(page);
     const lcd = await page.evaluate(() => wands[0].lcd);
-    assert.deepEqual(lcd, ["流星击", "向右一扫", "按住中键画咒"]);
+    assert.deepEqual(lcd, ["流星击", "向右一扫", "按住上键画咒"]);
     const holds = [{ lean: 28 }, { lean: -25 }, { lean: 25 }, { forward: 25 }, { lean: -15 }], order = await page.evaluate(() => MagicCatalog.SPELLS.map(s => s.id));
     for (let i = 0; i < 5; i++) {
       await page.waitForFunction(n => __magic.state.step === "lesson" && __magic.state.lesson.index === n, i);
@@ -461,13 +461,13 @@ test("a wrong direction never passes and is never learned, and a lean to the scr
   });
 });
 
-test("the top key does not guess near upright and learns from gravity once the wand leans", async () => {
+test("a tap of the middle key does not guess near upright and learns from gravity once the wand leans", async () => {
   await eachFresh([0, 90, 180], async (page, bank) => {
     await page.goto(base + "magic/?lang=zh");
     await toFirstLesson(page);
     const top = forward => page.evaluate(async ([bank, forward]) => {
       const r = Math.PI / 180, s = Math.sin(forward * r) * 1000, a = [s * Math.cos(bank * r), Math.cos(forward * r) * 1000, -s * Math.sin(bank * r)].map(Math.round);
-      for (const keys of [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]) {
+      for (const keys of [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0]) {
         const b = [6]; for (const v of [...a, 0, 0, 0]) b.push(v & 255, v >> 8 & 255);
         wands[0].notify([...b, keys, 1]);
         await new Promise(r => setTimeout(r, 40));
@@ -566,7 +566,7 @@ test("wand settings keep an optional center and recalibration, and lead back to 
   }
 });
 
-test("the wand shop and the house need only the pad: a stroke over Skip draws, a tap clicks, no middle hold reaches 2.2 s", async () => {
+test("the wand shop and the house need only the pad: a stroke over Skip draws, a tap clicks, no hold is long", async () => {
   // The light rests on the Skip button, where a sweep to the right leaves it.
   const rest = async (page, selector) => {
     await page.evaluate(() => {
@@ -594,7 +594,7 @@ test("the wand shop and the house need only the pad: a stroke over Skip draws, a
     await page.waitForFunction(() => __magic.state.step === "choosing" && !__magic.state.trial.busy && wands[0].mode === 3);
     await rest(page, "#btn-skip-wand");
     await page.evaluate(async () => {
-      keys = 2; paused = true;
+      keys = 1; paused = true;
       for (let i = 0; i < 14; i++) { frame([-90, 0, 0]); await new Promise(r => setTimeout(r, 40)); }
       keys = 0; paused = false;
     });
@@ -609,12 +609,12 @@ test("the wand shop and the house need only the pad: a stroke over Skip draws, a
     await rest(page, ".house-banner[data-idx='0']");
     const held = await page.evaluate(async () => {
       const start = performance.now();
-      keys = 2;
+      keys = 1;
       while (!__magic.state.houseChosen && performance.now() - start < 3000) await new Promise(r => setTimeout(r, 20));
       keys = 0;
       return performance.now() - start;
     });
-    console.log("house middle hold " + Math.round(held) + " ms");
+    console.log("house hold " + Math.round(held) + " ms");
     assert(held > 700 && held < 1500, "held " + held);
     assert.equal(await page.evaluate(() => __magic.state.house.id), "ember");
     assert.deepEqual(errors, []);
@@ -629,7 +629,7 @@ test("the wand shop and the house need only the pad: a stroke over Skip draws, a
     await tap.page.click("#btn-connect-wand");
     await tap.page.waitForFunction(() => __magic.state.step === "choosing" && !__magic.state.trial.busy && wands[0].mode === 3);
     await rest(tap.page, "#btn-skip-wand");
-    await tap.page.evaluate(async () => { keys = 2; await new Promise(r => setTimeout(r, 130)); keys = 0; });
+    await tap.page.evaluate(async () => { keys = 1; await new Promise(r => setTimeout(r, 130)); keys = 0; });
     await tap.page.waitForSelector("#step-lesson:visible");
     assert.equal(await tap.page.evaluate(() => __magic.profile.wandSkipped), true);
     assert.deepEqual(tap.errors, []);

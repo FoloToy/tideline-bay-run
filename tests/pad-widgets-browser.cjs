@@ -81,14 +81,16 @@ const gamepadMock=require('./race-pad-mock.cjs');
     assert.equal(await p.evaluate(()=>rig.values[3]),0);
     assert(await p.evaluate(()=>rig.frames.some(f=>f.startsWith('1P 1/3圈 第'))));
 
-    // The other two keys never steer. Top makes a nearly level grip straight ahead.
+    // No key steers. A tap of the middle one makes a nearly level grip straight ahead.
+    const tapMiddle=async()=>{await p.evaluate(()=>{rig.mask=2;});await p.waitForTimeout(140);await p.evaluate(()=>{rig.mask=0;});};
     await p.evaluate(()=>{rig.angle=77;rig.pitch=90;});await p.waitForFunction(()=>rig.steer>.2);
-    await p.evaluate(()=>{rig.mask=1;});await p.waitForFunction(()=>rig.steer===0);
-    await p.evaluate(()=>{rig.mask=0;rig.angle=90;rig.pitch=0;});await p.waitForFunction(()=>rig.steer<-.2);
-    await p.evaluate(()=>{rig.mask=1;});await p.waitForFunction(()=>rig.steer===0);
-    await p.evaluate(()=>{rig.mask=2;});await p.waitForTimeout(500);
-    assert.equal(await p.evaluate(()=>rig.steer),0,'the middle key must not steer');
-    await p.evaluate(()=>{rig.mask=0;});await p.waitForTimeout(200);
+    await p.evaluate(()=>{rig.mask=1;});await p.waitForTimeout(200);
+    assert(await p.evaluate(()=>rig.steer>.2),'the top key leaves the wheel alone');
+    await p.evaluate(()=>{rig.mask=0;});await p.waitForTimeout(80);
+    await tapMiddle();await p.waitForFunction(()=>rig.steer===0);
+    await p.evaluate(()=>{rig.angle=90;rig.pitch=0;});await p.waitForFunction(()=>rig.steer<-.2);
+    await tapMiddle();await p.waitForFunction(()=>rig.steer===0);
+    await p.waitForTimeout(200);
     assert.equal(await p.locator('#sheet[open]').count(),0,'a short middle press is not a menu');
     // Holding it opens the menu even without the arcade around the game.
     await p.evaluate(()=>{rig.mask=2;});await p.getByRole('heading',{name:'比赛暂停'}).waitFor();

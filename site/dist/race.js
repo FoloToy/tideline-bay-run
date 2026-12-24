@@ -173,7 +173,7 @@
     dialog('help','怎么开');
     para('屏幕朝你，三键在下。哪只手压低，车就往哪边转。');
     para('USB-C 上边往前压加速，往自己回拉刹车。穿过金色问号箱，按最左键放道具。');
-    para('长按中键打开菜单。方向感觉偏了，按一下最右键，当前握姿就是直行。');
+    para('长按中键打开菜单。方向感觉偏了，轻按一下中键，当前握姿就是直行。');
     para('键盘用方向键驾驶，空格放道具。三圈后按冲线顺序排名。');
     const row=actions();button(row,'新手教学（约 1 分钟）',()=>start('tutorial'),true,'教学');button(row,'回到车库',closeDialog);
   }
@@ -228,14 +228,14 @@
       this.gridPitch=this.gripCentered?this.baseProfile?.center.pitch??null:null;
       this.rest=DriveTuning.restingGrip();
     }
-    // During a race: the wheel only. The pedals and the saved driver stay as they are,
+    // A tap on the middle key during a race: the wheel only. The pedals and the saved driver stay as they are,
     // and a bend is no moment to say which way is straight.
     straighten(){
       if(!this.valid||performance.now()-this.sampleAt>320||!this.baseProfile)return;
       const level=Math.abs(this.angle)<=16,moved=level && DriveTuning.recenter(this.baseProfile,this.angle,this.baseProfile.center.pitch);
       if(moved){this.gripCentered=true;this.baseProfile=moved;this.center=this.angle;}
       const who=race.playerCount>1?seatName(this)+' · ':'';
-      note={text:who+(moved?'方向已回正':'端平手柄，再按上键'),until:performance.now()+1500};
+      note={text:who+(moved?'方向已回正':'端平手柄，再按中键'),until:performance.now()+1500};
     }
     recenter(){
       if(!this.valid||performance.now()-this.sampleAt>320)return false;
@@ -326,11 +326,12 @@
       }
       const seat=racePads.indexOf(this);
       if(seat<0||this.ignoreHeld)return;
-      if((this.held&4)&&!(old&4))useItem(seat);
+      // Either thumb throws: the left one rests on the bottom key, the right one on the top key.
+      if((this.held&4)&&!(old&4)||dual&&edge===1)useItem(seat);
       if(!dual)return;
-      // Tilting steers, so the other two keys are free: top straightens the wheel, a long
-      // middle press opens the menu. The arcade's own menu answers first when it is there.
-      if(edge===1)this.straighten();
+      // The middle key means the same in every game of the arcade: held it opens the menu,
+      // tapped it takes the present hold as straight. The arcade's own menu answers first.
+      if(!this.held && this.menuAt!=null && this.sampleAt-this.menuAt<480)this.straighten();
       if(this.held!==2)this.menuAt=null;
       else if(this.sampleAt-(this.menuAt??=this.sampleAt)>1250){this.menuAt=null;this.ignoreHeld=true;pause();}
     }
@@ -382,7 +383,7 @@
     if(!target)return;
     padAction?.removeAttribute('data-pad-selected');
     padAction=target;target.dataset.padSelected='true';
-    if(!hint){hint=document.createElement('p');hint.className='pad-menu-hint';body.querySelector('h2').after(hint);}
+    if(!hint){hint=document.createElement('p');hint.className='pad-menu-hint';hint.dataset.padSkip='';body.querySelector('h2').after(hint);}
     hint.textContent='上键、中键选择，按下键「'+target.textContent+'」';
     syncPad();
   }
@@ -534,7 +535,8 @@
     const bars=[{type:W.BAR,src:0,range:100,label:'转向'},{type:W.BAR,src:1,range:100,label:'油门'}];
     const guard={type:W.GUARD,src:3,range:50,label:'三键朝下'};
     const menu={type:W.KEYS,label:'确认|下|上'};
-    if(sheetKind==='grid'&&startingGrid.seats[link.slot].practice)return [];
+    const drill=sheetKind==='grid'&&startingGrid.seats[link.slot].practice;
+    if(drill)return [{type:W.KEYS,label:drill.step.id==='item'?'道具||退出':'|菜单|退出'}];
     if(sheetKind==='school'&&school.mode==='capture'&&link===school.ui.pad)return [{type:W.KEYS,label:'保存|-|-'}];
     if(['test','keycheck'].includes(sheetKind)&&link===panelPad)return [...bars,{type:W.KEYS,label:'1|2|3'}];
     if(race&&!paused&&!sheet.open&&racePads.includes(link))return [...bars,{type:W.NUMBER,src:2,label:'时速'},{type:W.KEYS,label:'道具|菜单|'},guard];
@@ -1023,6 +1025,14 @@
   });
   document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur',()=>{stopPreview();clearInput();if(!sheet.open&&window.MotionRuntime?.running!==false)pause('窗口已切换，比赛进度已暂停。');});
+  // Whose pad is it? The arcade points and presses in every menu, the wheel is ours.
+  // Its main menu offers our own pause sheet too, under "options".
+  if(window.MotionRuntime)window.MotionRuntime.options=()=>pause();
+  if(window.MotionRuntime)window.MotionRuntime.padState=()=>({
+    state:race&&!paused&&!sheet.open&&race.phase!=='finished' || ['test','keycheck'].includes(sheetKind) ||
+      sheetKind==='school'&&school.mode==='capture' || sheetKind==='grid'&&!!startingGrid.seats[0].practice ? 'play' : 'menu',
+    first:'.grid-launch:enabled,[data-action="ready"],button.primary:enabled,#go'
+  });
   window.MotionRuntime?.manage({
     pause(){clearInput();stopPreview();},
     resume(){lastTime=performance.now();accumulator=0;},

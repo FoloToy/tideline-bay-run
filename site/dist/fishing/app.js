@@ -26,9 +26,7 @@
   const motion = { rod: new MotionInput(), reel: new MotionInput({eitherDirection:true}) };
   const keys = new Set(), REEL_GESTURE = 'cone';
   let mode = 'keyboard', wheel = 0, lastTime = performance.now(), lastPhase = '', sound = true, uiTime = 0;
-  let lastButton = 0, lastTopButton = 0, lastOkButton = true, middleSince = 0, visualTurns=0, reelOrigin=null, lastStrikeSerial=0;
-  // Holding the middle key for longer than this belongs to the arcade's own menu.
-  const TAP_MS = 480;
+  let lastButton = 0, lastTap = 0, lastOkButton = true, visualTurns=0, reelOrigin=null, lastStrikeSerial=0;
   let menuAt = 0, padLed = false, centredAt = -Infinity;
   let castHold=null,lastPointerCast=-Infinity,lcdTime=0;
   const swing = new Tide.CastSwing(), practiceSwing = new Tide.CastSwing();
@@ -87,7 +85,7 @@
     const mark=document.createElement('i');
     mark.className='rod-key';
     mark.setAttribute('aria-hidden','true');
-    mark.textContent=T('中键','MID');
+    mark.textContent=T('上键','TOP');
     const side=document.createElement('div');
     side.className='rod-side';
     side.dataset.label=T('侧面看','SIDE VIEW');
@@ -152,7 +150,7 @@
           T('连接第二台手柄，或选「只用 P1」。','Connect another pad or choose P1 only.'),turns%1);
     }
     display('grip','rod',T('P1 · 实时画面','P1 · LIVE'),T('抬一抬手柄，竿就跟着动','Lift the pad. The rod follows.'),
-      T('橙色按键朝上，拇指搭在中键上，前端朝前。','Orange keys on top, thumb on the middle one, front end forward.'),0);
+      T('橙色按键朝上，拇指搭在最前面的上键，前端朝前。','Orange keys on top, thumb on the front one, front end forward.'),0);
   }
   function setupHandSkins(){
     const hands=scene.hands, key='passport-fishing-hand-skin-v1';
@@ -359,18 +357,17 @@
     if (!m.ready && m.recent(now)) return;
     if (practice && $('setup').open) practise(slot,frame,now,gap);
     if (slot !== 0 || !motionMode()) return;
-    // Read the actual middle key (bit 2 after FrameSynth), including
+    // Read the actual top key (bit 2 after FrameSynth), including
     // press/release pairs delivered within one animation frame. A packet
     // with no usable pose is not a release.
     if (!m.ready) { swing.reset();castHold=null;return; }
     const down=m.buttons & 4, pressed=down && !lastButton, released=!down && lastButton;
     lastButton=down;
-    if (pressed) middleSince=now;
     // The bottom key confirms menus and resumes. It never casts.
     const okDown=!!((frame?.keys ?? 0) & 4), okPressed=okDown && !lastOkButton;
     lastOkButton=okDown;
-    const topDown=m.buttons & 1, topPressed=topDown && !lastTopButton;
-    lastTopButton=topDown;
+    const tapped=m.buttons & 1, middleTap=tapped && !lastTap;
+    lastTap=tapped;
     // A key already down when the link or the page comes back is not a new press. Nor is
     // one made while the arcade's menu is closing: the pad is back before the picture.
     if (document.hidden || MotionLessons.open || now-previousGood>=350 || window.MotionRuntime?.running===false) {
@@ -385,7 +382,7 @@
     }
     if ($('setup').open) {
       // Starting and casting need separate presses.
-      if ($('tuning').hidden) padMenu(okPressed, topPressed ? -1 : released && now-middleSince<TAP_MS ? 1 : 0);
+      if ($('tuning').hidden) padMenu(okPressed, pressed ? -1 : middleTap ? 1 : 0);
       return;
     }
     if (game.paused) {
@@ -395,12 +392,12 @@
     }
     if (game.phase === 'fight') {
       swing.reset();
-      if (!topPressed) return;
+      if (!middleTap) return;
       stepDrag(game.tension > .76 || game.dragActive ? -1 : (game.dragGear >= 4 ? -4 : 1));
       lcdTime = -Infinity;
       return;
     }
-    if (topPressed && game.phase !== 'bite') { recentre(); return; }
+    if (middleTap && game.phase !== 'bite') { recentre(); return; }
     if (!['ready','caught','lost'].includes(game.phase)) { swing.reset(); return; }
     if (pressed) beginCast('motion', now);
     if (released) releaseCast('motion', now);
@@ -409,6 +406,14 @@
       if (power) performCast(power, true);
     } else swing.reset();
   }
+  // Whose pad is it? The arcade points and presses in every sheet. Practising a cast in the
+  // setup needs both: the rod moves, and a button ends it.
+  // Its main menu offers the spots, the catalogue and the tackle too, under "options".
+  if (window.MotionRuntime) window.MotionRuntime.options = () => paused(T('钓点、图鉴和装备都在右上角。','Spots, catalogue and tackle are at the top right.'));
+  if (window.MotionRuntime) window.MotionRuntime.padState = () => ({
+    state: document.querySelector('dialog[open]') || game.paused ? practice && practice.stage !== 'done' && $('setup').open && $('tuning').hidden ? 'cast' : 'menu' : 'play',
+    first: '#start:enabled,#resume'
+  });
   // Setup from the pad: top and middle choose, bottom confirms.
   const menuItems = () => ['start','fish-drill'].map($).filter(b => !b.hidden);
   function markMenu() {
@@ -502,7 +507,7 @@
         return [T('张力 ', 'TENS ') + Math.round(g.tension * 20) * 5 + '% ' + (g.dragGear + 1) + '档', T('余线 ', 'LINE ') + g.distance.toFixed(0) + 'm', tip];
       }
       case 'caught': return [T('鱼获', 'CAUGHT'), en ? 'NICE CATCH' : g.fish?.name || '', (g.fish?.kg || 0).toFixed(1) + ' kg'];
-      default: return [T('跑鱼', 'LOST'), T('再来一竿', 'TRY AGAIN'), T('中键抛竿', 'MID KEY: CAST')];
+      default: return [T('跑鱼', 'LOST'), T('再来一竿', 'TRY AGAIN'), T('上键抛竿', 'TOP KEY: CAST')];
     }
   }
   function updatePads(now) {
@@ -782,7 +787,7 @@
       }
       if (game.phase === 'ready') {
         $('hint').textContent = motionMode() ? T('向后带，再向前甩出鱼饵','Draw back and flick the bait forward') : T('按住回车蓄力，松开抛竿','Hold Enter, release to cast');
-        $('subhint').textContent = motionMode() ? T('也可以按住 P1 中键蓄力，松开抛竿','Or hold the middle key and release to cast') : game.method==='lure'?T('轻按空格短抽，按 R 收线','Tap Space to twitch and hold R to reel'):game.biteAssist?T('看到咬钩提示后按空格','Press Space on the strike cue'):T('观察浮漂，判断时机按空格','Read the float and press Space to strike');
+        $('subhint').textContent = motionMode() ? T('也可以按住 P1 上键蓄力，松开抛竿','Or hold the top key and release to cast') : game.method==='lure'?T('轻按空格短抽，按 R 收线','Tap Space to twitch and hold R to reel'):game.biteAssist?T('看到咬钩提示后按空格','Press Space on the strike cue'):T('观察浮漂，判断时机按空格','Read the float and press Space to strike');
       }
       $('fish-telemetry').hidden = game.phase !== 'fight';
       $('result').hidden = !['caught', 'lost'].includes(game.phase);
@@ -863,7 +868,7 @@
         $('subhint').textContent = cue === 'reef' ? T('立刻抬高 P1，防止大鱼钻进礁缝磨断线。', 'Lift P1 high to keep it out of the reef.')
           : cue === 'jump' ? T('立刻放低 P1 竿尖，缓冲空中甩头。', 'Lower P1 tip to cushion the jump.')
           : cue === 'lean-left' || cue === 'lean-right' ? T('向反方向侧倾 P1 顶住鱼头，可更快消耗体力。', 'Tilt P1 opposite the run to turn the fish.')
-          : game.tension >= .86 ? T('张力太高，已暂停收线；可按 P1 上键或点 − 松泄力。', 'Line tight — auto reel paused. Loosen drag or ease off.')
+          : game.tension >= .86 ? T('张力太高，已暂停收线；可轻按 P1 中键或点 − 松泄力。', 'Line tight — auto reel paused. Loosen drag or ease off.')
           : T('单柄自动收线，但需手动抬/压/左右顶竿应对鱼种习性。', 'Auto reel is on — lift, bow and lean P1 to counter the fish.');
       }
       syncDragUI();

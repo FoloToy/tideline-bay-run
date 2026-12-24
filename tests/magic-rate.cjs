@@ -9,7 +9,7 @@ global.MotionPadAccess={device:()=>null,remember(){},angularRate(_,v){
 }};
 require("../site/dist/magic/pad-wand.js");
 const {WandPen,WandCalibration,recognize}=MagicGesture;
-function packet(t,hz,keys=2,rate=-75){
+function packet(t,hz,keys=1,rate=-75){
   const v=new DataView(new ArrayBuffer(hz?20:15));
   v.setUint8(0,6);v.setInt16(1,1000,true);v.setInt16(7,rate,true);
   v.setUint8(13,keys);v.setUint8(14,1);
@@ -52,7 +52,7 @@ test("old firmware remains on 06, timed rate is confirmed by data only",()=>{
   assert.deepEqual(writes.at(-1),[1,1,1,3,50]);
   link.handlePacket(packet(40,50,0));
   assert.equal(link.activeHz,50);
-  link.handlePacket(packet(520,50,2));
+  link.handlePacket(packet(520,50,1));
   assert.equal(samples.at(-1).gap,true);
   link.fallbackRate();
   assert.deepEqual(writes.at(-1),[1,1,1,3]);

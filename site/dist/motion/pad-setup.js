@@ -94,6 +94,7 @@ dialog.pad-setup button[hidden]{display:none}
   }
   function link(label, options) {
     const a = document.createElement("a");
+    a.dataset.padSkip = "";
     a.className = "pad-setup-link"; a.href = ZONE; a.textContent = label || "恢复默认固件";
     a.addEventListener("click", e => { e.preventDefault(); open(typeof options === "function" ? options() : options || {}); });
     return a;

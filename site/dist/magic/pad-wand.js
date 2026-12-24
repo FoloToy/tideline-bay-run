@@ -276,7 +276,7 @@
         if (upgraded) this.sendClaim();
         if (first) {
           this.changed("paired", this.dual ? T("魔杖已连接", "Wand connected") : T("魔杖已连接 · 固件过旧，只有单轴", "Wand connected · old firmware, single axis"));
-          if (!this.screenKey) this.displayLines(T(["魔法学院", "下键 = 确认", "按住中键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD MID + DRAW"]));
+          if (!this.screenKey) this.displayLines(T(["魔法学院", "下键 = 确认", "按住上键画咒"], ["FOLO MAGIC", "BOTTOM KEY = OK", "HOLD TOP + DRAW"]));
         }
         return;
       }
@@ -392,9 +392,14 @@
       this.valid = valid;
       this.sampleAt = now;
 
+      // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
+      // The middle key belongs to the arcade's menu when held, so here it only counts as a
+      // tap, for one sample as it comes up.
+      const middle = keys === 2, tapped = !keys && this.middleAt != null && now - this.middleAt < 480;
+      this.middleAt = middle ? this.middleAt ?? now : null;
+      keys = keys & 5 | (tapped ? 2 : 0);
       const prev = this.keys;
       this.keys = keys;
-      // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       this.handlers.onSample?.({
         gyro, roll, sensorAt, gap, weight,
         pitch,

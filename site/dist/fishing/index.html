@@ -4,7 +4,7 @@
 <body data-game="fishing">
 <canvas id="lake" aria-label="第一人称三维海钓场景"></canvas>
 <div class="vignette"></div>
-<header><a class="zone-back" href="../motion/" data-zone-home aria-label="返回体感游戏专区">← 体感游戏专区</a><a class="brand" href="#" aria-label="听潮 · 深蓝之约"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26Q12 16 20 26T36 26M4 33Q12 23 20 33T36 33M20 5v11m-5-5 5 5 5-5"/></svg><span>听潮<small>深 蓝 之 约</small></span></a><div class="location"><i></i><b id="location-name">海岛礁岸</b><span id="location-weather">近岸涌浪 · 碎礁清水</span></div><nav class="header-actions" aria-label="海边菜单"><button id="scenes">钓点</button><button id="catalog">图鉴</button><button id="sound" aria-label="切换声音">声音 · 开</button><button id="settings">装备</button><button id="hud-toggle" aria-pressed="false">参数</button><button id="fullscreen">全屏 ↗</button><button class="play-connect" id="pad-chip" data-phase="idle"><i class="radio"></i><span>连接手柄</span></button></nav></header>
+<header><a class="zone-back" href="../motion/" data-zone-home aria-label="返回体感游戏专区">← 体感游戏专区</a><a class="brand" href="#" aria-label="听潮 · 深蓝之约"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26Q12 16 20 26T36 26M4 33Q12 23 20 33T36 33M20 5v11m-5-5 5 5 5-5"/></svg><span>听潮<small>深 蓝 之 约</small></span></a><div class="location"><i></i><b id="location-name">海岛礁岸</b><span id="location-weather">近岸涌浪 · 碎礁清水</span></div><nav class="header-actions" aria-label="海边菜单"><button id="scenes">钓点</button><button id="catalog">图鉴</button><button id="sound" aria-label="切换声音">声音 · 开</button><button id="settings">装备</button><button id="hud-toggle" aria-pressed="false">参数</button><button id="fullscreen" data-pad-skip>全屏 ↗</button><button class="play-connect" id="pad-chip" data-phase="idle"><i class="radio"></i><span>连接手柄</span></button></nav></header>
 <main>
   <aside class="catch-board" aria-label="本局鱼获">
     <details>
@@ -58,7 +58,7 @@
       </div>
       <div id="quick-setup">
         <div class="mode-tabs" role="group" aria-label="输入模式">
-          <button data-mode="single">体感手柄</button><button data-mode="keyboard">键鼠试玩</button>
+          <button data-mode="single">体感手柄</button><button data-mode="keyboard" data-pad-skip>键鼠试玩</button>
         </div>
         <section id="keyboard-setup"><p><kbd>空格</kbd> 按住扬竿，松开落竿。<kbd>A</kbd><kbd>D</kbd> 左右压竿顶鱼。<kbd>R</kbd> 收线，也可以滚动鼠标滚轮。<kbd>[</kbd><kbd>]</kbd> 实时调泄力。<kbd>Enter</kbd> 长按蓄力，松开抛竿。<kbd>P</kbd> 暂停。</p><p class="fine">这是玩法模拟，不能用于确认真实手柄已连接。</p></section>
 

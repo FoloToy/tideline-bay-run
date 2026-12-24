@@ -19,6 +19,8 @@
   }
 
   const isEn = lang === "en";
+  // The same Chinese word means something else on the court than on the track.
+  const COURT = { "开始比赛": "Start match", "继续比赛": "Resume match", "比赛暂停": "Match paused" };
   const DICT = {
     "驾驶练习与调校": "Driving School",
     "第一次发车": "Your first race",
@@ -154,7 +156,7 @@
     "✓ 已右倾": "✓ Right",
     "方向回正": "Recenter",
     "方向已回正": "Wheel straightened",
-    "端平手柄，再按上键": "Hold the pad level, then press top",
+    "端平手柄，再按中键": "Hold the pad level, then tap the middle key",
     "上边前压 / 回拉": "Tilt forward / back",
     "实体按键": "Buttons",
     "逐个按下再松开": "Press and release each",
@@ -296,7 +298,7 @@
     "对手接球中": "Opponent returning",
     "来球飞向近场": "Coming to near court",
     "来球飞向远场": "Coming to far court",
-    "比赛暂停": "Match Paused",
+    "比赛暂停": "Race paused",
     "返回准备": "Resume",
     "返回球场首页": "Back to Lobby",
     "再来一局": "Play Again",
@@ -334,7 +336,7 @@
     "加速": "Gas",
     "减速": "Brake",
     "结束练习": "End Practice",
-    "继续比赛": "Resume Match",
+    "继续比赛": "Resume race",
     "重新开局": "Restart Match",
     "返回专区": "Back to Arcade",
     "跳过这一步": "Skip",
@@ -444,7 +446,7 @@
     "车辆加载中": "Loading car",
     "第一次打开需要一点时间，之后会快很多。": "The first visit takes a moment. After that it is much quicker.",
     "横握手柄，三键朝下。发车时怎么舒服怎么拿，那就是直行。": "Hold the controller sideways, keys down. However you hold it at the start counts as straight ahead.",
-    "长按中键打开菜单。方向感觉偏了，按一下最右键，当前握姿就是直行。": "Hold the middle key for the menu. If the steering feels off, press the rightmost key: that grip becomes straight ahead.",
+    "长按中键打开菜单。方向感觉偏了，轻按一下中键，当前握姿就是直行。": "Hold the middle key for the menu. If the steering feels off, tap it: that grip becomes straight ahead.",
     "空位": "Open seat",
     "连接中": "Connecting",
     "选车中": "Choosing",
@@ -459,6 +461,7 @@
     "取消准备": "Not ready",
     "重新连接": "Reconnect",
     "返回选车": "Back to cars",
+    "返回选车（最右边的键）": "Back to cars (far right key)",
     "更换": "Change",
     "切换": "Browse",
     "选项目": "Move",
@@ -638,6 +641,7 @@
     const trimmed = s.trim();
     if (!trimmed) return s;
     if (s === "按住 ") return "Hold ";
+    if (document.body?.dataset.game === "badminton" && COURT[trimmed]) return s.replace(trimmed, COURT[trimmed]);
     if (DICT[trimmed]) return s.replace(trimmed, DICT[trimmed]);
     if (!/[\u4e00-\u9fff]/.test(trimmed)) return s;
     const demo = trimmed.match(/^(握法|左转|右转|加速|刹车) · (中位|目标姿势|从中位开始|倾斜|稳住|回正|回到中位)$/);
@@ -650,6 +654,9 @@
       .replace(/^前压 · 加速 (\d+°)$/, "Gas · $1")
       .replace(/^回拉 · 刹车 (\d+°)$/, "Brake · $1")
       .replace(/^已松开 · (\d+) 次$/, "Released ×$1")
+      .replace(/^已连接 · 双轴体感$/, "Connected · Motion ready")
+      .replace(/^已连接 · 单轴转向$/, "Connected · Steering only")
+      .replace(/^已连接 · 按键可用$/, "Connected · Buttons only")
       .replace(/^请核对小屏是否显示 (\d{4})$/, "Check your display for $1")
       .replace(/^配对\s*P(\d+)$/, "Pair P$1")
       .replace(/^连接\s*P(\d+)$/, "Connect P$1")
@@ -687,7 +694,7 @@
       .replace(/^重连 (.+)$/, "Reconnect $1")
       .replace(/^还剩? ?(\d+) 米$/, "$1 m to go")
       .replace(/^最近的补给箱还有 (\d+) 米$/, "Nearest crate: $1 m")
-      .replace(/^([1-4]P) · (方向已回正|端平手柄，再按上键)$/, (_,who,what)=>who+" · "+DICT[what])
+      .replace(/^([1-4]P) · (方向已回正|端平手柄，再按中键)$/, (_,who,what)=>who+" · "+DICT[what])
       .replace(/^(.+) · (.+)$/, (all,a,b)=>DICT[a]&&DICT[b]?DICT[a]+" · "+DICT[b]:all)
       .replace(/^(\d+) 位车手已连接$/, "$1 drivers connected")
       .replace(/^(\d)P 手柄连接中断。重新连接后按下键继续。$/, "$1P lost its controller. Reconnect, then press the bottom key.")
@@ -734,6 +741,8 @@
       .replace(/挥拍练习/g, "Swing Drill")
       .replace(/开始比赛/g, "Start Match")
       .replace(/上拍\s*/g, "Last: ")
+      .replace(/挥拍 (\d+) 次/g, "Swings: $1")
+      .replace(/按键 (\d+) 次/g, "Keys: $1")
       .replace(/挥拍\s*/g, "Swing: ")
       .replace(/第\s*(\d+)\s*名/g, "Rank #$1")
       .replace(/第\s*(\d+)\s*位/g, "#$1")
@@ -788,7 +797,7 @@
   };
   const LCD_ITEMS = { "加速": "BOOST", "飞盘": "DISC", "浮标": "BUOY" };
   const LCD_WIDGET_EN = {
-    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|菜单|": "ITEM|MENU|", "三键朝下": "KEYS DOWN!",
+    "转向": "STEER", "油门": "GAS", "时速": "KM/H", "道具|菜单|": "ITEM|MENU|", "道具||退出": "ITEM||EXIT", "|菜单|退出": "|MENU|EXIT", "三键朝下": "KEYS DOWN!",
     "确认|下|上": "OK|NEXT|PREV", "保存|-|-": "SAVE|-|-"
   };
   // A few action labels are still English in the game code; the .cn edition shows them in Chinese.

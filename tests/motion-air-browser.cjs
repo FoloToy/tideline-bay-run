@@ -88,14 +88,14 @@ async function aim(p,selector,hold=0,hoverOnly=false) {
   await p.evaluate(async ms=>{
     const {roll,pitch}=window.hoverAngles;
     // Deliver both edges on the same clock as the 32 ms notifications.
-    window.keys=2;
-    pads[0].pose(roll,pitch,2);
+    window.keys=1;
+    pads[0].pose(roll,pitch,1);
     await new Promise(resolve=>setTimeout(resolve,ms));
     window.keys=0;
     pads[0].pose(roll,pitch,0);
   },hold || 130);
 }
-test("local wand check waits for a middle press and samples BLE frames without changing grip",async()=>{
+test("local wand check waits for a press of the top key and samples BLE frames without changing grip",async()=>{
   const p=await browser.newPage({viewport:{width:1440,height:840}});
   p.setDefaultTimeout(5500);
   try{
@@ -109,11 +109,11 @@ test("local wand check waits for a middle press and samples BLE frames without c
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.evaluate(()=>{window.keys=0;setInterval(()=>pads[0].pose(0,-90,window.keys),38);});
     await f.locator("#wand-test").click();
-    await f.getByText("按一下中键开始",{exact:true}).waitFor({timeout:1200});
+    await f.getByText("按一下上键开始",{exact:true}).waitFor({timeout:1200});
     await f.locator("#test-angle").fill("40.8");
     await f.locator("#test-apply").click();
     await f.getByText(/已试用.*40.8/).waitFor();
-    await p.evaluate(()=>{window.keys=2;});
+    await p.evaluate(()=>{window.keys=1;});
     await f.getByText("竖握，保持不动",{exact:true}).waitFor();
     await p.evaluate(()=>{window.keys=0;});
     await f.getByText("向右倾斜，停住",{exact:true}).waitFor({timeout:8000});
@@ -134,7 +134,7 @@ test("the arcade can read a six-axis swipe from 15-byte notifications with no ch
     await p.evaluate(async()=>{
       const send=(x,keys)=>pads[0].send([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,keys,1]);
       send(0,0);
-      for(let i=0;i<15;i++) {send(-55,i>=6 && i<=9 ? 0 : 2);await new Promise(r=>setTimeout(r,40));}
+      for(let i=0;i<15;i++) {send(-55,i>=6 && i<=9 ? 0 : 1);await new Promise(r=>setTimeout(r,40));}
       send(0,0);
     });
     await p.getByText("流星击 1/1",{exact:true}).waitFor({timeout:1800});
@@ -162,7 +162,7 @@ test("AI live combat takes consecutive raw strokes, reports misses, pauses on re
       window.sweepRaw = x=>{
         const send=(x,keys)=>pads[0].send([6,232,3,0,0,0,0,x,x>>8,0,0,0,0,keys,1]);
         send(0,0);
-        for(let i=0;i<16;i++) send(x,2);
+        for(let i=0;i<16;i++) send(x,1);
         send(0,0);
       };
       const hero=__magic.state.duel.combat.fighters[0];
@@ -214,7 +214,7 @@ test("gesture lab counts misses, never awards the prompted spell, separates rete
     await p.evaluate(()=>pads[0].pose(-10,-90,0));
     const sweep = async dir=>{
       await p.evaluate(dir=>{
-        for(let i=0;i<15;i++)pads[0].pose(-10,-90+i*dir,2);
+        for(let i=0;i<15;i++)pads[0].pose(-10,-90+i*dir,1);
         pads[0].pose(-10,-90,0);
       },dir);
       await p.waitForTimeout(145);
@@ -255,7 +255,7 @@ test("a spell drawn over a menu button never navigates away, a still tap works",
     await p.evaluate(()=>{
       clearInterval(window.stream);
       const q=window.hoverAngles;
-      for(let i=0;i<15;i++)pads[0].pose(q.roll,q.pitch+i*1.6,2);
+      for(let i=0;i<15;i++)pads[0].pose(q.roll,q.pitch+i*1.6,1);
       pads[0].pose(q.roll,q.pitch+22,0);
     });
     await p.waitForTimeout(200);
@@ -273,7 +273,7 @@ test("a wand spell starts on the guide even from the edge and doesn't leave a st
     await p.click("#btn-connect-wand");
     await p.waitForSelector("#step-lesson");
     const {pts,dotVisible}=await p.evaluate(()=>{
-      window.drawPose=([x,y],key=2)=>{
+      window.drawPose=([x,y],key=1)=>{
         const sinX=Math.sin(x*Math.PI/180),sinY=Math.sin(y*Math.PI/180),n=Math.sqrt(1-sinX*sinX-sinY*sinY);
         const l=Math.PI/18;
         pads[0].pose(-Math.asin(sinY*Math.cos(l)+n*Math.sin(l))*180/Math.PI,
@@ -396,7 +396,7 @@ test("an enrolled player can teach a reversed grip and return to the same lobby"
     await p.waitForSelector("#step-grip");
     await p.evaluate(()=>{
       window.pitch=-90;
-      window.keys=2;
+      window.keys=1;
       window.stream=setInterval(()=>pads[0].pose(0,pitch,keys),35);
     });
     await p.waitForFunction(()=>__magic.state.gripPhase==="flick");
@@ -409,7 +409,7 @@ test("an enrolled player can teach a reversed grip and return to the same lobby"
     assert(await p.isVisible("#tilt-pad [data-dir=right].on"));
     await p.evaluate(()=>{window.pitch=-90;});
     await p.waitForTimeout(460);
-    await p.evaluate(()=>{window.keys=2;});
+    await p.evaluate(()=>{window.keys=1;});
     await p.waitForSelector("#step-welcome:visible");
     assert(await p.evaluate(()=>__magic.state.houseChosen && __magic.state.calibration.rightOffsetDegrees()>170));
   }finally{await p.close();}
@@ -637,7 +637,7 @@ test("independent raw grips survive a silent start, opposite directions and conc
         await p.click("#wand-calibrate");
       }
       assert.match(await p.innerText("#grip-heading"),new RegExp("P"+(i+1)));
-      if(i===0)await p.evaluate(()=>{frame06(0,2);frame06(0);});
+      if(i===0)await p.evaluate(()=>{frame06(0,1);frame06(0);});
       await p.waitForFunction(()=>__magic.state.gripPhase==="flick",null,{timeout:4000});
       await p.evaluate(i=>tilt[i]=i?-30:30,i);
       await p.waitForTimeout(650);
@@ -1104,7 +1104,7 @@ async function connectTimedWand(p) {
   await p.click('.wand-rate:visible [data-hz="50"]:enabled');
   await p.waitForSelector('.wand-rate:visible [data-hz="50"][aria-pressed=true]');
 }
-test("50 Hz wand: a middle-key sweep after aiming off-centre stays horizontal on the canvas and casts once",async()=>{
+test("50 Hz wand: a top-key sweep after aiming off-centre stays horizontal on the canvas and casts once",async()=>{
   const p=await pageFor("magic",3);
   try {
     await connectTimedWand(p);
@@ -1112,9 +1112,9 @@ test("50 Hz wand: a middle-key sweep after aiming off-centre stays horizontal on
     await p.waitForSelector("#step-lesson:visible");
     const trace=await p.evaluate(()=>{
       clearInterval(window.sampleTimer);
-      for(let i=0;i<3;i++)playWandFrame(0,2);
-      for(let i=0;i<15;i++)playWandFrame(-80,2);
-      for(let i=0;i<2;i++)playWandFrame(0,2);
+      for(let i=0;i<3;i++)playWandFrame(0,1);
+      for(let i=0;i<15;i++)playWandFrame(-80,1);
+      for(let i=0;i<2;i++)playWandFrame(0,1);
       const screen=__magic.state.stroke.screen.slice();
       playWandFrame(0,0);
       playWandFrame(0,0);
@@ -1138,21 +1138,21 @@ test("50 Hz wand lab discards a real gap, waits for release and records the next
     await p.evaluate(()=>{
       clearInterval(window.sampleTimer);
       playWandFrame();
-      for(let i=0;i<10;i++)playWandFrame(-80,2);
-      playWandFrame(-80,2,160);
-      for(let i=0;i<10;i++)playWandFrame(-80,2);
+      for(let i=0;i<10;i++)playWandFrame(-80,1);
+      playWandFrame(-80,1,160);
+      for(let i=0;i<10;i++)playWandFrame(-80,1);
       playWandFrame();
     });
     await p.waitForTimeout(430);
     assert.equal(await p.textContent("#lab-log"),"");
     assert.equal(await p.locator("#lab-path polyline").count(),0);
     const drawn=await p.evaluate(()=>{
-      for(let i=0;i<3;i++)playWandFrame(0,2);
-      for(let i=0;i<15;i++)playWandFrame(-80,2);
-      for(let i=0;i<2;i++)playWandFrame(0,2);
+      for(let i=0;i<3;i++)playWandFrame(0,1);
+      for(let i=0;i<15;i++)playWandFrame(-80,1);
+      for(let i=0;i<2;i++)playWandFrame(0,1);
       const line=()=>document.querySelector("#lab-path polyline:last-of-type").getAttribute("points");
       const first=line();
-      for(let i=0;i<12;i++)playWandFrame(-80,2);
+      for(let i=0;i<12;i++)playWandFrame(-80,1);
       const last=line();
       playWandFrame();
       return {first,last};
@@ -1182,10 +1182,10 @@ test("50 Hz wand keeps the first dot and the full visible path during a long str
         frame=this.trail.slice();
       };
       try {
-        for(let i=0;i<3;i++)playWandFrame(0,2);
-        for(let i=0;i<75;i++)playWandFrame(-10,2);
+        for(let i=0;i<3;i++)playWandFrame(0,1);
+        for(let i=0;i<75;i++)playWandFrame(-10,1);
         const firstHalf=__magic.state.stroke.screen.slice();
-        for(let i=0;i<75;i++)playWandFrame(-10,2);
+        for(let i=0;i<75;i++)playWandFrame(-10,1);
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const {pts,screen}=__magic.state.stroke;
         return {firstHalf,frame,screen,degrees:pts.at(-1).x};
@@ -1237,9 +1237,10 @@ for(const lang of ["zh","en"]){
       await p.waitForFunction(()=>__magic.state.gripPhase==="check");
       await p.evaluate(()=>clearInterval(timer));
       assert.deepEqual(await p.evaluate(()=>cueFiles.filter(x=>x.includes("/grip"))),
-        ["grip","grip-right","grip-left","grip-ready"].map(x=>locale+"/"+x));
+        ["grip-right","grip-left"].map(x=>locale+"/"+x),"the two lines that name the old casting key stay silent");
+      const spoken=await p.evaluate(()=>cueFiles.length);
       await p.click("#btn-grip-redo");
-      assert.equal(await p.evaluate(()=>cueFiles.at(-1)),locale+"/grip");
+      assert.equal(await p.evaluate(()=>cueFiles.length),spoken);
     }finally{await p.close();}
   });
   test("calibration voices track the four swing exercises / "+lang,async()=>{

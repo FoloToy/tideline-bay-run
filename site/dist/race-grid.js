@@ -17,7 +17,7 @@ window.BayStartingGrid=class BayStartingGrid {
     root.append(intro);
     this.cards=document.createElement('div');this.cards.className='grid-seats';root.append(this.cards);
     this.footer=document.createElement('div');this.footer.className='grid-footer';
-    this.footer.innerHTML='<output aria-live="polite"></output><p class="grid-keys"></p><button type="button" class="grid-launch" data-action="launch"><i class="flag" aria-hidden="true"></i><span>开始比赛</span></button>';
+    this.footer.innerHTML='<output aria-live="polite"></output><p class="grid-keys" data-pad-skip></p><button type="button" class="grid-launch" data-action="launch"><i class="flag" aria-hidden="true"></i><span>开始比赛</span></button>';
     this.footer.querySelector('button').onclick=()=>this.finish();
     root.append(this.footer);
     for(const s of this.seats){
@@ -207,6 +207,8 @@ window.BayStartingGrid=class BayStartingGrid {
   input(link,edge){
     const s=this.seats[link.slot];if(!this.active||!this.occupied(s))return;
     if(s.practice){
+      // The key on the far right leaves, because nothing else on the pad can press that button here.
+      if(edge===1){this.endPractice(s);return;}
       const sample=link.signals();
       if(link.dual && s.practice.step.id==='grip' && link.rest.read()){
         // Assess a natural resting pose before applying an old dead zone.
@@ -290,6 +292,8 @@ window.BayStartingGrid=class BayStartingGrid {
       else if(index>devices.length)message='下键返回本席';
     }
     if(note.textContent!==message)note.textContent=message;
+    // On the big screen the arcade points and presses for P1. The others use their keys here.
+    if(!s.index&&(state==='ready'||state==='editing'))note.dataset.padSkip='space';else delete note.dataset.padSkip;
     const token=[b.model,b.paint,b.kit].join('/');
     if(!img.hidden&&s.previewKey!==token){
       const was=s.previewKey&&!this.calm?img.cloneNode():null;s.previewKey=token;
@@ -318,7 +322,7 @@ window.BayStartingGrid=class BayStartingGrid {
       if(state==='empty'&&s.index===0&&!s.awaitClick)this.button(actions,'keyboard','键盘 / 触屏加入');
       if(s.awaitClick||state==='offline')this.button(actions,'cancel',state==='offline'?'移出此席':'取消');
     }else if(state==='joining')this.button(actions,'cancel','取消连接');
-    else if(state==='training')this.button(actions,'end-practice','返回选车');
+    else if(state==='training')this.button(actions,'end-practice',s.keyboard?'返回选车':'返回选车（最右边的键）');
     else{
       for(const field of this.fields){
         const values=this.lists[field],choice=values.find(o=>o.id===b[field]),row=document.createElement('div');

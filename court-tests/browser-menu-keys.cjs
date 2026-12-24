@@ -1,5 +1,5 @@
 /* The middle key beside a rally: factory firmware reports releases only while it detects
-   swings, so two presses by one player ask for a menu. Everything else must not. */
+   swings, so the end of one press asks for the menu. A key squeezed by a swing must not. */
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path"),{pathToFileURL}=require("node:url");
 function pads(){
   window.pick=0;
@@ -34,12 +34,12 @@ function pads(){
     const wait=ms=>page.waitForTimeout(ms),press=async(i,mask)=>{await page.evaluate(([i,mask])=>P[i].press(mask),[i,mask]);await wait(260);};
     const sheet=()=>page.evaluate(()=>document.querySelector("#sheet").open?document.querySelector("#sheet h2")?.textContent||"open":"");
     const chosen=()=>page.evaluate(()=>document.querySelector("#sheet-content [aria-current=true]")?.textContent);
-    const taps=()=>page.evaluate(()=>MotionRuntime.menuTaps);
+    const owner=()=>page.evaluate(()=>MotionRuntime.padState().state);
 
     await page.click('[data-mode="duel"]');
     for(const i of [0,1]){await page.evaluate(i=>{pick=i;document.querySelector("#link"+i).click();},i);await page.waitForSelector("#slot"+i+".ready");await page.evaluate(()=>document.querySelector("#sheet").open&&document.querySelector("#close").click());}
     await page.waitForFunction(()=>P.every(p=>p.mode===3));
-    assert.equal(await taps(),false,"menus see held keys, no double press there");
+    assert.equal(await owner(),"menu");
 
     // A menu closed with a key that is still down does not hand its release to the game.
     await press(0,4);
@@ -53,7 +53,7 @@ function pads(){
     // Practice: swings count, top switches the two buttons, middle belongs to the main menu.
     await page.evaluate(()=>[...document.querySelectorAll("#sheet-content button")].find(b=>b.textContent==="挥拍练习").click());
     await page.waitForFunction(()=>P[0].mode===0);
-    assert.equal(await taps(),true);
+    assert.equal(await owner(),"play");
     assert.equal(await chosen(),"跳过这一步");
     await press(0,2);await press(0,2);
     assert.equal(await chosen(),"跳过这一步","two middle presses leave the practice alone");
@@ -62,21 +62,25 @@ function pads(){
     await press(0,4);
     await page.waitForFunction(()=>P.every(p=>p.mode===3));
 
-    // A match: one middle press each is not a request, two by the same player are.
+    // A match: a press during a swing is an accident, any other opens the pause sheet at once.
     await page.evaluate(()=>document.querySelector("#sheet-content [data-lcd=play]").click());
     await page.waitForFunction(()=>P.every(p=>p.mode===0));
-    assert.equal(await taps(),true);
-    await press(0,2);await press(1,2);
-    assert.equal(await sheet(),"","two players pressed once each");
-    await press(1,2);
-    assert.match(await sheet(),/暂停/);
+    assert.equal(await owner(),"play");
+    await page.evaluate(()=>{P[1].swing();P[1].press(2);});await wait(260);
+    assert.equal(await sheet(),"","squeezed by the swing");
+    for(const i of [0,1]){
+      await wait(300);
+      await press(i,2);
+      assert.match(await sheet(),/暂停/);
+      assert.equal(await owner(),"menu");
+      await press(0,4);
+      assert.equal(await sheet(),"");
+    }
+    await page.evaluate(()=>MotionRuntime.options());
+    assert.match(await sheet(),/暂停/,"the arcade's menu leads to the same sheet");
     await press(0,4);
-    assert.equal(await sheet(),"");
 
-    // A pad without a motion sensor plays shots with that key, so the arcade keeps out.
-    await page.evaluate(()=>{P[0].flags=234;});
-    await page.waitForFunction(()=>MotionRuntime.menuTaps===false,null,{timeout:9000});
     assert.deepEqual(errors,[]);
-    console.log("Badminton menu keys, practice, double press per player and sensorless pads passed.");
+    console.log("Badminton menu keys, practice, one middle press for each player and swings passed.");
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

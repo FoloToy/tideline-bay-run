@@ -5,7 +5,7 @@ function wandMotion(id,bank=0,width=42){
   const roll=([x,y,z])=>[x*c+z*s,y,z*c-x*s];
   const frames=[];
   let g=[0,1,0];
-  const add=(vx,vy,keys=2)=>{
+  const add=(vx,vy,keys=1)=>{
     const x=-vx/0.04,z=vy/0.04;
     const [a,b,d]=g;
     const h=Math.hypot(x,z)||1,u=x/h,v=z/h;

@@ -64,15 +64,15 @@ const {resolve}=require("node:path");
     assert.equal(await p.evaluate(()=>rigs[0].values[3]),0);
     await p.evaluate(()=>{Object.assign(rigs[1],{angle:76,pitch:-5});});
     await p.waitForFunction(()=>rigs[1].values[3]===0);
-    // The top key straightens the wheel only when the pad is about level, and leaves the pedals alone.
+    // A tap of the middle key straightens the wheel only when the pad is about level, and leaves the pedals alone.
     await p.evaluate(()=>Object.assign(rigs[0],{angle:55,pitch:90}));
     await p.waitForFunction(()=>rig.inputs[0].steer>.7);
-    const top=async()=>{await p.evaluate(()=>{rigs[0].mask=1;});await p.waitForTimeout(200);await p.evaluate(()=>{rigs[0].mask=0;});};
-    await top();
+    const tap=async()=>{await p.evaluate(()=>{rigs[0].mask=2;});await p.waitForTimeout(200);await p.evaluate(()=>{rigs[0].mask=0;});await p.waitForTimeout(120);};
+    await tap();
     assert.match(await p.innerText("#announce"),/1P · 端平手柄/);
     await p.evaluate(()=>Object.assign(rigs[0],{angle:78,pitch:90}));
     await p.waitForFunction(()=>!rig.inputs[0].steer,null,{timeout:3000});
-    await top();
+    await tap();
     assert.match(await p.innerText("#announce"),/1P · 方向已回正/);
     assert.equal(await p.evaluate(()=>rig.inputs[0].steer),0);
 

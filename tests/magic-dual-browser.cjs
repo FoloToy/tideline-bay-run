@@ -104,7 +104,7 @@ async function run() {
     assert.deepEqual(await page.evaluate(() => window.__magic.state.duel.choices), [null, null]);
     assert.deepEqual(starts, []);
     await page.evaluate(() => {
-      for (let pitch = -105; pitch <= -76; pitch++) for (const pad of wands) sample(pad, 2, pitch);
+      for (let pitch = -105; pitch <= -76; pitch++) for (const pad of wands) sample(pad, 1, pitch);
       for (const pad of wands) sample(pad, 0, -76);
     });
     await page.locator("#clash-meter").waitFor();
@@ -138,7 +138,7 @@ async function run() {
           const pad=wands[side];
           pad.held=!release;
           send(pad,0,0);
-          for(let j=0;j<16;j++) send(pad,-105,2);
+          for(let j=0;j<16;j++) send(pad,-105,1);
           if(release)send(pad,0,0);
         }
       };

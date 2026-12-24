@@ -203,23 +203,24 @@
   function syncScreens() {
     if (host)return;
     const rally=active && !sheet.open, swings=rally || ["test","drill"].includes(setup?.kind);
-    // Where people swing, the middle key is free, so pressing it twice may open the
-    // arcade's menu. A pad without a motion sensor still plays its shots with that key.
-    if(window.MotionRuntime)window.MotionRuntime.menuTaps=swings && !!(pads[0].flags&1);
     pads.forEach((pad,side)=>{
       if(pad.phase!=="paired")return;
       pad.useKeys?.(!swings);
       pad.display(screenFor(side));
     });
   }
-  // The arcade answers a second press first. Without it the game pauses by itself.
-  // Two players who each press it once have not asked for anything.
-  const middleAt=[];
-  function middlePress(side){
-    const now=performance.now(),again=now-middleAt[side]<2600;
-    middleAt[side]=again?undefined:now;
-    if(again)pause();
-  }
+  // The middle key means the menu in every game of the arcade. Where people swing, a pad
+  // reports a key only as it comes up, so the end of a long press pauses. A key squeezed
+  // by the swing itself does not count. The arcade's own menu answers P1 first.
+  const swungAt=[];
+  function middlePress(side){if(!(performance.now()-swungAt[side]<350))pause();}
+  // Whose pad is it? The arcade points and presses in every menu, the racket is ours.
+  // Its main menu offers our own pause sheet too, under "options".
+  if(window.MotionRuntime)window.MotionRuntime.options=()=>pause();
+  if(window.MotionRuntime)window.MotionRuntime.padState=()=>({
+    state:!sheet.open && active || ["test","drill"].includes(setup?.kind) && sheet.open ? "play" : "menu",
+    first:"#sheet .primary:enabled,#sheet .dialog-actions button:enabled,#play"
+  });
   function postState(pad) {
     relay.send({type:"state",side:pad.slot,phase:pad.phase,name:pad.name,message:pad.message,ready:pad.ready});
   }
@@ -277,7 +278,7 @@
   }
   function onPadStroke(side,power,aim,speed,button,key) {
     const data=stats[side];
-    if(button)data.buttons++;else {data.swings++;data.speed=speed;}
+    if(button)data.buttons++;else {data.swings++;data.speed=speed;swungAt[side]=performance.now();}
     if(host)relay.send({type:"stroke",side,power,aim,speed,button,key});
     else if(pads[side].ready || (button && sheet.open)){
       if(active&&sheet.open&&(paused||match.phase==="over")){if(button)menuKey(key,side);}
@@ -330,7 +331,7 @@
   }
   function menu(kind,id,title,description,actions){
     if (kind!==setup?.kind || id!==setup.id) window.CalibrationVoice?.stop();
-    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint'>上键、中键选择，下键确认。</p>");
+    setup={kind,id};modal("<h2></h2><p></p><div class='dialog-actions'></div><p class='menu-hint' data-pad-skip>上键、中键选择，下键确认。</p>");
     content.querySelector("h2").textContent=title;content.querySelector("p").textContent=description;
     const bar=content.querySelector(".dialog-actions");
     for(const [label,lcd,action] of actions){
@@ -563,7 +564,7 @@
       const b=$(id);b.classList.add("pad-choice");b.dataset.lcd=action;
       b.onfocus=()=>{const i=menuButtons().indexOf(b);if(i>=0&&i!==menuIndex){menuIndex=i;markMenu();}};
     }
-    const hint=document.createElement("p");hint.className="menu-hint";hint.textContent="上键、中键选择，下键确认。";content.append(hint);
+    const hint=document.createElement("p");hint.className="menu-hint";hint.dataset.padSkip="";hint.textContent="上键、中键选择，下键确认。";content.append(hint);
     menuIndex=0;markMenu();
   }
   function pause(title="比赛暂停") {

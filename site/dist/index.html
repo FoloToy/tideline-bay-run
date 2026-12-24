@@ -13,7 +13,7 @@
  <div class="play-pad"><button id="connect" class="connect play-connect"><i class="radio"></i><span>连接手柄</span></button></div>
 </header>
 <main id="garage">
- <div class="play-title"><div><span class="play-kicker">BAY RUN <span class="motion-only-pill">仅支持 Motion 版</span></span><h1>海湾竞速</h1></div><div class="play-tools"><button class="play-link" id="help">玩法说明</button><button class="play-link" id="tutorial-link">新手教学</button><button class="play-link" id="test-pad" data-play-test>测试手柄</button><button class="play-link" id="sound-settings">声音设置</button></div></div>
+ <div class="play-title"><div><span class="play-kicker">BAY RUN <span class="motion-only-pill">仅支持 Motion 版</span></span><h1>海湾竞速</h1></div><div class="play-tools"><button class="play-link" id="help">玩法说明</button><button class="play-link" id="tutorial-link">新手教学</button><button class="play-link" id="test-pad" data-pad-skip data-play-test>测试手柄</button><button class="play-link" id="sound-settings">声音设置</button></div></div>
  <div class="garage-grid">
   <section class="studio play-panel" aria-label="选中车型展示">
    <div class="studio-stage"><canvas id="display-car" tabindex="0" aria-label="车辆三维预览，左右拖动或按方向键旋转"></canvas></div>
@@ -30,7 +30,7 @@
     <div id="kits" class="kits" role="group" aria-labelledby="kit-label"></div>
     <div class="driver-row"><label for="driver-list">车手</label><select id="driver-list"></select><button id="driving-school" type="button">练习与调校</button></div>
     <div class="driver-row"><label for="race-pace">对手节奏</label><select id="race-pace"><option value="pack">贴身竞速</option><option value="relaxed">休闲赛</option><option value="sport">标准赛</option></select></div>
-    <div id="garage-pad" hidden><nav aria-label="手柄车库项目"></nav><div><output aria-live="polite"></output><small></small></div></div>
+    <div id="garage-pad" hidden><nav aria-label="手柄车库项目"></nav><div data-pad-skip><output aria-live="polite"></output><small></small></div></div>
     <div class="controller-line"><span class="dot" id="dot"></span><span id="controller-status" aria-live="polite">键盘 / 触屏可直接出发</span></div>
    </div>
   </section>

@@ -25,7 +25,6 @@
     "单卡体感：一台手柄当鱼竿。扬起手柄前端扬竿；": "Lift the front of the pad to raise the rod. ",
     "按住上键": "Hold the top button",
     "收线（约每秒 1.4 圈）；": " to reel at 1.4 turns per second. ",
-    "按住中键": "Hold the middle button",
     "蓄力、松开抛竿。再加一台手柄可切到「双卡体感」，左手画圈摇轮。": " to charge, then release to cast. With two pads, circle your left wrist to reel.",
     "等待连接转轮手柄。": "Waiting for the reel pad.",
     "等待实时数据。": "Waiting for motion data.",

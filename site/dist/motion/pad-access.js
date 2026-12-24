@@ -72,7 +72,10 @@
     return navigator.bluetooth;
   }
   const available = () => !!radio() && window.isSecureContext;
-  const choose = () => radio().requestDevice({filters:[{services:[uuid(1)]}]});
+  // A press made with the pad is no click, and browsers open their list only for a real one.
+  const choose = () => (zone || window.PassportZone)?.needsClick?.()
+    ? Promise.reject(new DOMException("A real click is needed", "NotFoundError"))
+    : radio().requestDevice({filters:[{services:[uuid(1)]}]});
   const known = () => radio()?.getDevices?.() || Promise.resolve([]);
   const steps = {
     link:["建立蓝牙连接","Connecting"],

@@ -108,8 +108,8 @@ function controllers(){
     assert.equal(await phase(),'ready','the confirming press does not cast');
     assert(await page.evaluate(()=>Lakeside.motion.rod.rawLift)<.06,'the start press is the zero, tilted hold and all');
 
-    // 3. A held middle key charges in under a second, then only waits. Releasing casts.
-    await page.evaluate(()=>{pads[0].keys=2;pads[0].sample();});
+    // 3. A held top key charges in under a second, then only waits. Releasing casts.
+    await page.evaluate(()=>{pads[0].keys=1;pads[0].sample();});
     await page.waitForTimeout(1000);
     await page.waitForFunction(()=>pads[0].screen[1]==='100%');
     await shot(page,lang+'-charge');
@@ -243,8 +243,8 @@ function controllers(){
     console.log('05 pad: practice, thrown cast, dropout and reconnect in a fight passed');
   };
 
-  // The arcade's menu opens after 1.9 s of a still middle key. It freezes the game with the
-  // key still down, and lets go once the menu is closed and the key is up.
+  // Another player, or a hand that changes keys, can open the menu while a cast is charging.
+  // It freezes the game with the key still down, and lets go once the key is up.
   const menuOverCharge=async()=>{
     const page=await browser.newPage({viewport:{width:1280,height:800}});
     page.setDefaultTimeout(15000);
@@ -266,7 +266,7 @@ function controllers(){
     };
     const openMenu=async()=>{
       await page.waitForTimeout(300);
-      await key(2);
+      await key(1);
       await page.waitForTimeout(1900);
       assert.match((await read()).button,/100%/,'the cast was charging');
       assert.equal(await page.evaluate(()=>MotionRuntime.pause()),true);
@@ -291,11 +291,11 @@ function controllers(){
     await key(0);await page.waitForTimeout(400);
     await page.evaluate(()=>MotionRuntime.resume());
     await page.waitForTimeout(150);
-    await key(2);await page.waitForTimeout(80);await key(0);
+    await key(1);await page.waitForTimeout(80);await key(0);
     await page.waitForFunction(()=>MotionRuntime.phase==='active');
     await idle('a tap while the game wakes');
     // And the next ordinary press works as ever.
-    await key(2);await page.waitForTimeout(500);
+    await key(1);await page.waitForTimeout(500);
     assert.match((await read()).button,/蓄力/);
     await key(0);
     await page.waitForFunction(()=>Lakeside.game.phase==='casting');
