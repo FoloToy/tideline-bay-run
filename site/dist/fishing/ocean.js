@@ -29,9 +29,9 @@ const noiseGLSL=`
   float footprint=length(fwidth(p));
   vec2 gust=vec2(noise(p*.13+vec2(t*.11,0.)),noise(p*.19-vec2(0.,t*.08)));
   p+=gust*.44;
-  for(int i=0;i<13;i++){float j=float(i),a=.84+sin(j*7.317)*(.38+.04*j),k=2.5*pow(1.34,j);vec2 d=vec2(cos(a),sin(a));
+  for(int i=0;i<9;i++){float j=float(i),a=.84+sin(j*7.317)*(.38+.04*j),k=2.5*pow(1.42,j);vec2 d=vec2(cos(a),sin(a));
    float attenuation=1.-smoothstep(.30,1.30,k*footprint);float phase=dot(p,d)*k+t*sqrt(1.45*k)+j*3.79;
-   slope+=d*cos(phase)*(.059*pow(.88,j))*attenuation*band;
+   slope+=d*cos(phase)*(.068*pow(.86,j))*attenuation*band;
   }return slope;
  }
  vec3 skyColor(sampler2D sky,vec3 dir,float blur){
@@ -130,11 +130,11 @@ window.createOcean=function(scene,camera){
     vec3 reflectedColor=sky*skyTransmission*mix(reflectionTint,vec3(1.),smoothstep(.94,.997,fres)*.64);
     vec3 color=mix(water,reflectedColor,reflectedStrength);
     vec3 h=normalize(sun+v);
-    float nh=max(dot(n,h),0.),rough=.035+wind*.038+.048*(1.-fine),a2=pow(rough,4.);
+    float nh=max(dot(n,h),0.),rough=.038+wind*.042+.075*(1.-fine),a2=pow(rough,4.);
     float spec=a2/(3.14159*pow(nh*nh*(a2-1.)+1.,2.));
-    float glints=pow(nh,1680.)*3.8+pow(nh,99.)*.087;
-    float highlight=(min(4.,spec*.002)+glints)*(1.-smoothstep(62.,260.,dist));
-    color+=vec3(1.,.94,.84)*highlight*skyTransmission*exp(-dist*.007)*(1.-wind*.45);
+    float glints=pow(nh,1680.)*3.4+pow(nh,99.)*.082;
+    float highlight=(min(3.5,spec*.002)+glints)*(1.-smoothstep(34.,155.,dist));
+    color+=vec3(1.,.94,.84)*highlight*skyTransmission*exp(-dist*.011)*(1.-wind*.45);
     vec2 flow=p+vec2(.72,-.40)*time+micro*.9;
     float foamCells=noise(flow*1.9)*.59+noise(flow*5.3)*.29+noise(flow*13.)*.12;
     float foamBreak=smoothstep(.43,.73,foamCells);
@@ -167,14 +167,14 @@ window.createOcean=function(scene,camera){
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});
- const near=new THREE.PlaneGeometry(160,160,320,320);near.rotateX(-Math.PI/2);
+ const near=new THREE.PlaneGeometry(160,160,144,144);near.rotateX(-Math.PI/2);
  const nearMesh=new THREE.Mesh(near,material);nearMesh.renderOrder=2;scene.add(nearMesh);
  // The outer annulus reaches the horizon without overlapping the detailed patch.
  const far=new THREE.BufferGeometry(),positions=[],indices=[];
  const rings=[80,82,86,92,102,118,142,184,252,350,550,850,1350,2200,4000,7000];
  // Match every vertex of the fine 160 m square's boundary, so adjacent
  // surfaces stay joined even when the waves displace them horizontally.
- const edgeSteps=320,sides=edgeSteps*4;
+ const edgeSteps=144,sides=edgeSteps*4;
  const corners=[[1,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
  for(const radius of rings)for(let i=0;i<=sides;i++){
   const edge=Math.min(3,Math.floor(i/edgeSteps)),t=(i-edge*edgeSteps)/edgeSteps;

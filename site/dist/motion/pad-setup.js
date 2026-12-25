@@ -49,6 +49,20 @@ dialog.pad-setup button.ps-x{position:absolute;top:12px;right:12px;min-height:32
 dialog.pad-setup button[data-go]{background:var(--accent);color:var(--strong)}
 dialog.pad-setup button[hidden]{display:none}
 @media(max-width:470px){dialog.pad-setup a{width:100%}dialog.pad-setup li{padding-left:34px}dialog.pad-setup button{padding:7px 10px}}
+@media(max-height:540px) and (orientation:landscape){
+ dialog.pad-setup{width:min(790px,calc(100vw - 20px));max-height:calc(100dvh - 14px);padding:10px 14px;font-size:12px;line-height:1.34;overflow:hidden;border-radius:14px}
+ dialog.pad-setup h2{font-size:17px;margin:0 34px 3px 0}
+ dialog.pad-setup p{font-size:11px;line-height:1.32}
+ dialog.pad-setup ol{grid-template-columns:1fr 1fr;gap:7px 14px;margin:8px 0}
+ dialog.pad-setup li{padding-left:26px}
+ dialog.pad-setup li:before{width:20px;height:20px;line-height:20px;font-size:11px}
+ dialog.pad-setup b{font-size:12px;margin:0 0 1px}
+ dialog.pad-setup .ps-note{font-size:10px;margin-top:2px;line-height:1.25}
+ dialog.pad-setup .ps-actions{gap:8px;margin-top:2px}
+ dialog.pad-setup a{font-size:11.5px}
+ dialog.pad-setup button{min-height:30px;padding:4px 12px;font-size:12px;border-radius:8px}
+ dialog.pad-setup button.ps-x{top:8px;right:8px;width:28px;height:28px;min-height:28px;font-size:18px}
+}
 `;
   let dialog = null, go = null, onClose = null;
   function build() {

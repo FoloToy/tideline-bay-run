@@ -68,7 +68,7 @@ class SeaScene{
   this.scenery=new FishingScenery(this.scene,this.waterUniforms,this.coastReady,location=>{this.environmentReady=this.setEnvironment(location.id);});
   this.lureView=new FishingLureView(this.scene);
   this.fishRoot=new T.Group();this.scene.add(this.fishRoot);this.library=new FishLibrary();this.buildFishHook();this.injuryView=new FishInjuryView(this.scene);
-  this.bodyUniforms={clock:{value:0},activity:{value:.04}};this.quality=Math.min(devicePixelRatio||1,1.35);
+  this.bodyUniforms={clock:{value:0},activity:{value:.04}};this.quality=Math.min(devicePixelRatio||1,1.5);
   this.resize=()=>{this.renderer.setPixelRatio(this.quality);this.renderer.setSize(innerWidth,innerHeight,false);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.splash.material.uniforms.scale.value=innerHeight;};
   addEventListener('resize',this.resize);this.resize();this.frameTimes=[];this.slowFrames=0;
   this.stats={fps:0,frameMs:0,drawCalls:0,triangles:0,quality:this.quality,renderer:'WebGL'};
@@ -95,7 +95,7 @@ class SeaScene{
   const sky=await this.skyCache.get(id);
   if(!sky||this.requestedSky!==id)return false;
   if(!this.sky){
-   this.sky=new T.Mesh(new T.SphereGeometry(900,96,64),new T.MeshBasicMaterial({map:sky.map,side:T.BackSide,fog:false,toneMapped:false,depthWrite:false}));
+   this.sky=new T.Mesh(new T.SphereGeometry(900,48,32),new T.MeshBasicMaterial({map:sky.map,side:T.BackSide,fog:false,toneMapped:false,depthWrite:false}));
    this.sky.renderOrder=-1000;this.sky.position.y=2.5;this.scene.add(this.sky);this.scene.background=null;
   }
   this.sky.material.map=sky.map;this.waterUniforms.skyMap.value=sky.map;this.waterUniforms.skyReady.value=1;
@@ -196,7 +196,7 @@ class SeaScene{
   const braidMaterial=new T.MeshStandardMaterial({map:braidMap,bumpMap:braidMap,bumpScale:.00025,roughness:.73,emissiveMap:braidMap,emissive:0xffffff,emissiveIntensity:.18});
   this.woundLineRadius=.139;
   this.woundLine=this.mesh(new T.CylinderGeometry(this.woundLineRadius,this.woundLineRadius,.119,96),braidMaterial,this.spoolRoot,[0,.006,0]);
-  const violet=this.mat('#9957ae',.79,.19);
+  const violet=this.mat('#5d7484',.82,.28);
   // Map a chamfered perforated skirt segment onto the spool. Repeated
   // short segments keep the round shape between the large and small holes.
   const radius=.176,count=12,segment=2*Math.PI*radius/count;
@@ -290,7 +290,12 @@ class SeaScene{
   this.windingTrail.frustumCulled=false;this.spoolRoot.add(this.windingTrail);
   // The cork contact surface is registered in the closed-hand plate.
   this.mesh(new T.CylinderGeometry(.035,.045,.049,32),gold,this.handle,[0,.445,0]);
+  // Near-camera reel and guide rings have high vertex detail; skip casting them into the sun shadow map every frame.
+  this.handle.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+  for(const g of this.guides)g.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+  for(const f of this.guideFeet)f.castShadow=false;
   this.rodBase=new T.Vector3();this.rodTip=new T.Vector3();
+  this._q=new T.Quaternion();this._q2=new T.Quaternion();this._v=new T.Vector3();this._v2=new T.Vector3();this._v3=new T.Vector3();this._xAxis=new T.Vector3(1,0,0);
  }
  buildFloat(){
   this.float=new T.Group();this.float.userData.type='abo';this.scene.add(this.float);
@@ -502,10 +507,11 @@ class SeaScene{
   else this.rodBendAngle+=(requested-this.rodBendAngle)*(1-Math.exp(-dt*(requested>this.rodBendAngle?12:6)));
   this.rodCurve=new LoadedRodCurve(start,axis,bend,length,this.rodBendAngle);const tip=this.rodTip.copy(this.rodCurve.getPoint(1));
   this.rodMetrics={gripDegrees:25+lift*55,tipBendDegrees:this.rodBendAngle*180/Math.PI,tipElevationDegrees:Math.asin(this.rodCurve.getTangent(1).y)*180/Math.PI,length,leverage};
-  const q=new T.Quaternion(),radial=new T.Vector3();for(let i=0;i<=48;i++){const t=i/48,pt=this.rodCurve.getPoint(t);q.setFromUnitVectors(UP,this.rodCurve.getTangent(t).normalize());const radius=.006*(1-t)+.0007;
+  const q=this._q,q2=this._q2,radial=this._v,pt=this._v2,tan=this._v3;
+  for(let i=0;i<=48;i++){const t=i/48;this.rodCurve.getPoint(t,pt);this.rodCurve.getTangent(t,tan).normalize();q.setFromUnitVectors(UP,tan);const radius=.006*(1-t)+.0007;
    for(let j=0;j<10;j++){const a=j/9*Math.PI*2;radial.set(Math.cos(a)*radius,0,Math.sin(a)*radius).applyQuaternion(q).add(pt);const ix=(i*10+j)*3;this.rodPositions[ix]=radial.x;this.rodPositions[ix+1]=radial.y;this.rodPositions[ix+2]=radial.z;}}
   this.rodGeometry.attributes.position.needsUpdate=true;this.rodGeometry.computeVertexNormals();
-  this.guides.forEach((ring,i)=>{const t=.23+i*.108,center=this.rodCurve.getPoint(t),tangent=this.rodCurve.getTangent(t),underside=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion().setFromUnitVectors(UP,tangent));ring.position.copy(center).addScaledVector(underside,.027);ring.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),tangent);this.guideFeet[i].position.copy(center).addScaledVector(underside,.0135);this.guideFeet[i].quaternion.setFromUnitVectors(UP,underside);});
+  this.guides.forEach((ring,i)=>{const t=.23+i*.108;this.rodCurve.getPoint(t,pt);this.rodCurve.getTangent(t,tan);q2.setFromUnitVectors(UP,tan);radial.set(0,0,-1).applyQuaternion(q2);ring.position.copy(pt).addScaledVector(radial,.027);ring.quaternion.setFromUnitVectors(this._xAxis,tan);this.guideFeet[i].position.copy(pt).addScaledVector(radial,.0135);this.guideFeet[i].quaternion.setFromUnitVectors(UP,radial);});
   this.handle.position.copy(base);this.handle.quaternion.setFromUnitVectors(UP,this.rodCurve.getTangent(0).normalize());
   const handTurns=g.handTurns??g.turns;this.crank.rotation.x=-handTurns*Math.PI*2;
   // Retrieve winds the rotor around an oscillating spool; drag rotates the

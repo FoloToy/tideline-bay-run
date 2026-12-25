@@ -1773,7 +1773,8 @@
     if (kind === "result") $("result-detail").textContent = duel.match.status === "left" ? T("有玩家已离开对决。", "A player left the duel.") : $("round-result").textContent;
     if (kind === "guide") renderGrimoire();
     $("sheet").showModal();
-    (kind === "pause" ? $("btn-resume") : $("close")).focus();
+    $("sheet").scrollTop = 0;
+    (kind === "pause" ? $("btn-resume") : $("close")).focus({ preventScroll: true });
   }
 
   function finishSheet() {
@@ -2692,15 +2693,49 @@
     trail.addEventListener(event, e => { if (e.pointerId === pointerId) cancelStroke(); });
   }
 
+  trail.addEventListener("contextmenu", e => e.preventDefault());
+  trail.addEventListener("selectstart", e => e.preventDefault());
   window.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target?.closest?.("input, textarea, select")) return;
     if (e.key === "Escape") {
       if (back()) e.preventDefault();
       return;
     }
-    if ($("sheet").open) return;
-    if (state.duel?.clashLive && !state.duel.dual && !e.repeat && e.key === " ") {
+    if (e.code === "KeyP" && !e.repeat && !$("game-room").hidden) {
+      if ($("sheet").open && sheetKind === "pause") { e.preventDefault(); closeSheet(); return; }
+      if (!$("sheet").open && state.duel && !state.duel.finished) { e.preventDefault(); openSheet("pause"); return; }
+    }
+    if ($("sheet").open || $("game-room").hidden) return;
+    if (state.duel?.clashLive && !state.duel.dual && !e.repeat && (e.key === " " || e.key === "Enter")) {
       e.preventDefault();
+      AudioFX.unlock();
       clashPush(1);
+      return;
+    }
+    // Keyboard quick-cast shortcuts (1–5) for mouse/keyboard playtesting in duel & spell practice.
+    if (!e.repeat && /^Digit[1-5]$/.test(e.code)) {
+      const idx = Number(e.code[5]) - 1;
+      const spell = SPELLS[idx];
+      if (!spell) return;
+      if (state.view === "duel" && state.duel && !state.duel.dual && canPlay(state.duel, 1)) {
+        e.preventDefault();
+        AudioFX.unlock();
+        castDuelSpell(1, spell.id);
+      } else if (state.view === "practice") {
+        e.preventDefault();
+        AudioFX.unlock();
+        practiceCast({ id: spell.id, matched: true, tier: "great", score: 0.92 });
+      }
+      return;
+    }
+    if (!e.repeat && (e.key === " " || e.key === "Enter") && state.view === "ceremony" && state.step === "choosing") {
+      const tryBtn = $("btn-try-wand");
+      if (tryBtn && !tryBtn.hidden && !tryBtn.disabled) {
+        e.preventDefault();
+        AudioFX.unlock();
+        tryBtn.click();
+      }
     }
   });
   $("clash-p2").addEventListener("click", () => clashPush(2));

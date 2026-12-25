@@ -1007,13 +1007,21 @@
   }
   $('go').onclick=askStart;$('practice').onclick=()=>openGrid(true);$('pause').onclick=()=>pause();$('item').onclick=()=>useItem();
   $('race').addEventListener('bay-item',event=>{const i=event.detail?.player;if(Number.isInteger(i)&&i>=0&&i<racePads.length)useItem(i);});
+  const blockCopy = el => {
+    if (!el) return;
+    el.oncontextmenu = el.onselectstart = el.ondragstart = e => { e.preventDefault(); return false; };
+    el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  };
+  blockCopy($('item'));
   document.querySelectorAll('[data-steer]').forEach(b=>{
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);lastInput='touch';fingers.set(e.pointerId,Number(b.dataset.steer));e.preventDefault();};
-    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>fingers.delete(e.pointerId);
+    blockCopy(b);
+    b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId);}catch{}lastInput='touch';fingers.set(e.pointerId,Number(b.dataset.steer));b.classList.add('pressed');e.preventDefault();};
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{fingers.delete(e.pointerId);b.classList.remove('pressed');};
   });
   document.querySelectorAll('[data-speed]').forEach(b=>{
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);lastInput='touch';pedals.set(e.pointerId,Number(b.dataset.speed));e.preventDefault();};
-    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>pedals.delete(e.pointerId);
+    blockCopy(b);
+    b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId);}catch{}lastInput='touch';pedals.set(e.pointerId,Number(b.dataset.speed));b.classList.add('pressed');e.preventDefault();};
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{pedals.delete(e.pointerId);b.classList.remove('pressed');};
   });
   document.addEventListener('keydown',e=>{
     if(!race||race.phase==='finished'||sheet.open)return;

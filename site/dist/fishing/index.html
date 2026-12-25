@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>听潮 · 深蓝之约 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="../motion/play-ui.css"><link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><script src="../motion/theme-sync.js"></script><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
+  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><link rel="stylesheet" href="fishing-polish.css"><script src="../motion/theme-sync.js"></script><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
 <body data-game="fishing">
 <canvas id="lake" aria-label="第一人称三维海钓场景"></canvas>
 <div class="vignette"></div>
@@ -22,7 +22,7 @@
     <div id="connection-note" class="connection-note">可先用键鼠体验完整玩法，再连接两台 Passport。</div>
   </aside>
 </main>
-<footer><div class="instruction"><span class="step-label" id="phase-label">01 / 抛竿</span><strong id="hint">海钓装备就绪</strong><p id="subhint">点击「抛竿」，开始今天的第一尾鱼。</p></div><button id="cast" class="primary">抛竿 <span>↗</span></button><button id="pause" class="pause" hidden aria-label="暂停钓鱼">暂歇</button><div id="fight-hud" class="fight-hud" hidden><div><span>鱼线张力 <b id="tension-text">22%</b></span><div class="tension-track"><i id="tension-bar"></i></div><small id="tension-note">张力过高时，松一档泄力</small></div><div class="drag-live" role="group" aria-label="实时泄力"><button id="drag-down" type="button" aria-label="调松泄力">−</button><span id="drag-gear-label">3档 · 32N</span><button id="drag-up" type="button" aria-label="调紧泄力">+</button></div><div class="distance"><strong id="distance">24.0</strong><span>m · 余线</span></div><div class="stamina"><span>鱼儿体力</span><div class="bar"><i id="stamina-bar"></i></div></div></div></footer>
+<footer><div class="instruction"><span class="step-label" id="phase-label">01 / 抛竿</span><strong id="hint">海钓装备就绪</strong><p id="subhint">点击「抛竿」，开始今天的第一尾鱼。</p></div><button id="cast" class="primary">抛竿 <span>↗</span></button><div id="touch-rig" class="touch-rig" hidden role="group" aria-label="控竿与收线"><button id="touch-left" type="button" hidden aria-label="向左压竿">◀</button><button id="touch-lift" type="button">扬竿</button><button id="touch-reel" type="button">收线</button><button id="touch-right" type="button" hidden aria-label="向右压竿">▶</button></div><button id="pause" class="pause" hidden aria-label="暂停钓鱼">暂歇</button><div id="fight-hud" class="fight-hud" hidden><div><span>鱼线张力 <b id="tension-text">22%</b></span><div class="tension-track"><i id="tension-bar"></i></div><small id="tension-note">张力过高时，松一档泄力</small></div><div class="drag-live" role="group" aria-label="实时泄力"><button id="drag-down" type="button" aria-label="调松泄力">−</button><span id="drag-gear-label">3档 · 32N</span><button id="drag-up" type="button" aria-label="调紧泄力">+</button></div><div class="distance"><strong id="distance">24.0</strong><span>m · 余线</span></div><div class="stamina"><span>鱼儿体力</span><div class="bar"><i id="stamina-bar"></i></div></div></div></footer>
 <div id="paused" class="pause-cover" hidden><strong>潮声未歇。</strong><span id="pause-reason">准备好，继续这一程。</span><button id="resume" class="primary">继续钓鱼</button><button id="restore-pad" hidden>检查手柄</button></div>
 <dialog id="setup" aria-labelledby="setup-title">
   <div class="play-title">
@@ -58,9 +58,9 @@
       </div>
       <div id="quick-setup">
         <div class="mode-tabs" role="group" aria-label="输入模式">
-          <button data-mode="single">体感手柄</button><button data-mode="keyboard" data-pad-skip>键鼠试玩</button>
+          <button data-mode="single">体感手柄</button><button data-mode="keyboard">触屏 / 键鼠</button>
         </div>
-        <section id="keyboard-setup"><p><kbd>空格</kbd> 按住扬竿，松开落竿。<kbd>A</kbd><kbd>D</kbd> 左右压竿顶鱼。<kbd>R</kbd> 收线，也可以滚动鼠标滚轮。<kbd>[</kbd><kbd>]</kbd> 实时调泄力。<kbd>Enter</kbd> 长按蓄力，松开抛竿。<kbd>P</kbd> 暂停。</p><p class="fine">这是玩法模拟，不能用于确认真实手柄已连接。</p></section>
+        <section id="keyboard-setup"><p>点「抛竿」或长按海面抛竿；点/上划海面或按住「扬竿」「收线」遛鱼。桌面支持 <kbd>空格</kbd> 扬竿、<kbd>A</kbd><kbd>D</kbd> 压竿、<kbd>R</kbd> 或滚轮收线、<kbd>[</kbd><kbd>]</kbd> 调泄力、<kbd>Enter</kbd> 抛竿、<kbd>P</kbd> 暂停。</p><p class="fine">无需手柄，触屏、鼠标、触控板与键盘均可完整游玩。</p></section>
 
         <section id="motion-setup">
           <div id="rod-card">
@@ -88,7 +88,7 @@
         <span id="skin-status" role="status"></span>
       </fieldset>
       <button id="fish-drill" type="button" hidden>跟练抛竿</button>
-      <div class="dialog-bottom"><span id="setup-message" role="status"></span><button id="watch-lesson" type="button">观看教学视频</button><button id="start" class="primary play-primary">开始钓鱼</button></div>
+      <div class="dialog-bottom"><span id="setup-message" role="status"></span><button id="watch-lesson" type="button">观看教学视频</button><button id="touch-start" type="button" class="primary play-primary" hidden>触屏 / 键鼠开钓</button><button id="start" class="primary play-primary">开始钓鱼</button></div>
     </div>
   </div>
   <div class="tide-steps">

@@ -63,3 +63,19 @@ body #setup .tackle-panel .dialog-bottom:has(#watch-lesson) { display:grid; grid
  #setup #rod-class h3 {font-size:1.12em;margin:0}
  #setup #rod-class small {letter-spacing:.05em}
 }
+@media (max-height: 540px) and (orientation: landscape) {
+ #motion-lesson[open] {
+  width:min(810px,95vw);max-height:calc(100dvh - 14px);overflow:hidden;border-radius:14px;
+  display:grid;grid-template-columns:minmax(0,1.16fr) minmax(240px,.84fr);grid-template-rows:auto minmax(0,1fr);
+ }
+ #motion-lesson .lesson-top { grid-column:1/-1;padding:6px 8px 6px 14px;font-size:13.5px;border-bottom:1px solid #2b4550 }
+ #motion-lesson #close-lesson { width:30px;height:30px;font-size:20px }
+ #motion-lesson video { grid-column:1;grid-row:2;width:100%;height:100%;max-height:calc(100dvh - 60px);aspect-ratio:auto;object-fit:contain }
+ #motion-lesson .lesson-moves {
+  grid-column:2;grid-row:2;padding:6px 10px 8px;display:flex;flex-direction:column;flex-wrap:nowrap;
+  justify-content:center;align-items:stretch;gap:5px;overflow-y:auto;
+ }
+ #motion-lesson .lesson-moves li { display:flex }
+ #motion-lesson .lesson-moves button { width:100%;min-height:28px;padding:4px 10px;font-size:11.5px;line-height:1.25;text-align:left;border-radius:9px }
+ #motion-lesson p { grid-column:1/-1;padding:4px 14px;font-size:12px }
+}

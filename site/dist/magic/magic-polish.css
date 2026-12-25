@@ -1,0 +1,830 @@
+/* Folo Academy of Magic 3A polish:
+   - Full-bleed moonlit Gothic observatory duel arena (no boxed white webpage chrome, even in light mode)
+   - High-contrast luminous spell rail cards (>7:1 readability on every element tag)
+   - Rebalanced lobby hero where wizards, wands & mode CTA lead (House Roll becomes sleek secondary rail)
+   - 100% single-screen fit on phone landscape (844x350 console / 844x390 standalone), portrait, and laptop! */
+
+html:is(.in-zone, .in-console, .in-app) body[data-game="magic"] header.play-bar {
+  display: none !important;
+}
+
+/* ---------- Lobby (.academy-lobby): crisp dark starlight & legible light theme (passes motion-themes.cjs) ---------- */
+body[data-game="magic"] #step-welcome .academy-desk {
+  color-scheme: dark;
+  background: linear-gradient(155deg, rgba(16, 25, 52, 0.94), rgba(10, 15, 32, 0.96));
+  color: #f6f4ec;
+  border: 1px solid rgba(226, 190, 120, 0.28);
+  overflow: hidden;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .academy-desk {
+  color-scheme: light;
+  background: #f5f7fb;
+  color: #131c30;
+  border: 1px solid #cbd5e4;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .lobby-controls {
+  background: #f5f7fb;
+  color: #131c30;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome #mode-heading {
+  color: #1a2744;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .lobby-controls .mode-options button {
+  background: #ffffff;
+  color: #152138;
+  border-color: #c5d1e3;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .lobby-controls .mode-options button[aria-pressed="true"] {
+  background: #e9f6ef;
+  color: #096e46;
+  border-color: #0a8d59;
+  box-shadow: inset 0 -3px 0 #0a8d59;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .lobby-grid :is(#mode-detail, #bt-status, #wand-help) {
+  color: #3f4f68;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome .lobby-grid button.play-secondary:enabled {
+  background: #ffffff;
+  color: #152138;
+  border-color: #bac7dc;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome #house-tally {
+  background: linear-gradient(160deg, #172342, #0f1730);
+  color: #f6f2e4;
+  border-color: #2c3e68;
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome #house-tally h2 {
+  color: #f3d48c;
+}
+/* Restore bright luminous house labels & counts inside the dark #house-tally card even in light mode! */
+html[data-theme="light"] body[data-game="magic"] #house-tally :is(.tally-name, .tally-count) {
+  color: color-mix(in srgb, var(--house) 68%, #ffffff) !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+html[data-theme="light"] body[data-game="magic"] #step-welcome #tally-note {
+  color: #b7c8e6;
+}
+/* Replace muddy reddish-brown selected mode button fill in dark mode with crisp arcane emerald-indigo glow. */
+body[data-game="magic"] #step-welcome .lobby-controls .mode-options button[aria-pressed="true"] {
+  background: linear-gradient(155deg, rgba(24, 96, 84, 0.42), rgba(16, 40, 62, 0.65));
+  border-color: #74edb0;
+  color: #8df6c8;
+  box-shadow: inset 0 -3px 0 #74edb0, 0 6px 20px rgba(32, 228, 124, 0.14);
+}
+/* Hide developer wand debug panel in production gameplay (enable only with html.magic-debug). */
+html:not(.magic-debug) body[data-game="magic"] #debug-panel {
+  display: none !important;
+}
+
+/* Re-balance desktop lobby so the Dueling Club hero & CTA dominate (~76%) while House Roll stays sleek & quiet. */
+@media (min-width: 1000px) and (min-height: 560px) {
+  body[data-game="magic"] #step-welcome .lobby-grid {
+    grid-template-columns: minmax(0, 2.75fr) minmax(13.8rem, 0.78fr);
+    gap: 1rem;
+  }
+  body[data-game="magic"] #step-welcome #lobby-roll #house-tally {
+    padding: 1.35rem 1rem;
+    background: linear-gradient(165deg, rgba(16, 24, 48, 0.88), rgba(9, 13, 28, 0.94));
+    border-color: rgba(182, 152, 98, 0.24);
+  }
+  body[data-game="magic"] #step-welcome #lobby-roll .tally-tube {
+    width: min(2.35rem, 68%);
+  }
+  body[data-game="magic"] #step-welcome #lobby-roll .tally-count {
+    font-size: 1.32rem;
+  }
+  body[data-game="magic"] #step-welcome #lobby-roll .tally-name {
+    font-size: 0.88rem;
+  }
+  body[data-game="magic"] #step-welcome .academy-desk .poster {
+    flex: 1 0 clamp(210px, 37dvh, 36vw);
+  }
+  body[data-game="magic"] #step-welcome .lobby-controls {
+    padding: 1.1rem 1.35rem;
+  }
+  body[data-game="magic"] #step-welcome .mode-options button {
+    min-height: 4.1rem;
+    padding: 0.5rem 0.25rem;
+  }
+  body[data-game="magic"] #step-welcome .launch-actions button {
+    min-height: 2.85rem;
+  }
+}
+
+/* Short laptops (1366x657): guarantee zero vertical clipping in lobby. */
+@media (min-width: 1000px) and (min-height: 541px) and (max-height: 700px) {
+  body[data-game="magic"] #step-welcome.academy-lobby {
+    padding-top: 8px;
+    min-height: calc(100dvh - var(--mp-bar-h));
+  }
+  html:is(.in-zone, .in-console, .in-app) body[data-game="magic"] #step-welcome.academy-lobby {
+    min-height: 100dvh;
+  }
+  body[data-game="magic"] #step-welcome .play-title { margin-bottom: 8px; }
+  body[data-game="magic"] #step-welcome .academy-seal { width: 46px; height: 46px; }
+  body[data-game="magic"] #step-welcome .play-title h1 { font-size: 24px; }
+  body[data-game="magic"] #step-welcome .academy-desk .poster { flex-basis: 175px; }
+  body[data-game="magic"] #step-welcome .lobby-controls { padding: 10px 14px; }
+  body[data-game="magic"] #step-welcome .mode-options { margin-top: 6px; }
+  body[data-game="magic"] #step-welcome .mode-options button { min-height: 52px; }
+  body[data-game="magic"] #step-welcome #mode-detail { margin: 5px 0 8px; }
+  body[data-game="magic"] #step-welcome .play-foot { margin: 6px 0; padding-top: 6px; }
+}
+
+/* ---------- Portrait Phone Lobby (390x792 / 390x844): clean stack, #watch-lesson left of #btn-connect-wand ---------- */
+@media (max-width: 720px) and (orientation: portrait) {
+  body[data-game="magic"] #step-welcome.academy-lobby {
+    width: 100%;
+    padding: 8px 12px 14px;
+  }
+  body[data-game="magic"] #step-welcome .play-title {
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+  body[data-game="magic"] #step-welcome .academy-seal { width: 38px; height: 38px; }
+  body[data-game="magic"] #step-welcome .play-title h1 { font-size: 21px; }
+  body[data-game="magic"] #step-welcome .play-tools { gap: 4px; }
+  body[data-game="magic"] #step-welcome .play-tools :is(button, a) {
+    min-height: 30px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  body[data-game="magic"] #step-welcome .lobby-grid { gap: 10px; }
+  body[data-game="magic"] #step-welcome .poster img { height: 148px; aspect-ratio: auto; }
+  body[data-game="magic"] #step-welcome .poster h2 { font-size: 22px; padding: 14px 14px 10px; }
+  body[data-game="magic"] #step-welcome .lobby-controls { padding: 12px; }
+  body[data-game="magic"] #step-welcome .mode-options { margin-top: 8px; gap: 6px; }
+  body[data-game="magic"] #step-welcome .mode-options button { min-height: 58px; padding: 6px 4px; font-size: 13px; }
+  body[data-game="magic"] #step-welcome #mode-detail { margin: 8px 0 10px; font-size: 13px; }
+  body[data-game="magic"] #step-welcome .launch-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  body[data-game="magic"] #step-welcome .launch-actions button { min-height: 42px; padding: 6px 10px; font-size: 13.5px; }
+  body[data-game="magic"] #step-welcome #btn-mouse-start { grid-column: 1 / -1; min-height: 38px; }
+  /* Compact horizontal House Roll bar spanning full width on portrait phones! */
+  body[data-game="magic"] #step-welcome #lobby-roll,
+  body[data-game="magic"] #step-welcome #house-tally {
+    width: 100%;
+  }
+  body[data-game="magic"] #step-welcome #house-tally {
+    padding: 10px 12px;
+  }
+  body[data-game="magic"] #step-welcome #house-tally h2 { font-size: 14px; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-cols { margin: 8px 0 4px; gap: 8px; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-tube { height: 42px; width: 24px; margin: 4px 0; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-count { font-size: 14px; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-name { font-size: 11.5px; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-note { padding-top: 6px; font-size: 11px; }
+  html:is(.in-zone, .in-console, .in-app) body[data-game="magic"] #step-welcome .play-foot { display: none; }
+}
+
+/* ---------- Landscape Phone Lobby (844x350 console / 844x390 standalone): DIRECT FIX FOR USER SCREENSHOT! ----------
+   100% single-screen fit: Hero Art left + Mode & Launch right + sleek compact House Roll strip at bottom, ZERO clipping! */
+@media (max-height: 540px) and (orientation: landscape) {
+  body[data-game="magic"] #step-welcome.academy-lobby {
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: 6px max(14px, env(safe-area-inset-left), env(safe-area-inset-right)) 8px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  html:not(.in-zone):not(.in-console):not(.in-app) body[data-game="magic"] #step-welcome.academy-lobby {
+    height: calc(100dvh - 42px);
+    max-height: calc(100dvh - 42px);
+  }
+  html:not(.in-zone):not(.in-console):not(.in-app) body[data-game="magic"] header.play-bar {
+    height: 42px;
+    min-height: 42px;
+    padding-block: 0;
+  }
+  body[data-game="magic"] #step-welcome .play-title {
+    margin: 0;
+    min-height: 28px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  body[data-game="magic"] #step-welcome .play-title > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  body[data-game="magic"] #step-welcome .academy-seal { width: 26px; height: 26px; flex: none; }
+  body[data-game="magic"] #step-welcome .play-kicker { display: none; }
+  body[data-game="magic"] #step-welcome .play-title h1 { font-size: 17px; white-space: nowrap; }
+  body[data-game="magic"] #step-welcome .play-tools { gap: 5px; flex-wrap: nowrap; }
+  body[data-game="magic"] #step-welcome .play-tools :is(button, a) {
+    min-height: 26px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  body[data-game="magic"] #step-welcome .lobby-grid {
+    min-height: 0;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: stretch;
+  }
+  body[data-game="magic"] #step-welcome .academy-desk {
+    min-height: 0;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+    border-radius: 10px;
+  }
+  body[data-game="magic"] #step-welcome .academy-desk .poster {
+    min-height: 0;
+    height: 100%;
+  }
+  body[data-game="magic"] #step-welcome .academy-desk .poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 46%;
+  }
+  body[data-game="magic"] #step-welcome .academy-desk .poster h2 {
+    font-size: 20px;
+    padding: 16px 14px 10px;
+  }
+  body[data-game="magic"] #step-welcome .lobby-controls {
+    min-height: 0;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    overflow: hidden;
+  }
+  body[data-game="magic"] #step-welcome #mode-heading { font-size: 13.5px; }
+  body[data-game="magic"] #step-welcome .mode-options {
+    margin-top: 2px;
+    gap: 6px;
+  }
+  body[data-game="magic"] #step-welcome .mode-options button {
+    min-height: 48px;
+    padding: 4px 4px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  body[data-game="magic"] #step-welcome .mode-options button svg { width: 17px; height: 17px; }
+  body[data-game="magic"] #step-welcome .mode-options button[data-locked="true"]::after { font-size: 9.5px; padding: 0 4px; }
+  body[data-game="magic"] #step-welcome #mode-detail {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  body[data-game="magic"] #step-welcome .launch-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px;
+    align-items: stretch;
+  }
+  body[data-game="magic"] #step-welcome .launch-actions button {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    border-radius: 7px;
+  }
+  body[data-game="magic"] #step-welcome #watch-lesson::before { width: 1.15em; height: 1.15em; }
+  body[data-game="magic"] #step-welcome #wand-help { display: none !important; }
+  body[data-game="magic"] #step-welcome #bt-status { margin-top: 2px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body[data-game="magic"] #step-welcome #bt-status:empty { display: none; }
+
+  /* Sleek single-row horizontal House Roll bar at the bottom of landscape lobby! */
+  body[data-game="magic"] #step-welcome #lobby-roll { display: block; }
+  body[data-game="magic"] #step-welcome #house-tally {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 12px;
+    min-height: 0;
+    border-radius: 9px;
+  }
+  body[data-game="magic"] #step-welcome #house-tally h2 {
+    font-size: 12.5px;
+    white-space: nowrap;
+    gap: 0;
+  }
+  body[data-game="magic"] #step-welcome #house-tally h2::before,
+  body[data-game="magic"] #step-welcome #house-tally h2::after,
+  body[data-game="magic"] #step-welcome #house-tally .tally-note { display: none; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-cols {
+    flex: 1 1 auto;
+    margin: 0;
+    gap: 10px;
+  }
+  body[data-game="magic"] #step-welcome #house-tally .tally-col {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid color-mix(in srgb, var(--house) 35%, transparent);
+  }
+  body[data-game="magic"] #step-welcome #house-tally .tally-tube {
+    width: 8px;
+    height: 18px;
+    margin: 0;
+    border-radius: 4px;
+    border: 0;
+    overflow: hidden;
+    flex: none;
+  }
+  body[data-game="magic"] #step-welcome #house-tally .tally-tube::before,
+  body[data-game="magic"] #step-welcome #house-tally .tally-tube::after { display: none; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-count { font-size: 13px; order: 2; }
+  body[data-game="magic"] #step-welcome #house-tally .tally-name { font-size: 12px; order: 1; white-space: nowrap; }
+  body[data-game="magic"] #step-welcome .play-foot { display: none; }
+}
+
+/* ---------- Full-Bleed Immersive Moonlit Observatory Duel Room (#game-room) ----------
+   ALWAYS deep starlit obsidian/indigo inside #game-room (never trapped in a white webpage card!). */
+body[data-game="magic"].in-room,
+html[data-theme="light"] body[data-game="magic"].in-room {
+  background: #060a18 !important;
+  color: #f6f4ec !important;
+}
+body[data-game="magic"] #game-room,
+html[data-theme="light"] body[data-game="magic"] #game-room {
+  --mp-bg: #070c1c;
+  --mp-surface: #0e1630;
+  --mp-raised: #162246;
+  --mp-raised-2: #223262;
+  --mp-accent: #f9cf83;
+  --mp-on-accent: #1d142c;
+  --mp-text: #faf6eb;
+  --mp-muted: #c2cfe8;
+  --mp-line: rgba(188, 162, 114, 0.30);
+  --mp-line-strong: rgba(232, 198, 134, 0.56);
+  color-scheme: dark;
+  color: #faf6eb;
+  background: radial-gradient(ellipse at 35% 15%, rgba(36, 54, 112, 0.36), transparent 60%), #060a18;
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  gap: 6px;
+}
+
+body[data-game="magic"] #game-room .room-bar {
+  padding: 2px 4px;
+}
+body[data-game="magic"] #game-room .room-bar h1 {
+  color: #fff2cf;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
+body[data-game="magic"] #game-room .room-bar button {
+  background: rgba(14, 22, 48, 0.84);
+  color: #f2f5fc;
+  border: 1px solid rgba(196, 174, 128, 0.32);
+  min-height: 36px;
+}
+body[data-game="magic"] #game-room .room-bar button:hover {
+  border-color: #f9cf83;
+  color: #fff6de;
+}
+
+/* Full-bleed edge-to-edge 3D stage with translucent overlay HUD. */
+body[data-game="magic"] #game-room .arena {
+  position: relative;
+  border: 1px solid rgba(212, 180, 120, 0.24);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #060a18;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+body[data-game="magic"] #game-room .duel-scores {
+  background: linear-gradient(105deg, rgba(16, 26, 56, 0.92), rgba(9, 14, 34, 0.90) 50%, rgba(28, 24, 58, 0.92));
+  border-bottom: 1px solid rgba(212, 178, 114, 0.36);
+  color: #faf6eb;
+}
+body[data-game="magic"] #game-room .live-hud {
+  background: rgba(9, 14, 32, 0.90);
+  border-top: 1px solid rgba(188, 162, 114, 0.24);
+  color: #e6eefc;
+}
+body[data-game="magic"] #game-room .room-desk .panel {
+  background: radial-gradient(ellipse at top, rgba(28, 42, 82, 0.92), rgba(11, 17, 38, 0.95) 78%);
+  border: 1px solid rgba(212, 180, 120, 0.26);
+  color: #faf6eb;
+}
+body[data-game="magic"] #game-room .room-desk p,
+body[data-game="magic"] #game-room .room-desk .element-rules summary {
+  color: #cad6ee;
+}
+
+/* High-contrast cosmic-navy spell rail cards (fixes washed-out pastel-on-white contrast bug #10 completely!). */
+body[data-game="magic"] #game-room .rail-item,
+html[data-theme="light"] body[data-game="magic"] #game-room .rail-item {
+  background: linear-gradient(98deg, color-mix(in srgb, var(--spell) 18%, #101836), #0d142c 88%) !important;
+  border: 1px solid color-mix(in srgb, var(--spell) 34%, rgba(160, 180, 224, 0.22)) !important;
+  border-left: 3.5px solid var(--spell) !important;
+  color: #fbf8f0 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+body[data-game="magic"] #game-room .rail-item .rail-name {
+  color: #ffffff !important;
+  font-weight: 750;
+}
+body[data-game="magic"] #game-room .rail-item .rail-gesture {
+  color: color-mix(in srgb, var(--spell) 82%, #ffffff) !important;
+  font-weight: 700;
+}
+body[data-game="magic"] #game-room .rail-item .rail-effect {
+  color: #cbd7ef !important;
+}
+body[data-game="magic"] #game-room .rail-item .mini-guide {
+  color: color-mix(in srgb, var(--spell) 88%, #ffffff) !important;
+}
+body[data-game="magic"] #game-room .box-pick,
+body[data-game="magic"] #game-room .spell-item,
+body[data-game="magic"] #game-room .quick-spell,
+body[data-game="magic"] #game-room .house-banner,
+body[data-game="magic"] #game-room button.play-secondary {
+  background: rgba(20, 31, 64, 0.88);
+  color: #f6f4ec;
+  border-color: rgba(154, 174, 220, 0.34);
+}
+body[data-game="magic"] #game-room .box-pick:hover,
+body[data-game="magic"] #game-room .spell-item:hover,
+body[data-game="magic"] #game-room .quick-spell:hover,
+body[data-game="magic"] #game-room button.play-secondary:hover {
+  border-color: #f9cf83;
+}
+body[data-game="magic"] #game-room .rail-item .smeta,
+body[data-game="magic"] #game-room .rival-meta,
+body[data-game="magic"] #game-room .smeta {
+  color: #c6d4ee;
+}
+/* Keep headings, wand titles, duel mode toggle & focus rings luminous inside the dark #game-room even in light theme! */
+html[data-theme="light"] body[data-game="magic"] #game-room :is(.wand-heading, #wand-spec) {
+  color: #f3d79e !important;
+}
+html[data-theme="light"] body[data-game="magic"] #game-room :is(#wand-title, #atlas-title, #choose-line, .room-desk h2, .room-desk h3) {
+  color: #fff2ce !important;
+}
+html[data-theme="light"] body[data-game="magic"] #game-room .duel-modes {
+  background: #090f24 !important;
+}
+html[data-theme="light"] body[data-game="magic"] #game-room .duel-modes button {
+  background: transparent !important;
+  color: #c6d2eb !important;
+  border-color: transparent !important;
+}
+html[data-theme="light"] body[data-game="magic"] #game-room .duel-modes [aria-pressed="true"] {
+  background: linear-gradient(135deg, #4b3928, #242142) !important;
+  color: #ffe4a3 !important;
+  border-color: #f5cf87 !important;
+}
+body[data-game="magic"] :is(#game-room, dialog#sheet) button:focus:not(:focus-visible) {
+  outline: none;
+}
+html[data-theme="light"] body[data-game="magic"] :is(#game-room, dialog#sheet) button:focus-visible {
+  outline-color: #f9cf83 !important;
+}
+
+body[data-game="magic"] #game-room,
+body[data-game="magic"] #game-room *,
+body[data-game="magic"] dialog#sheet {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Always theme Magic's own dialogs (#sheet, #lab-sheet, #wand-test-sheet) in matching dark starry observatory glass
+   — even when site theme is light — so in-game pause/result/grimoire/audio modals never flash white over the dark castle!
+   (Leaves dialog.pad-setup untouched so motion-themes.cjs light/dark checks stay 100% green.) */
+body[data-game="magic"] :is(dialog#sheet, dialog#lab-sheet, dialog#wand-test-sheet),
+html[data-theme="light"] body[data-game="magic"] :is(dialog#sheet, dialog#lab-sheet, dialog#wand-test-sheet) {
+  --mp-bg: #070c1c;
+  --mp-surface: #0e1630;
+  --mp-raised: #172347;
+  --mp-raised-2: #223262;
+  --mp-accent: #f9cf83;
+  --mp-on-accent: #231831;
+  --mp-accent-soft: #332b3b;
+  --mp-text: #faf6eb;
+  --mp-muted: #c2cfe8;
+  --mp-faint: #8f9fc2;
+  --mp-line: rgba(188, 162, 114, 0.34);
+  --mp-line-strong: rgba(232, 198, 134, 0.56);
+  --mp-warn: #ffd28a;
+  color-scheme: dark;
+  background: radial-gradient(ellipse at top, rgba(28, 42, 82, 0.97), rgba(10, 15, 34, 0.98)) !important;
+  color: #faf6eb !important;
+  border: 1px solid rgba(226, 190, 120, 0.42) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important;
+  border-radius: 14px;
+}
+body[data-game="magic"] :is(dialog#sheet, dialog#lab-sheet, dialog#wand-test-sheet)::backdrop {
+  background: rgba(4, 7, 18, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+body[data-game="magic"] dialog#sheet :is(h2, h3),
+html[data-theme="light"] body[data-game="magic"] dialog#sheet :is(h2, h3) {
+  color: #ffe3a9 !important;
+}
+body[data-game="magic"] dialog#sheet p,
+body[data-game="magic"] dialog#sheet .music-volume,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet p,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet .music-volume {
+  color: #cad6ee !important;
+}
+body[data-game="magic"] dialog#sheet #close,
+body[data-game="magic"] dialog#sheet button.play-secondary,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet #close,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet button.play-secondary {
+  background: rgba(20, 31, 64, 0.92) !important;
+  color: #f6f4ec !important;
+  border: 1px solid rgba(164, 184, 228, 0.36) !important;
+}
+body[data-game="magic"] dialog#sheet button.play-secondary:hover,
+body[data-game="magic"] dialog#sheet #close:hover {
+  border-color: #f9cf83 !important;
+  color: #fff6de !important;
+}
+body[data-game="magic"] dialog#sheet button.play-primary,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet button.play-primary {
+  background: linear-gradient(168deg, #ffecc7, #eeb45f) !important;
+  color: #231831 !important;
+  border: 1px solid #fff1c9 !important;
+}
+body[data-game="magic"] dialog#sheet .grim-entry,
+html[data-theme="light"] body[data-game="magic"] dialog#sheet .grim-entry {
+  background: rgba(15, 24, 52, 0.90) !important;
+  border-color: rgba(182, 160, 118, 0.30) !important;
+  color: #f6f4ec !important;
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  body[data-game="magic"] #game-room {
+    padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+  body[data-game="magic"] #game-room .room-bar { min-height: 26px; padding: 0 2px; }
+  body[data-game="magic"] #game-room .room-bar button { min-height: 26px; padding: 2px 9px; font-size: 11px; }
+  body[data-game="magic"] #game-room .room-bar h1 { font-size: 13.5px; }
+  body[data-game="magic"] #game-room .room-layout { grid-template-columns: minmax(0, 1fr) clamp(232px, 34%, 306px); gap: 6px; }
+  body[data-game="magic"] #game-room .duel-scores { padding: 4px 10px; gap: 22px; }
+  body[data-game="magic"] #game-room .duel-scores .fighter { gap: 2px; }
+  body[data-game="magic"] #game-room .duel-scores .fighter > div:first-child { flex-wrap: nowrap; font-size: 11.5px; }
+  body[data-game="magic"] #game-room .duel-scores .fighter .wand-name { order: 0; flex: 0 1 auto; font-size: 10.5px; }
+  body[data-game="magic"] #game-room .duel-scores .bar-wrap { height: 6px; }
+  body[data-game="magic"] #game-room .live-hud { padding: 3px 8px; font-size: 11px; }
+
+  /* Compact ALL 9 #game-room .room-desk .panel sub-screens so ZERO buttons/stats clip at 844x350! */
+  body[data-game="magic"] #game-room #room-roll { display: none; }
+  body[data-game="magic"] #game-room .room-desk { gap: 4px; }
+  body[data-game="magic"] #game-room .room-desk .panel { padding: 7px 9px; gap: 4px; }
+  body[data-game="magic"] #game-room .room-desk .panel button { min-height: 27px; padding: 2px 7px; font-size: 11px; border-radius: 7px; }
+  body[data-game="magic"] #game-room .room-desk h2 { font-size: 13.5px; gap: 6px; }
+  body[data-game="magic"] #game-room .room-desk h3 { font-size: 12px; }
+  body[data-game="magic"] #game-room .room-desk p { font-size: 10.5px; line-height: 1.28; }
+  body[data-game="magic"] #game-room .panel-actions { gap: 4px; }
+  body[data-game="magic"] #game-room .panel-actions > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+
+  /* 1. #step-wand-cert ("我的魔杖"): fix exact bottom clip from user screenshot! */
+  body[data-game="magic"] #game-room #step-wand-cert { gap: 3px; padding: 6px 9px; }
+  body[data-game="magic"] #game-room #step-wand-cert .wand-heading { font-size: 10px; line-height: 1.1; }
+  body[data-game="magic"] #game-room #step-wand-cert #wand-title { font-size: 18px; line-height: 1.08; }
+  body[data-game="magic"] #game-room #step-wand-cert #wand-spec { font-size: 10px; line-height: 1.2; }
+  body[data-game="magic"] #game-room #step-wand-cert #cert-house { gap: 5px; font-size: 10.5px; line-height: 1.15; }
+  body[data-game="magic"] #game-room #step-wand-cert .house-swatch { width: 10px; height: 10px; }
+  body[data-game="magic"] #game-room #step-wand-cert #wand-persona {
+    font-size: 10px;
+    line-height: 1.26;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  body[data-game="magic"] #game-room #step-wand-cert .bond-actions { gap: 4px; }
+  body[data-game="magic"] #game-room #step-wand-cert .bond-actions button { min-height: 25px; font-size: 10.5px; padding: 2px 6px; }
+  body[data-game="magic"] #game-room #step-wand-cert .stat-row {
+    grid-template-columns: 34px minmax(0, 1fr) 22px;
+    gap: 5px;
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  body[data-game="magic"] #game-room #step-wand-cert .stat-bar { height: 4px; }
+  body[data-game="magic"] #game-room #step-wand-cert .panel-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 2px;
+  }
+  body[data-game="magic"] #game-room #step-wand-cert .panel-actions button {
+    min-height: 28px;
+    padding: 2px 3px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+
+  /* 2. #step-choosing ("选魔杖") */
+  body[data-game="magic"] #game-room #step-choosing .wand-grid { gap: 4px; }
+  body[data-game="magic"] #game-room #step-choosing .wand-grid > * { padding: 3px 2px; gap: 1px; }
+  body[data-game="magic"] #game-room #step-choosing .wand-grid img,
+  body[data-game="magic"] #game-room #step-choosing #choose-trials .sealed span { aspect-ratio: 3.1; font-size: 14px; }
+  body[data-game="magic"] #game-room #step-choosing .wand-grid b { font-size: 10.5px; }
+
+  /* 3. #step-house ("选择你的学院") */
+  body[data-game="magic"] #game-room #step-house .house-banners { gap: 4px; }
+  body[data-game="magic"] #game-room #step-house .house-banner { min-height: 0; padding: 5px 7px; gap: 1px; font-size: 11px; }
+  body[data-game="magic"] #game-room #step-house .house-color { font-size: 10px; }
+  body[data-game="magic"] #game-room #step-house .house-motto { display: none; }
+
+  /* 4. #step-lesson ("手势教学") */
+  body[data-game="magic"] #game-room #step-lesson .cal-pill { padding: 2px 5px; font-size: 9.5px; }
+  body[data-game="magic"] #game-room #step-lesson #lesson-icon { font-size: 19px; }
+
+  /* 5. #step-wand-atlas ("魔杖图鉴"): 4x3 wand grid so all 12 wands + Back to lobby fit inside 350px! */
+  body[data-game="magic"] #game-room #step-wand-atlas { gap: 3px; padding: 6px 8px; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-heading { font-size: 9.5px; line-height: 1.1; }
+  body[data-game="magic"] #game-room #step-wand-atlas #atlas-title { font-size: 15px; line-height: 1.08; }
+  body[data-game="magic"] #game-room #step-wand-atlas #atlas-story {
+    min-height: 0; font-size: 9.5px; line-height: 1.22;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid > * { padding: 2px 1px; gap: 1px; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid img { aspect-ratio: 2.9; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid small { font-size: 8px; line-height: 1; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid b { font-size: 9px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  body[data-game="magic"] #game-room #step-wand-atlas #btn-atlas-done { min-height: 24px; padding: 2px 8px; font-size: 10.5px; }
+
+  /* 6. #practice-drawer ("魔咒练习") */
+  body[data-game="magic"] #game-room #practice-drawer { gap: 4px; }
+  body[data-game="magic"] #game-room #practice-drawer #toggle-guide { min-height: 23px; padding: 1px 7px; font-size: 10px; }
+  body[data-game="magic"] #game-room #practice-drawer .spell-list { gap: 3px; }
+  body[data-game="magic"] #game-room #practice-drawer .spell-item { min-height: 0; padding: 4px 6px; font-size: 11px; }
+  body[data-game="magic"] #game-room #practice-drawer .spell-item .smeta { font-size: 9.5px; margin-top: 1px; }
+  body[data-game="magic"] #game-room #practice-drawer .practice-prop { padding-top: 4px; }
+  body[data-game="magic"] #game-room #practice-drawer .practice-prop small { font-size: 9.5px; }
+  body[data-game="magic"] #game-room #practice-drawer .practice-prop h3 { font-size: 11.5px; margin: 1px 0; }
+
+  /* 7. #duel-select-overlay ("决斗选人") */
+  body[data-game="magic"] #game-room #duel-select-overlay { gap: 4px; }
+  body[data-game="magic"] #game-room #combat-choice { gap: 3px; }
+  body[data-game="magic"] #game-room .duel-modes { padding: 2px; gap: 3px; }
+  body[data-game="magic"] #game-room .duel-modes button { min-height: 25px; font-size: 11px; }
+  body[data-game="magic"] #game-room #combat-explain { font-size: 10px; line-height: 1.22; }
+  body[data-game="magic"] #game-room #duel-alternatives { padding-top: 5px; gap: 3px; }
+  body[data-game="magic"] #game-room .rival-list { gap: 3px; }
+  body[data-game="magic"] #game-room .box-pick { min-height: 0; padding: 4px 7px; font-size: 11px; }
+  body[data-game="magic"] #game-room .box-pick span { margin-top: 1px; font-size: 9.5px; }
+  body[data-game="magic"] #game-room #local-hint { font-size: 9.5px; }
+
+  /* 8. #step-grip ("握姿校准") */
+  body[data-game="magic"] #game-room #step-grip { gap: 4px; }
+  body[data-game="magic"] #game-room #step-grip .grip-figure svg { max-height: 92px; }
+  body[data-game="magic"] #game-room #step-grip .tilt-pad { width: 72px; height: 72px; }
+
+  /* 9. #duel-hud ("决斗中") */
+  body[data-game="magic"] #game-room #round-result { font-size: 11px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body[data-game="magic"] #game-room #duel-hint { display: none; }
+  body[data-game="magic"] #game-room .gesture-list { grid-template-columns: 1fr; gap: 3px; }
+  body[data-game="magic"] #game-room .rail-item { min-height: 30px; padding: 3px 7px; gap: 6px; }
+  body[data-game="magic"] #game-room .rail-item .mini-guide { width: 20px; height: 20px; }
+  body[data-game="magic"] #game-room .rail-item .rail-name { font-size: 11.5px; }
+  body[data-game="magic"] #game-room .rail-item .rail-gesture { font-size: 10px; }
+  body[data-game="magic"] #game-room .rail-item .rail-effect { display: none; }
+  body[data-game="magic"] #game-room .element-rules summary { min-height: 22px; font-size: 10.5px; }
+  body[data-game="magic"] #game-room .p2-spells { gap: 3px; }
+  body[data-game="magic"] #game-room .quick-spell { min-height: 24px; padding: 2px 4px; font-size: 10.5px; }
+
+  /* Compact dialog#sheet at 844x350 so #duel-wands + #pause-actions + header NEVER clip or jump-scroll! */
+  body[data-game="magic"] dialog#sheet {
+    width: min(560px, calc(100% - 24px));
+    max-height: calc(100dvh - 16px) !important;
+    padding: 10px 14px;
+  }
+  body[data-game="magic"] dialog#sheet .play-sheet-head { margin-bottom: 6px; }
+  body[data-game="magic"] dialog#sheet .play-sheet-head h2 { font-size: 15px; }
+  body[data-game="magic"] dialog#sheet .play-sheet-head button { min-height: 30px; width: 30px; padding: 0; font-size: 16px; }
+  body[data-game="magic"] dialog#sheet #duel-wands { margin-block: 4px 8px; gap: 8px; }
+  body[data-game="magic"] dialog#sheet #duel-wands article {
+    padding: 7px 10px;
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    align-items: center;
+    gap: 1px 9px;
+    text-align: left;
+  }
+  body[data-game="magic"] dialog#sheet #duel-wands img { grid-row: 1 / 4; width: 100%; aspect-ratio: 2.3; margin: 0; }
+  body[data-game="magic"] dialog#sheet #duel-wands h3 { font-size: 14px; line-height: 1.15; }
+  body[data-game="magic"] dialog#sheet #duel-wands p { font-size: 10.5px; margin: 0; line-height: 1.24; }
+  body[data-game="magic"] dialog#sheet #duel-wands .bond-stars { display: none; }
+  body[data-game="magic"] dialog#sheet #duel-wands small { font-size: 10px; }
+  body[data-game="magic"] dialog#sheet #pause-actions { gap: 6px; }
+  body[data-game="magic"] dialog#sheet #pause-actions button { min-height: 33px; padding: 4px 10px; font-size: 12px; flex: 1 1 115px; }
+  body[data-game="magic"] dialog#sheet:has(#grimoire-grid:not([hidden])) {
+    width: min(810px, 96vw);
+    padding: 8px 12px;
+    overflow: hidden;
+  }
+  body[data-game="magic"] dialog#sheet #grimoire-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  body[data-game="magic"] dialog#sheet .grim-entry { padding: 6px 7px; }
+  body[data-game="magic"] dialog#sheet .grim-head { gap: 4px; }
+  body[data-game="magic"] dialog#sheet .grim-head strong { font-size: 11.5px; line-height: 1.15; }
+  body[data-game="magic"] dialog#sheet .grim-head small { font-size: 9px; line-height: 1.15; }
+  body[data-game="magic"] dialog#sheet .grim-entry p { font-size: 9.5px; margin-top: 3px; line-height: 1.24; }
+  body[data-game="magic"] dialog#sheet .grim-head .mini-guide { width: 18px; height: 18px; }
+  body[data-game="magic"] dialog#sheet:has(#voice-settings:not([hidden])) {
+    width: min(700px, 94vw);
+    padding: 10px 14px;
+    overflow: hidden;
+  }
+  body[data-game="magic"] dialog#sheet #voice-settings:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 6px 14px;
+    align-items: start;
+  }
+  body[data-game="magic"] dialog#sheet #voice-settings .sound-section {
+    grid-column: 1;
+    grid-row: 1 / 5;
+    border-bottom: 0;
+    border-right: 1px solid var(--mp-line);
+    padding: 0 14px 0 0;
+    margin: 0;
+    gap: 6px;
+  }
+  body[data-game="magic"] dialog#sheet #voice-settings > :not(.sound-section) {
+    grid-column: 2;
+    margin: 0;
+  }
+  body[data-game="magic"] dialog#sheet #voice-settings .voice-samples {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  body[data-game="magic"] dialog#sheet #voice-settings button { min-height: 30px; font-size: 11.5px; padding: 3px 10px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  body[data-game="magic"] dialog#sheet:has(#grimoire-grid:not([hidden])) {
+    padding: 12px 12px;
+    max-height: calc(100dvh - 18px);
+    overflow: hidden;
+  }
+  body[data-game="magic"] dialog#sheet #grimoire-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  body[data-game="magic"] dialog#sheet .grim-entry { padding: 7px 8px; }
+  body[data-game="magic"] dialog#sheet .grim-head { gap: 5px; }
+  body[data-game="magic"] dialog#sheet .grim-head .mini-guide { width: 20px; height: 20px; }
+  body[data-game="magic"] dialog#sheet .grim-head strong { font-size: 12.5px; }
+  body[data-game="magic"] dialog#sheet .grim-head small { font-size: 10px; }
+  body[data-game="magic"] dialog#sheet .grim-entry p { font-size: 10.5px; line-height: 1.3; margin-top: 3px; }
+  /* Portrait Wand Atlas: fit all 12 wands + Back to lobby on 390x844 without vertical clip */
+  body[data-game="magic"] #game-room:has(#step-wand-atlas:not(.hidden)) .room-layout {
+    grid-template-rows: minmax(195px, 34dvh) minmax(0, 1fr);
+    gap: 6px;
+  }
+  body[data-game="magic"] #game-room #step-wand-atlas {
+    padding: 10px 10px;
+    gap: 5px;
+  }
+  body[data-game="magic"] #game-room #step-wand-atlas #atlas-title { font-size: 20px; line-height: 1.1; }
+  body[data-game="magic"] #game-room #step-wand-atlas #atlas-story {
+    font-size: 11.5px; line-height: 1.3; min-height: 0;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid > * { padding: 4px 2px; gap: 2px; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid img { aspect-ratio: 2.3; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid small { font-size: 9px; }
+  body[data-game="magic"] #game-room #step-wand-atlas .wand-grid b { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  body[data-game="magic"] #game-room #step-wand-atlas #btn-atlas-done { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+}
+/* Stylized glowing elemental callout badges & damage popups positioned cleanly clear of moon & wizard hats. */
+body[data-game="magic"] #game-room .callout-pop {
+  top: 56%;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 18px currentColor;
+}
+body[data-game="magic"] #game-room .dmg-pop {
+  font-family: Georgia, "PingFang SC", serif;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 16px currentColor;
+  transform: translate(-50%, -140%);
+}

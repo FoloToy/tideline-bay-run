@@ -61,9 +61,9 @@ window.makeHeadland=function(scene){
         float rock=cliffNoise(p*.84+gullies*3.)*.45+cliffNoise(p*1.6)*.3+cliffNoise(p*4.)*.25;
         float forest=smoothstep(.33,.66,rock+.21*gullies-.095);
         float along=smoothstep(0.,12.,cliff.y);
-        diffuseColor.rgb*=.62+.5*rock+.21*gullies;
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.36,.88,.64),forest*along);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.62,.75),.34*(1.-along)+.16*smoothstep(175.,390.,-cliff.z));
+        diffuseColor.rgb*=.64+.44*rock+.18*gullies;
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.38,.52,.36),forest*along);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.69,.80),.42*(1.-along)+.32*smoothstep(130.,360.,-cliff.z));
       }
     `);
   };
