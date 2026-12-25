@@ -4,7 +4,7 @@
 class FishingHands{
  constructor(scene,camera){
   this.camera=camera;this.canvas=document.createElement('canvas');this.canvas.id='human-hands';this.canvas.setAttribute('aria-hidden','true');document.getElementById('lake').insertAdjacentElement('afterend',this.canvas);
-  this.displayCtx=this.canvas.getContext('2d');this.mask=document.createElement('canvas');this.ctx=this.mask.getContext('2d');
+  this.displayCtx=this.canvas.getContext('2d');this.ctx=this.displayCtx;
   this.armBuffer=document.createElement('canvas');this.armContext=this.armBuffer.getContext('2d');
   const assets=window.LAKESIDE_ASSETS || {};
   this.skins={
@@ -13,7 +13,7 @@ class FishingHands{
   };
   this.plates=new Map();
   this.ready=this.setSkin('gloves');
-  this.resize=()=>{const dpr=Math.min(devicePixelRatio||1,1.5);for(const canvas of [this.canvas,this.mask]){canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}for(const c of [this.ctx,this.displayCtx])c.setTransform(dpr,0,0,dpr,0,0);};
+  this.resize=()=>{const dpr=Math.min(devicePixelRatio||1,1.5);this.canvas.width=Math.round(innerWidth*dpr);this.canvas.height=Math.round(innerHeight*dpr);this.ctx.setTransform(dpr,0,0,dpr,0,0);};
   addEventListener('resize',this.resize);this.resize();this.anchors={};this.cropEdges={};
  }
  async setSkin(skin){
@@ -166,8 +166,6 @@ class FishingHands{
   this.anchors={right,left};
  }
  compose(){
-  this.displayCtx.clearRect(0,0,innerWidth,innerHeight);
-  this.displayCtx.drawImage(this.mask,0,0,innerWidth,innerHeight);
  }
 }
 window.FishingHands=FishingHands;

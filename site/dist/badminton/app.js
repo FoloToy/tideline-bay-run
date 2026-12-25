@@ -4,12 +4,17 @@
   const $ = id => document.getElementById(id);
   const sheet = $("sheet"), content = $("sheet-content");
   const keys = new Set();
-  function updateText(id,value) {
+  const rawText = new WeakMap();
+  function updateText(id, value) {
     const node = $(id), text = String(value);
-    if (node.textContent !== text) node.textContent = text;
+    if (!node) return;
+    if (rawText.get(node) !== text) {
+      rawText.set(node, text);
+      node.textContent = text;
+    }
   }
   let level = "shore", match, arena, active = false, paused = false, sound = true;
-  let raf=0,previous=0,lastPaint=0,accumulator=0,toast="",toastUntil=0;
+  let raf=0,lobbyRaf=0,lobbyLast=0,previous=0,lastPaint=0,accumulator=0,toast="",toastUntil=0;
   let audio,duel=false;
   const feedback=[];
   const relay=window.TidelineRelay;
@@ -132,7 +137,9 @@
   }
   const pads=slots.map(i=>remote ? new RemotePad(i) : new CourtPad(i,onPadState,onPadStroke,
     id=>pads.some((pad,side)=>side!==i && pad.device?.id===id)));
-  const canPlay=()=>pads.slice(0,count).every(p=>p.ready);
+  let soloTrial=false;
+  const padsReady=()=>pads.slice(0,count).every(p=>p.ready);
+  const canPlay=()=>padsReady() || (!duel && soloTrial);
   function playerName(side){
     if(count>2)return side===0?"P1 / P3":count===4?"P2 / P4":"P2 / 电脑";
     return duel?"P"+(side+1):side?"电脑":"你";
@@ -242,20 +249,21 @@
     }
     $("play").disabled=host;
     const connected=pads.slice(0,needed).filter(p=>p.ready).length;
-    updateText("input-status",canPlay()? (needed+" 只手柄已就绪") : "已就绪 "+connected+" / "+needed);
+    updateText("input-status",padsReady()? (needed+" 只手柄已就绪") : "已就绪 "+connected+" / "+needed);
     const linking=pads.slice(0,needed).some(p=>p.phase==="connecting"),jump=$("setup-jump");
-    jump.dataset.phase=canPlay()?"paired":linking?"connecting":"idle";
-    const jumpText=jump.querySelector("span"),jumpLabel=canPlay()?"手柄已连接":linking?"正在连接":"连接手柄";
+    jump.dataset.phase=padsReady()?"paired":linking?"connecting":"idle";
+    const jumpText=jump.querySelector("span"),jumpLabel=padsReady()?"手柄已连接":linking?"正在连接":"连接手柄";
     if(jumpText.textContent!==jumpLabel)jumpText.textContent=jumpLabel;
     if($("resume"))$("resume").disabled=!canPlay();
     if($("relink")) {
       const missing=pads.slice(0,needed).find(p=>!p.ready);
-      $("relink").hidden=!missing || remote;
+      $("relink").hidden=!missing || remote || (!duel && soloTrial);
       if(missing) $("relink").textContent=missing.phase==="connecting"?"正在配对…":"连接 P"+(missing.slot+1);
       if($("relink").classList.contains("pad-choice")){menuIndex=Math.min(menuIndex,menuButtons().length-1);markMenu();}
     }
   }
   function onPadState(pad) {
+    if(pad.ready && !duel && soloTrial) soloTrial=false;
     if(!active && !host && !remote && pad.ready && PassportPad.zone){
       let n=0;
       while(n<pads.length && pads[n].ready && MotionPadAccess.device(n))n++;
@@ -350,6 +358,7 @@
     const desc=remote?"请在 Mac 蓝牙页选择对应的手柄。":waiting || (p.message && p.message!=="待配对" && p.message!=="已返回专区")?p.message:"给 P"+(id+1)+" 分配一只独立的 AI Passport。手柄首页进入「体感手柄」，再在蓝牙列表里选择手柄屏幕上的 Passport-XXXX。";
     const actions=[];
     if(!remote&&!waiting)actions.push(["连接 P"+(id+1)+" 手柄","connect",()=>p.pair()]);
+    if(!duel&&!remote)actions.push(["触屏 / 键鼠试玩","play",()=>{soloTrial=true;start();}]);
     actions.push(["返回球场首页","home",()=>closeSheet()]);
     menu("pair",id,"连接 P"+(id+1)+" 手柄",desc,actions);
     window.CalibrationVoice?.stop();
@@ -533,13 +542,47 @@
     if (active && match.phase === "over") lobby();
     else if (paused) resume(); else closeSheet();
   });
+  function ensureArena() {
+    if (arena || host) return arena;
+    try {
+      arena = createArena($("world"));
+      document.body.classList.add("court-live");
+      arena.resize();
+    } catch (e) {
+      console.error(e);
+      arena = null;
+    }
+    return arena;
+  }
+  function stopLobbyRender() {
+    if (lobbyRaf) { gameClock.cancelAnimationFrame(lobbyRaf); lobbyRaf = 0; }
+  }
+  function startLobbyRender() {
+    if (active || host || document.hidden || lobbyRaf) return;
+    if (!ensureArena()) return;
+    lobbyLast = performance.now();
+    const tick = (now) => {
+      lobbyRaf = 0;
+      if (active || host || document.hidden) return;
+      const dt = Math.max(0.001, Math.min(0.05, (now - lobbyLast) / 1000));
+      lobbyLast = now;
+      if (!sheet.open && !window.MotionLessons?.open) {
+        arena.renderLobby?.({ count, level }, dt);
+      }
+      lobbyRaf = gameClock.requestAnimationFrame(tick);
+    };
+    lobbyRaf = gameClock.requestAnimationFrame(tick);
+  }
   function lobby() {
-    gameClock.cancelAnimationFrame(raf); raf=0; active = false; paused = false; keys.clear();
+    gameClock.cancelAnimationFrame(raf); raf=0; active = false; paused = false; soloTrial = false; keys.clear();
     if (sheet.open) closeSheet(); syncScreens(); $("court").hidden = true; $("lobby").hidden = false; $("play").focus();
+    startLobbyRender();
   }
   function start() {
     if(host)return;
     if(!canPlay()){showPair(pads.slice(0,count).findIndex(p=>!p.ready));return;}
+    if(padsReady())soloTrial=false;
+    stopLobbyRender();
     $("court").classList.toggle("duel",duel); $("split-hud").hidden=!duel;
     const split=$("split-hud");split.classList.toggle("grid",count>2);split.replaceChildren();
     for(let i=0;i<(count===3?4:count);i++){
@@ -551,14 +594,12 @@
     window.MotionGames?.recordPlay?.();
     updateText("near-label",playerName(0)); updateText("far-label",playerName(1)); active = true; paused = false; toast = ""; toastUntil = 0;feedback.length=0;
     $("lobby").hidden = true; $("court").hidden = false;
-    try {
-      if (!arena) arena = createArena($("world"));
-      arena.resize();
-    } catch (e) {
-      console.error(e); lobby();
+    if (!ensureArena()) {
+      lobby();
       modal("<h2>无法启动 3D 球场</h2><p>请使用支持 WebGL 的浏览器，并在浏览器设置中启用图形加速，然后重新打开游戏。</p>");
       return;
     }
+    arena.resize();
     accumulator=0; lastPaint=previous=performance.now(); gameClock.cancelAnimationFrame(raf); raf=gameClock.requestAnimationFrame(frame);
     $("pause").focus({preventScroll:true});
   }
@@ -593,19 +634,19 @@
     $("again").onclick=start; $("exit").onclick=lobby;matchMenu({again:"again",exit:"home"});
   }
   function hud() {
+    document.body.classList.toggle("pad-on", pads.some(p => p.ready));
     updateText("you",match.score[0]); updateText("cpu",match.score[1]);
     updateText("rally",match.rally ? "本回合  "+match.rally+" 拍" : (duel?"双人对战":labels[level])+" · 先到 7 分");
     let cue="准备接球", tip="人物会自动移动到来球附近";
     if (match.phase==="serve") {
       cue=(count>2?slotName(match.serverId):playerName(match.server))+"发球";
-      tip=duel ? (match.server?"远场":"近场")+"轻挥手柄发球" : match.server ? "留意对面的发球方向" : "挥动手柄、按空格或点「挥拍」";
+      tip=duel ? (match.server?"远场":"近场")+"轻挥手柄发球" : match.server ? "留意对面的发球方向" : "挥手柄、点击/滑动球场或按空格挥拍";
     } else if (match.phase==="point" || match.phase==="over") {
       cue=playerName(match.server)+"得分"; tip=match.reason+" · 得分方发下一球";
     } else if(match.phase==="net"){cue="羽球触网";tip=slotName(match.flight.hitter)+"的回球落向本方场地";
     } else if (match.ready || match.cue(match.receiver)) { cue=(duel ? playerName(1-match.flight.side)+" · " : "")+"现在挥拍"; tip="瞄准对方空当"; }
     else if (duel) { cue=playerName(1-match.flight.side)+" 准备接球"; tip=match.flight.side ? "来球飞向近场" : "来球飞向远场"; }
     else if (match.flight?.side===0) { cue="对手接球中"; tip="准备下一拍"; }
-    if(!duel && stats[0].speed && match.phase==="flight")tip+=" · 上拍 "+stats[0].speed+" °/s";
     updateText("cue",cue); updateText("tip",tip);
     if(duel)for(const side of slots.slice(0,count)){
       drawFeedback(side);
@@ -656,9 +697,67 @@
   }
   $("play").onclick=start; $("pause").onclick=() => pause();
   $("sound").onclick=() => { sound=!sound; if(!sound)window.CalibrationVoice?.stop(); $("sound").textContent="音效 "+(sound?"开":"关"); $("sound").setAttribute("aria-pressed",sound); enableAudio(); };
+  const blockCopy = el => {
+    if (!el) return;
+    el.oncontextmenu = el.onselectstart = el.ondragstart = e => { e.preventDefault(); return false; };
+  };
+  blockCopy($("court"));
   document.querySelectorAll("[data-shot]").forEach(b => {
-    b.onclick=() => stroke(b.dataset.shot==="hit"?.76:.58, b.dataset.shot==="left"?-1:b.dataset.shot==="right"?1:0);
+    blockCopy(b);
+    b.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
+    b.onpointerdown = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      enableAudio();
+      b.classList.add("pressed");
+      stroke(b.dataset.shot==="hit"?.76:.62, b.dataset.shot==="left"?-1:b.dataset.shot==="right"?1:0);
+    };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => b.classList.remove("pressed");
   });
+  let courtDrag = null;
+  let lastWheelSwing = 0;
+  $("court").addEventListener("pointerdown", e => {
+    if (!active || paused || sheet.open || duel) return;
+    if (e.target?.closest?.("button, a, dialog")) return;
+    if (e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    enableAudio();
+    courtDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), button: e.button };
+  });
+  $("court").addEventListener("pointerup", e => {
+    if (!courtDrag || e.pointerId !== courtDrag.id) return;
+    const d = courtDrag;
+    courtDrag = null;
+    if (!active || paused || sheet.open || duel) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, dist = Math.hypot(dx, dy);
+    const dt = Math.max(16, performance.now() - d.t);
+    const rect = $("court").getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const zoneDir = relX < 0.34 ? -1 : relX > 0.66 ? 1 : 0;
+    if (d.button === 2 || e.shiftKey) { stroke(0.94, zoneDir); return; }
+    if (dist >= 22) {
+      const dir = dx < -22 ? -1 : dx > 22 ? 1 : 0;
+      if (dy > 26 && Math.abs(dy) > Math.abs(dx) * 0.7) { stroke(0.28, dir); return; }
+      const speedPower = Math.max(0.58, Math.min(0.95, 0.54 + (dist / dt) * 0.34));
+      stroke(speedPower, dir);
+      return;
+    }
+    stroke(0.68, zoneDir);
+  });
+  $("court").addEventListener("pointercancel", () => { courtDrag = null; });
+  $("court").addEventListener("wheel", e => {
+    if (!active || paused || sheet.open || duel) return;
+    const mag = Math.hypot(e.deltaX, e.deltaY);
+    if (mag < 16) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelSwing < 260) return;
+    lastWheelSwing = now;
+    enableAudio();
+    const dir = e.deltaX < -14 ? -1 : e.deltaX > 14 ? 1 : 0;
+    const power = e.deltaY < -18 ? 0.30 : e.deltaY > 42 ? 0.92 : 0.70;
+    stroke(power, dir);
+  }, { passive: false });
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.hidden ||
         e.target?.isContentEditable || e.target?.closest?.("input, textarea, select")) return;
@@ -671,22 +770,29 @@
     if (!active || sheet.open) return;
     keys.add(e.code);
     if (e.code==="Escape" || e.code==="KeyP") { e.preventDefault(); pause(); return; }
-    if (["Space","ArrowLeft","ArrowRight","ArrowDown","ArrowUp"].includes(e.code)) e.preventDefault();
-    if (e.repeat || e.code!=="Space") return;
+    if (["Space","Enter","ArrowLeft","ArrowRight","ArrowDown","ArrowUp","KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","KeyJ","KeyK"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
     const direction=Number(keys.has("ArrowRight")||keys.has("KeyD"))-Number(keys.has("ArrowLeft")||keys.has("KeyA"));
-    stroke(e.shiftKey?.94:keys.has("ArrowDown")?.26:.60,direction);
+    if (e.code==="KeyQ") { stroke(e.shiftKey?.92:.66, -1); return; }
+    if (e.code==="KeyE") { stroke(e.shiftKey?.92:.66, 1); return; }
+    if (e.code==="KeyK" || e.code==="KeyJ") { stroke(.94, direction); return; }
+    if (["Space","Enter","ArrowUp","KeyW"].includes(e.code)) {
+      stroke(e.shiftKey?.94:(keys.has("ArrowDown")||keys.has("KeyS"))?.26:.64, direction);
+    }
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
   window.addEventListener("blur",()=>keys.clear());
-  window.addEventListener("resize",()=>{if(active && arena) arena.resize();});
+  window.addEventListener("resize",()=>{if(arena) arena.resize();});
   document.addEventListener("visibilitychange",()=> {
-    if(document.hidden) { keys.clear(); if(active && !paused) pause(); }
+    if(document.hidden) { keys.clear(); stopLobbyRender(); if(active && !paused) pause(); }
+    else if (!active) startLobbyRender();
   });
 
   window.MotionRuntime?.manage({
-    pause(){keys.clear();},
-    resume(){previous=lastPaint=performance.now();accumulator=0;},
-    exit(){active=false;paused=true;keys.clear();gameClock.closeAudio(audio);arena?.dispose();arena=null;}
+    pause(){keys.clear(); stopLobbyRender();},
+    resume(){previous=lastPaint=performance.now();accumulator=0; if(!active) startLobbyRender();},
+    exit(){active=false;paused=true;keys.clear();stopLobbyRender();gameClock.closeAudio(audio);arena?.dispose();arena=null;document.body.classList.remove("court-live");}
   });
   window.addEventListener("pagehide",()=>pads.forEach(p=>{if(p.device)p.close();}));
+  if (!host) gameClock.requestAnimationFrame(() => startLobbyRender());
 })();

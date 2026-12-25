@@ -454,6 +454,8 @@
     "等待重连": "Reconnecting",
     "添加手柄": "Add a controller",
     "键盘 / 触屏加入": "Join with keyboard or touch",
+    "触屏 / 键鼠试玩": "Play by touch / keyboard",
+    "键鼠 / 触屏试玩": "Play by touch / keyboard",
     "等待车手加入": "Waiting for drivers",
     "退出键盘席": "Leave seat",
     "离开席位": "Leave seat",
@@ -709,6 +711,9 @@
       .replace(/^手柄连接中断，正在自动重连（第\s*(\d+)\s*次）…$/, "Connection lost, reconnecting (#$1)…")
       .replace(/^正在重连（第\s*(\d+)\s*次）…$/, "Reconnecting (#$1)…")
       .replace(/^练习完成！最快一拍约\s*([\d.]+)\s*km\/h。可以开始比赛了。$/, "Drill complete! Fastest swing ~$1 km/h — ready for a match.")
+      .replace(/^(P\d+(?:\s*\/\s*(?:P\d+|电脑))?)发球$/, (_, who) => who.replace(/电脑/g, "CPU") + " serves")
+      .replace(/^(P\d+(?:\s*\/\s*(?:P\d+|电脑))?)得分$/, (_, who) => "Point to " + who.replace(/电脑/g, "CPU"))
+      .replace(/^(P\d+(?:\s*\/\s*(?:P\d+|电脑))?)赢下了本场$/, (_, who) => who.replace(/电脑/g, "CPU") + " won the match")
       .replace(/^(.+?)\s*的回球落向本方场地$/, "$1's return landed on your court")
       .replace(/^(.+?)\s*准备接球$/, "$1 get ready")
       .replace(/^(.+?)\s*的手柄$/, "$1's Controller")

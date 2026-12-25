@@ -34,6 +34,7 @@
   let renderReelPose=null, previewStart=0, previewStop=-Infinity, previewBase=0;
   let demoSince=0, drawRodPose=null, drawRodSide=null;
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isTouchScreen=window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   function demoTurns(now) { return reducedMotion?0:(now-demoSince)/1200; }
   function drawReelPreview(now) {
     if (!$('setup').open || $('rod-demo').dataset.clip!=='wind' || !renderReelPose) return;
@@ -230,7 +231,7 @@
     game.paused = false; $('paused').hidden = true; lastTime = performance.now();
   }
   function syncInputPose(){swing.reset();lastStrikeSerial=motion.rod.strikeSerial;game.lastInputLift=motionMode()?motion.rod.rawLift:keys.has('Space')?.76:.02;}
-  const MODE_LABEL = { keyboard: '键鼠试玩', single: '单卡体感', dual: '双卡体感' };
+  const MODE_LABEL = { keyboard: T('触屏 / 键鼠', 'Touch / Keyboard'), single: T('单卡体感', 'One Pad'), dual: T('双卡体感', 'Two Pads') };
   function setMode(next, keepRod = false) {
     if(!MODE_LABEL[next])return;
     castHold=null;
@@ -478,7 +479,8 @@
     const fight = game.phase === 'fight', g = game;
     if (role === 'reel') {
       if (!motion.reel.recent(now)) return [T('转轮', 'REEL'), T('等待数据', 'WAITING'), ''];
-      return [T('转轮', 'REEL'), motion.reel.rate.toFixed(1) + T(' 圈/秒', ' TURN/S'), fight ? T('张力 ', 'TENSION ') + Math.round(g.tension * 20) * 5 + '%' : T('摇轮就绪', 'READY')];
+      const bucketed = (Math.round(motion.reel.rate * 2) / 2).toFixed(1);
+      return [T('转轮', 'REEL'), bucketed + T(' 圈/秒', ' TURN/S'), fight ? T('张力 ', 'TENSION ') + Math.round(g.tension * 10) * 10 + '%' : T('摇轮就绪', 'READY')];
     }
     if (!motion.rod.recent(now)) return [T('鱼竿','ROD'),T('等待数据','WAITING'),''];
     if ($('setup').open) return $('tuning').hidden ?
@@ -511,7 +513,10 @@
     }
   }
   function updatePads(now) {
-    if (now - lcdTime < 500) return;
+    // Throttle routine numeric LCD refreshes during active dual-pad fights so GATT
+    // writeValueWithResponse traffic never stalls 25 Hz Windows BLE notifications.
+    const interval = ['fight', 'retrieving'].includes(game.phase) && needsReel() ? 1100 : 650;
+    if (now - lcdTime < interval) return;
     lcdTime = now;
     for (const role of ['rod', 'reel']) if (linked(role) && (role === 'rod' || needsReel())) pads[role].display(padLines(role, now));
   }
@@ -604,7 +609,7 @@
   function openSetup() {
     if (!['ready', 'caught', 'lost'].includes(game.phase)) paused('调整装备后，点击继续。');
     renderSetup(performance.now());
-    if (!$('setup').open) $('setup').showModal();
+    if (!$('setup').open) { $('setup').showModal(); document.activeElement?.blur?.(); }
   }
   $('settings').onclick = openSetup;
   $('setup').addEventListener('close',()=>{stopPractice();toggleTuning(false);mixer.stopDragPreview();});
@@ -622,6 +627,7 @@
     armAudio(); $('setup').close();
   }
   $('start').onclick = startFishing;
+  if ($('touch-start')) $('touch-start').onclick = () => { setMode('keyboard'); saveBindings(); startFishing(); };
   function performCast(power=null, thrown=false) {
     if (!canPlay()) { openSetup(); message(needsReel() ? T('先连接两台手柄。','Connect both controllers first.') : T('先连接手柄。','Connect the controller first.')); return; }
     if (game.cast(power)) { game.thrown = thrown; syncInputPose(); window.MotionGames?.recordPlay?.(); armAudio(); }
@@ -634,9 +640,79 @@
   }
   function releaseCast(source,now=performance.now()){
     if(castHold?.source!==source)return;
-    const power=castCharge(now);castHold=null;
+    let power=castCharge(now);castHold=null;
+    if(source==='pointer'&&power<0.22)power=Math.max(0.55,power);
     if(!game.paused&&canPlay()&&!$('setup').open&&!$('fish-catalog').open&&!$('locations').open)performCast(power);
   }
+  let pointerLift = false, pointerReel = false, pointerLean = 0, tapStrikeUntil = 0, lakeDrag = null, rightReel = false, screenStrikeSeq = 0, lastScreenStrikeSeq = 0;
+  function clearPointerInput() {
+    pointerLift = false; pointerReel = false; pointerLean = 0; tapStrikeUntil = 0; lakeDrag = null; rightReel = false;
+    for (const id of ['touch-left', 'touch-lift', 'touch-reel', 'touch-right']) $(id)?.classList.remove('pressed');
+  }
+  const blockCopy = el => {
+    if (!el) return;
+    el.oncontextmenu = el.onselectstart = el.ondragstart = e => { e.preventDefault(); return false; };
+  };
+  for (const id of ['lake', 'cast', 'pause', 'drag-down', 'drag-up', 'touch-left', 'touch-lift', 'touch-reel', 'touch-right']) blockCopy($(id));
+  for (const id of ['cast', 'touch-left', 'touch-lift', 'touch-reel', 'touch-right']) {
+    $(id)?.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  }
+  const bindHold = (id, onDown, onUp) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { el.setPointerCapture(e.pointerId); } catch {}
+      el.classList.add('pressed');
+      armAudio();
+      onDown();
+    });
+    const end = () => { el.classList.remove('pressed'); onUp(); };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+  };
+  bindHold('touch-lift', () => { pointerLift = true; screenStrikeSeq++; }, () => { pointerLift = false; });
+  bindHold('touch-reel', () => { pointerReel = true; }, () => { pointerReel = false; });
+  bindHold('touch-left', () => { pointerLean = -0.88; }, () => { if (pointerLean < 0) pointerLean = 0; });
+  bindHold('touch-right', () => { pointerLean = 0.88; }, () => { if (pointerLean > 0) pointerLean = 0; });
+  const canWaterPointer = () => !game.paused && !$('setup').open && !$('fish-catalog').open && !$('locations').open;
+  $('lake').addEventListener('pointerdown', e => {
+    if (!canWaterPointer()) return;
+    if (e.button === 2) { e.preventDefault(); rightReel = true; armAudio(); return; }
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try { $('lake').setPointerCapture(e.pointerId); } catch {}
+    armAudio();
+    if (['ready', 'caught', 'lost'].includes(game.phase)) {
+      beginCast('pointer');
+      return;
+    }
+    lakeDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lift: 0, lean: 0, moved: false };
+  });
+  $('lake').addEventListener('pointermove', e => {
+    if (!lakeDrag || e.pointerId !== lakeDrag.id) return;
+    const dx = e.clientX - lakeDrag.x, dy = lakeDrag.y - e.clientY;
+    if (Math.hypot(dx, dy) > 12) lakeDrag.moved = true;
+    lakeDrag.lift = clamp((dy - 14) / 110, 0, 0.92);
+    lakeDrag.lean = Math.abs(dx) > 16 ? clamp(dx / 110, -0.95, 0.95) : 0;
+  });
+  const endLakeDrag = e => {
+    if (e.button === 2) rightReel = false;
+    if (castHold?.source === 'pointer') { lastPointerCast = performance.now(); releaseCast('pointer'); }
+    if (!lakeDrag || e.pointerId !== lakeDrag.id) return;
+    const d = lakeDrag;
+    lakeDrag = null;
+    if (!canWaterPointer()) return;
+    if (!d.moved && performance.now() - d.t < 300) {
+      tapStrikeUntil = performance.now() + 480;
+      screenStrikeSeq++;
+    }
+  };
+  $('lake').addEventListener('pointerup', endLakeDrag);
+  $('lake').addEventListener('pointercancel', () => { rightReel = false; lakeDrag = null; castHold = null; });
   $('cast').onclick = () => {if(performance.now()-lastPointerCast>500)performCast();};
   $('cast').addEventListener('pointerdown',event=>{if(event.button!==0)return;event.preventDefault();$('cast').setPointerCapture(event.pointerId);beginCast('pointer');});
   $('cast').addEventListener('pointerup',event=>{event.preventDefault();lastPointerCast=performance.now();releaseCast('pointer');});
@@ -682,19 +758,24 @@
     if (code === 'KeyP' || code === 'Escape') { if (!event.repeat) game.paused ? resume() : paused('准备好后继续。'); return; }
     if ((code === 'BracketLeft' || code === 'Minus') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(-1); return; }
     if ((code === 'BracketRight' || code === 'Equal') && !event.repeat && !game.paused) { event.preventDefault(); stepDrag(1); return; }
-    if (mode !== 'keyboard') return;
-    if (['Space', 'KeyR', 'Enter', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    if (['Space', 'KeyR', 'Enter', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'KeyW', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(code)) {
       event.preventDefault(); keys.add(code);
+      if (['Space', 'ArrowUp', 'KeyW'].includes(code) && !event.repeat) screenStrikeSeq++;
       if (code === 'Enter' && !event.repeat) beginCast('keyboard');
     }
   });
   window.addEventListener('keyup', event => {keys.delete(event.code);if(event.code==='Enter')releaseCast('keyboard');});
   $('lake').addEventListener('wheel', event => {
-    if (mode === 'keyboard' && !$('setup').open && !$('fish-catalog').open && !$('locations').open && !game.paused) { event.preventDefault(); wheel = Math.min(3, wheel + Math.min(.5, Math.abs(event.deltaY) / 300)); }
+    if (!$('setup').open && !$('fish-catalog').open && !$('locations').open && !game.paused) {
+      event.preventDefault();
+      const mag = Math.hypot(event.deltaX, event.deltaY);
+      wheel = Math.min(3, wheel + Math.min(.55, mag / 260));
+    }
   }, { passive: false });
   window.addEventListener('blur', () => {
     if (window.MotionRuntime?.running === false) return;
     castHold=null;
+    clearPointerInput();
     keys.clear(); wheel = 0;
     if (!['ready', 'caught', 'lost'].includes(game.phase) && !$('setup').open) paused('窗口已失去焦点，点击继续。');
   });
@@ -744,6 +825,10 @@
     renderPad(now);
     $('start').hidden = !canPlay(now);
     $('start').textContent = midFish() ? T('继续钓鱼','Resume') : T('开始钓鱼','Start fishing');
+    if ($('touch-start')) {
+      $('touch-start').hidden = canPlay(now);
+      $('touch-start').textContent = midFish() ? T('触屏 / 键鼠继续','Continue by touch') : T('触屏 / 键鼠开钓','Play by touch / mouse');
+    }
     markMenu();
   }
   function renderUI(now) {
@@ -783,11 +868,11 @@
         lcdTime = -Infinity;
         $('bite-title').textContent = T('咬钩了！立即扬竿','Fish on! Strike now');
         $('hint').textContent = T('现在扬竿！','Strike now!');
-        $('subhint').textContent = motionMode() ? T('快速向上抬起 P1','Lift P1 quickly') : T('按空格扬竿','Press Space');
+        $('subhint').textContent = motionMode() ? T('快速向上抬起 P1','Lift P1 quickly') : T('点「扬竿」/ 轻点水面或按空格','Tap Strike, click water, or press Space');
       }
       if (game.phase === 'ready') {
-        $('hint').textContent = motionMode() ? T('向后带，再向前甩出鱼饵','Draw back and flick the bait forward') : T('按住回车蓄力，松开抛竿','Hold Enter, release to cast');
-        $('subhint').textContent = motionMode() ? T('也可以按住 P1 上键蓄力，松开抛竿','Or hold the top key and release to cast') : game.method==='lure'?T('轻按空格短抽，按 R 收线','Tap Space to twitch and hold R to reel'):game.biteAssist?T('看到咬钩提示后按空格','Press Space on the strike cue'):T('观察浮漂，判断时机按空格','Read the float and press Space to strike');
+        $('hint').textContent = motionMode() ? T('向后带，再向前甩出鱼饵','Draw back and flick the bait forward') : T('点击 / 长按抛竿或海面蓄力抛竿','Tap or hold Cast / water to cast');
+        $('subhint').textContent = motionMode() ? T('也可以按住 P1 上键蓄力，松开抛竿','Or hold the top key and release to cast') : game.method==='lure'?T('点「扬竿」抽饵，「收线」摇轮（键盘 空格 / R）','Tap Strike to twitch, hold Reel (or Space / R)'):game.biteAssist?T('咬钩时点「扬竿」、点海面或按空格','Tap Strike, tap water, or press Space on a bite'):T('观察浮漂，判断时机点「扬竿」或按空格','Read the float and tap Strike or Space');
       }
       $('fish-telemetry').hidden = game.phase !== 'fight';
       $('result').hidden = !['caught', 'lost'].includes(game.phase);
@@ -810,9 +895,15 @@
         $('latest-catch').classList.add('has-catch');
       }
     }
+    if ($('touch-rig')) {
+      const showRig = (mode === 'keyboard' || isTouchScreen) && !['ready', 'caught', 'lost'].includes(game.phase);
+      $('touch-rig').hidden = !showRig;
+      $('touch-left').hidden = $('touch-right').hidden = game.phase !== 'fight';
+      $('touch-lift').classList.toggle('pulse-strike', shown === 'bite');
+    }
     if (shown === 'bite') {
       const remaining = Math.max(0, game.biteWindow - game.phaseTime);
-      $('bite-action').textContent = (motionMode() ? T('抬起 P1','Lift P1') : T('按空格','Press Space')) + '  ·  ' + remaining.toFixed(1) + ' s';
+      $('bite-action').textContent = (motionMode() ? T('抬起 P1','Lift P1') : T('点扬竿 / 空格','Tap Strike / Space')) + '  ·  ' + remaining.toFixed(1) + ' s';
       $('bite-time').style.transform = 'scaleX(' + remaining/game.biteWindow + ')';
     }
     $('lift-bar').style.width = game.lift * 100 + '%'; $('lift-value').textContent = Math.round(4+game.lift * 76) + '°';
@@ -879,10 +970,10 @@
     if(!$('setup').open)renderPad(now);
   }
   window.MotionRuntime?.manage({
-    pause(){keys.clear();wheel=0;castHold=null;},
+    pause(){keys.clear();clearPointerInput();wheel=0;castHold=null;},
     resume(){lastTime=performance.now();},
     exit(){
-      game.paused=true;keys.clear();castHold=null;
+      game.paused=true;keys.clear();clearPointerInput();castHold=null;
       gameClock.closeAudio(mixer.context);
       scene.lens?.dispose();scene.renderer?.dispose();
     }
@@ -892,12 +983,21 @@
     let input = { lift: 0, reelRate: 0 };
     let waitingForFrames = false;
     if (!$('setup').open && !$('fish-catalog').open && !$('locations').open) {
+      const liftOn = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW') || pointerLift || now < tapStrikeUntil;
+      const dragLift = lakeDrag ? lakeDrag.lift : 0;
+      const keyLean = (keys.has('KeyD') || keys.has('ArrowRight') ? .85 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? .85 : 0);
+      const screenLean = keyLean || pointerLean || (lakeDrag ? lakeDrag.lean : 0);
+      const reelOn = keys.has('KeyR') || keys.has('KeyE') || keys.has('ShiftLeft') || keys.has('ShiftRight') || pointerReel || rightReel;
+      const screenLift = Math.max(liftOn ? .80 : 0, dragLift);
+      const screenReel = reelOn ? 1.48 : wheel;
+      const screenStrike = screenStrikeSeq !== lastScreenStrikeSeq;
+      lastScreenStrikeSeq = screenStrikeSeq;
+      const hasScreenInput = screenLift > 0.02 || Math.abs(screenLean) > 0.02 || screenReel > 0.02 || screenStrike;
       if (mode === 'keyboard') {
-        const lean = (keys.has('KeyD') || keys.has('ArrowRight') ? .85 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? .85 : 0);
-        input = { lift: keys.has('Space') ? .76 : .02, lean, reelRate: keys.has('KeyR') ? 1.4 : wheel };
+        input = { lift: Math.max(.02, screenLift), lean: screenLean, reelRate: screenReel, strikeLift: screenLift, strike: screenStrike };
       } else {
         const fresh = motion.rod.fresh(now) && (!needsReel() || motion.reel.fresh(now));
-        waitingForFrames = !fresh;
+        waitingForFrames = !fresh && !hasScreenInput;
         if (!fresh && !game.paused && !['ready','caught','lost'].includes(game.phase)) {
           const role = motion.rod.fresh(now) ? 'reel' : 'rod';
           if (motion[role].interrupted(now)) {
@@ -905,7 +1005,19 @@
             paused((role === 'rod' ? 'P1' : 'P2') + T(' 姿态数据暂停，请检查手柄。',' motion stopped. Check the controller.'));
           }
         }
-        input = { lift: fresh ? motion.rod.lift : 0, lean: fresh ? motion.rod.lean : 0, reelRate: fresh ? reelRate(now) : 0,strikeLift:fresh?motion.rod.rawLift:0,liftSpeed:fresh?motion.rod.liftVelocity:0,strike:fresh&&(motion.rod.strikeSerial||0)!==lastStrikeSerial };
+        const padLift = fresh ? motion.rod.lift : 0;
+        const padStrikeLift = fresh ? motion.rod.rawLift : 0;
+        const padLean = fresh ? motion.rod.lean : 0;
+        const padReel = fresh ? reelRate(now) : 0;
+        const padStrike = fresh && (motion.rod.strikeSerial||0)!==lastStrikeSerial;
+        input = {
+          lift: Math.max(padLift, screenLift),
+          lean: screenLean || padLean,
+          reelRate: Math.max(padReel, screenReel),
+          strikeLift: Math.max(padStrikeLift, screenLift),
+          liftSpeed: fresh ? motion.rod.liftVelocity : (screenStrike ? 3.2 : 0),
+          strike: padStrike || screenStrike
+        };
         lastStrikeSerial=motion.rod.strikeSerial||0;
       }
       // Do not advance the bite clock or synthesize a downward movement on a brief gap.
@@ -913,7 +1025,8 @@
     }
     wheel *= Math.exp(-dt * 6);
     const rodLive=motionMode() && motion.rod.fresh(now);
-    const livePreview=mode==='dual' ? motion.reel.fresh(now) : rodLive;
+    const reelSteady=mode==='dual' && motion.reel.ready && now-motion.reel.lastGood<550;
+    const livePreview=mode==='dual' ? (motion.reel.fresh(now) || reelSteady) : rodLive;
     const handRate=livePreview?(mode==='single'?reelRate(now):motion.reel.rate):input.reelRate||0;
     // Follow measured rotation, not the frame rate times a delayed speed
     // estimate. A dropped render must not permanently lose crank travel.
@@ -942,7 +1055,7 @@
   gameClock.setInterval(()=>{const now=performance.now();if($('setup').open)renderUI(now);updatePads(now);},500);
   addEventListener('sea-render-lost', () => paused('图形设备连接中断，请重新加载游戏。'));
   addEventListener('fish-asset-error', e => paused('海鱼模型加载失败：' + e.detail));
-  setMode(MotionPadAccess.device(1) ? 'dual' : 'single'); $('setup').showModal(); gameClock.requestAnimationFrame(loop);
+  setMode(MotionPadAccess.device(1) ? 'dual' : 'single'); $('setup').showModal(); document.activeElement?.blur?.(); gameClock.requestAnimationFrame(loop);
   // Reconnect pads this browser already trusts, without the chooser. Inside the zone the rod takes the arcade's pad.
   (async()=>{try{const known=await RigPad.known();for(const role of ['rod','reel']){if(RigPad.zone || role==='reel'&&!needsReel())continue;const device=known.find(d=>d.id===savedBindings[role]?.id);if(device&&pads[role].phase==='idle')pads[role].resume(device);}}catch(error){message('请点击连接手柄：'+error.message);}})();
 })();

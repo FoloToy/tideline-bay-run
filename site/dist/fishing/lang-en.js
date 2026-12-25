@@ -6,7 +6,11 @@
   const DICT = {
     "更多设置": "Settings", "连接诊断": "Connection log", "检查手柄": "Check pad",
     "P1 · 鱼竿": "P1 · Rod", "P2 · 转轮": "P2 · Reel", "＋ 连接 P2 转轮": "+ Connect P2 reel",
-    "只用 P1": "Use P1 only", "体感手柄": "Gamepad",
+    "只用 P1": "Use P1 only", "体感手柄": "Gamepad", "触屏 / 键鼠": "Touch / Keyboard",
+    "触屏 / 键鼠开钓": "Play by touch / mouse", "触屏 / 键鼠继续": "Continue by touch",
+    "点「抛竿」或长按海面抛竿；点/上划海面或按住「扬竿」「收线」遛鱼。桌面支持": "Tap/hold Cast or water to cast; tap/drag water or hold Strike & Reel. Desktop:",
+    "扬竿、": "lift,", "压竿、": "lean,", "或滚轮收线、": "or wheel to reel,", "调泄力、": "drag,", "抛竿、": "cast,", "暂停。": "pause.",
+    "无需手柄，触屏、鼠标、触控板与键盘均可完整游玩。": "No controller needed — touch, mouse, trackpad & keyboard all work.",
     "扬竿配合收线": "Lift and reel together", "扬竿": "Strike", "收线": "Reel",
     "收线，也可以滚动鼠标滚轮。": "Hold to reel or scroll the mouse wheel.",
     "长按蓄力，松开抛竿。": "Hold to charge and release to cast.",

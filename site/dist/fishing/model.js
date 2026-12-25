@@ -1072,8 +1072,8 @@
     }
     interrupted(now) { return now - this.lastGood >= 1500; }
     fresh(now) {
-      if(this.reelGesture==='cone')return now-this.lastGood<(this.ready?225:115);
-      return this.ready && now-this.received<350;
+      if(this.reelGesture==='cone')return now-this.lastGood<(this.ready?480:115);
+      return this.ready && now-this.received<520;
     }
   }
   const api = { CastSwing, FishingGame, FISH, DRAG_GEARS, ARCHETYPE_INFO, LURES, MotionInput, decodeFrame, clamp, SERVICE, CHARACTERISTIC };

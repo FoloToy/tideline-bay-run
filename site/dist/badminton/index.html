@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0d">
 <title>潮汐羽球 · AI PASSPORT 体感游戏</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../motion/play-ui.css">
-  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><script src="../motion/theme-sync.js"></script><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
+  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><link rel="stylesheet" href="court-polish.css"><script src="../motion/theme-sync.js"></script><script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script></head>
 <body data-game="badminton">
+<canvas id="world" aria-label="海岸 3D 羽毛球场"></canvas>
 <main id="lobby">
 <header class="mast play-bar">
  <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span>体感游戏</span></a>
@@ -38,7 +39,6 @@
 <div class="slot" id="slot1" hidden><b>P2</b><div><strong id="paddle-1" aria-live="polite">待配对</strong><small id="detail1">第二只手柄</small></div><button id="link1" class="play-secondary play-small">配对 P2</button></div><div class="slot" id="slot2" hidden><b>P3</b><div><strong id="paddle-2" aria-live="polite">待配对</strong><small id="detail2">第3只手柄</small></div><button id="link2" class="play-secondary play-small">配对 P3</button></div><div class="slot" id="slot3" hidden><b>P4</b><div><strong id="paddle-3" aria-live="polite">待配对</strong><small id="detail3">第4只手柄</small></div><button id="link3" class="play-secondary play-small">配对 P4</button></div></div></section>
 <footer class="play-foot"><b>FOLOTOY <span>/</span> AI PASSPORT</b><span>羽毛球 · 单打 / 双打</span></footer></div></main>
 <section id="court" hidden aria-label="羽毛球比赛">
-<canvas id="world" aria-label="海岸 3D 羽毛球场"></canvas>
 <header class="hud"><button id="pause" aria-label="暂停比赛">Ⅱ</button><div class="score"><span><span id="near-label">你</span> <b id="you">0</b></span><i></i><span><b id="cpu">0</b> <span id="far-label">电脑</span></span></div><button id="sound" aria-pressed="true">音效 开</button></header>
 <div class="rally"><span>TIDELINE CLUB</span><b id="rally">海岸单打</b></div>
 <div id="split-hud" hidden><div><b>P1</b><span id="side0-cue"></span><small id="side0-power"></small></div><div><b>P2</b><span id="side1-cue"></span><small id="side1-power"></small></div></div>
