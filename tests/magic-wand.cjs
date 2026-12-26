@@ -71,3 +71,22 @@ test("each catalogue wand has a different 3D silhouette and a bounded cost in th
   }
   assert.equal(outlines.size, 12);
 });
+
+test("new-player draws include all woods, cores and silhouettes and keep the same three on reload", () => {
+  const looks = new Set(), specs = new Set(), models = new Set();
+  for (let n=0; n<24000; n++) {
+    const id = "R2-" + n.toString(16).toUpperCase().padStart(12, "0");
+    const wand = chooseWand({}, id);
+    const list = seed => trialPlan(chooseWand({}, seed)).wands.map(wandLook);
+    assert.equal(wand.seal, chooseWand({}, id).seal);
+    const draws = list(id);
+    assert.deepEqual(draws, list(id));
+    assert.equal(new Set(draws.map(w=>readWand(w).design.id)).size,3);
+    looks.add(JSON.stringify(wandLook(wand)));
+    models.add(wand.design.id);
+    specs.add(wand.spec.zh);
+  }
+  assert.equal(models.size, DESIGNS.length);
+  assert.equal(looks.size, MagicCatalog.WAND_STYLES.length * MagicCatalog.WOODS.length * Object.keys(MagicCatalog.CORES).length);
+  assert.equal(specs.size, 12);
+});

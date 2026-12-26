@@ -107,197 +107,7 @@
     return tex;
   }
 
-  function observatoryView() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 2048;
-    canvas.height = 1024;
-    const paint = canvas.getContext("2d");
-    const sky = paint.createLinearGradient(0, 90, 0, 825);
-    for (const [stop, colour] of [[0, "#0b1026"], [.26, "#1b224f"], [.54, "#2d4486"], [.76, "#587cc0"], [.92, "#ba7e8a"], [1, "#573968"]]) {
-      sky.addColorStop(stop, colour);
-    }
-    paint.fillStyle = sky;
-    paint.fillRect(0, 0, 2048, 1024);
-
-    // True uncorrelated 2D per-pixel blue-like noise dither (eliminates 8-bit banding WITH zero LCG lattice/Bayer grid!).
-    const img = paint.getImageData(0, 0, 2048, 820);
-    const data = img.data;
-    for (let y = 0; y < 820; y++) {
-      for (let x = 0; x < 2048; x++) {
-        const i = (y * 2048 + x) * 4;
-        const h1 = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-        const h2 = Math.sin(x * 39.346 + y * 11.135) * 24634.6345;
-        const n = ((h1 - Math.floor(h1)) - (h2 - Math.floor(h2))) * 1.15;
-        data[i] = Math.max(0, Math.min(255, data[i] + n));
-        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
-        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
-      }
-    }
-    paint.putImageData(img, 0, 0);
-
-    function disc(left, top, radius, colour) {
-      paint.fillStyle = colour;
-      paint.beginPath();
-      paint.arc(left, top, radius, 0, Math.PI * 2);
-      paint.fill();
-    }
-    function radiance(left, top, radius, colour) {
-      const flare = paint.createRadialGradient(left, top, 0, left, top, radius);
-      flare.addColorStop(0, colour);
-      flare.addColorStop(1, "transparent");
-      disc(left, top, radius, flare);
-    }
-    const mx = 1024, my = 472, mr = 64;
-    paint.globalCompositeOperation = "lighter";
-    // Subtle deep-space milky nebula veil.
-    for (let index = 0; index < 220; index++) {
-      const phase = rnd(index, 52);
-      radiance(phase * 2100, 420 + Math.sin(phase * 10) * 115 + rnd(index, 71) * 130, 42 + rnd(index, 0) * 120, "rgba(42,92,148,.042)");
-    }
-    // Smooth continuous exponential lunar corona (zero stepped banding rings!).
-    const corona = paint.createRadialGradient(mx, my, mr * 0.72, mx, my, 380);
-    corona.addColorStop(0, "rgba(225,244,255,0.52)");
-    corona.addColorStop(0.16, "rgba(165,216,255,0.34)");
-    corona.addColorStop(0.38, "rgba(104,174,248,0.18)");
-    corona.addColorStop(0.68, "rgba(64,132,224,0.07)");
-    corona.addColorStop(1, "rgba(40,95,190,0)");
-    disc(mx, my, 380, corona);
-
-    // Crisp multi-magnitude starry sky.
-    for (let index = 0; index < 1900; index++) {
-      const left = rnd(index, 3) * 2048, top = rnd(index, 12) * 680;
-      const size = rnd(index, 18) ** 4;
-      const tint = index % 5 === 0 ? "#ffe7be" : "#c5edff";
-      disc(left, top, 0.35 + size * 1.15, tint);
-      if (size > 0.93) {
-        radiance(left, top, 14, "rgba(170,210,255,.44)");
-        paint.fillStyle = "#ffffff";
-        paint.fillRect(left - 0.5, top - 6, 1, 12);
-        paint.fillRect(left - 4, top - 0.5, 8, 1);
-      }
-    }
-
-    // Textured cratered full moon (basaltic maria patches, highland glow, subtle limb shading — never a flat disc!).
-    paint.globalCompositeOperation = "source-over";
-    paint.save();
-    paint.beginPath();
-    paint.arc(mx, my, mr, 0, Math.PI * 2);
-    paint.clip();
-    const moonGrad = paint.createRadialGradient(mx - mr * 0.24, my - mr * 0.26, mr * 0.1, mx, my, mr * 1.05);
-    moonGrad.addColorStop(0, "#ffffff");
-    moonGrad.addColorStop(0.55, "#e6f3ff");
-    moonGrad.addColorStop(0.86, "#b8d4ee");
-    moonGrad.addColorStop(1, "#85a6cc");
-    paint.fillStyle = moonGrad;
-    paint.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
-    // Lunar maria (organic dark plains).
-    const maria = [
-      [-18, -14, 24, 18, 0.35], [14, -18, 20, 16, -0.4], [-6, 12, 28, 17, 0.15],
-      [22, 10, 17, 22, 0.5], [-28, 16, 14, 11, -0.2], [4, -4, 15, 13, 0.25]
-    ];
-    for (const [ox, oy, rx, ry, rot] of maria) {
-      paint.save();
-      paint.translate(mx + ox, my + oy);
-      paint.rotate(rot);
-      const mg = paint.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
-      mg.addColorStop(0, "rgba(96,122,162,.42)");
-      mg.addColorStop(0.7, "rgba(118,144,182,.22)");
-      mg.addColorStop(1, "rgba(118,144,182,0)");
-      paint.fillStyle = mg;
-      paint.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
-      paint.beginPath();
-      paint.arc(0, 0, Math.max(rx, ry), 0, Math.PI * 2);
-      paint.fill();
-      paint.restore();
-    }
-    // Fine craters & Tycho rays.
-    for (let c = 0; c < 28; c++) {
-      const ca = rnd(c, 41) * Math.PI * 2, cd = Math.sqrt(rnd(c, 47)) * mr * 0.84;
-      const cx = mx + Math.cos(ca) * cd, cy = my + Math.sin(ca) * cd;
-      const cr = 1.6 + rnd(c, 53) * 5.2;
-      paint.fillStyle = "rgba(88,112,150,.22)";
-      paint.beginPath(); paint.arc(cx, cy, cr, 0, Math.PI * 2); paint.fill();
-      paint.strokeStyle = "rgba(255,255,255,.32)";
-      paint.lineWidth = 0.8;
-      paint.beginPath(); paint.arc(cx - 0.6, cy - 0.6, cr * 0.92, 0.4, 2.9); paint.stroke();
-    }
-    paint.restore();
-
-    // Subtle backlit silver-blue high cloud wisps gliding across the lunar horizon.
-    for (let i = 0; i < 16; i++) {
-      const cx = 300 + i * 105 + rnd(i, 61) * 40;
-      const cy = 470 + Math.sin(i * 1.4) * 78 + rnd(i, 67) * 35;
-      const cw = 90 + rnd(i, 73) * 140, ch = 12 + rnd(i, 79) * 18;
-      const distMoon = Math.hypot(cx - mx, cy - my);
-      const nearMoon = Math.max(0, 1 - distMoon / 340);
-      const cg = paint.createRadialGradient(cx, cy, 4, cx, cy, cw);
-      cg.addColorStop(0, nearMoon > 0.25 ? "rgba(195,226,255,.22)" : "rgba(62,86,144,.16)");
-      cg.addColorStop(1, "rgba(40,60,112,0)");
-      paint.save();
-      paint.translate(cx, cy);
-      paint.scale(1, ch / cw);
-      paint.fillStyle = cg;
-      paint.beginPath(); paint.arc(0, 0, cw, 0, Math.PI * 2); paint.fill();
-      paint.restore();
-    }
-
-    // Delicate celestial astrolabe ring etched faintly around the moon.
-    paint.strokeStyle = "rgba(218,242,255,.26)";
-    paint.lineWidth = 1.25;
-    for (const radius of [78, 96]) {
-      paint.beginPath(); paint.arc(mx, my, radius, 0, Math.PI * 2); paint.stroke();
-    }
-    for (let index = 0; index < 12; index++) {
-      const angle = (index / 12) * Math.PI * 2;
-      disc(mx + Math.cos(angle) * 87, my + Math.sin(angle) * 87, index % 3 === 0 ? 2.6 : 1.2, "#ffecc2");
-    }
-
-    // Layered Gothic academy mountain silhouette, steeples, rose windows, and warm lantern-lit lancets.
-    for (let layer = 0; layer < 3; layer++) {
-      const ink = ["#475794", "#313e6f", "#202b56"][layer];
-      paint.fillStyle = ink;
-      paint.beginPath();
-      paint.moveTo(0, 1024);
-      for (let left = 0; left <= 2080; left += 26) {
-        paint.lineTo(left, 680 + layer * 72 + 28 * Math.sin(left / 110 + layer * 4) - rnd(left, layer) * 44);
-      }
-      paint.lineTo(2080, 1024);
-      paint.fill();
-      for (let index = 0; index < 60; index++) {
-        const left = index * 35 + rnd(index, layer) * 21;
-        const width = 9 + layer * 8 + rnd(index, 22) * 24;
-        const height = 28 + rnd(index + layer * 6, 9) ** 3 * 175;
-        const top = 795 + layer * 68 - height * 0.72;
-        paint.fillStyle = ink;
-        paint.fillRect(left - width / 2, top, width, 1024 - top);
-        paint.fillRect(left - width * 0.62, top, width * 1.24, 6);
-        paint.beginPath();
-        paint.moveTo(left - width * 0.74, top);
-        paint.lineTo(left, top - width * 2.25);
-        paint.lineTo(left + width * 0.74, top);
-        paint.fill();
-        paint.fillRect(left - 0.8, top - width * 2.25 - 12, 1.6, 20);
-        disc(left, top - width * 2.25 - 12, 1.8, "#ffe29c");
-        // Glowing Gothic rose window on wide foreground towers.
-        if (layer >= 1 && width > 24) {
-          disc(left, top + 20, width * 0.22, "#ffcf7d");
-          paint.strokeStyle = ink;
-          paint.lineWidth = 1.4;
-          paint.beginPath(); paint.arc(left, top + 20, width * 0.22, 0, Math.PI * 2); paint.stroke();
-        }
-        for (let row = 16; row < height; row += 14) {
-          for (const offset of [-0.24, 0, 0.24]) {
-            if (rnd(index + offset, row) > 0.50) continue;
-            paint.fillStyle = layer ? "#ffd082" : "#a8d9f8";
-            paint.fillRect(left + offset * width - 1, top + row, 2 + layer, 6.5);
-          }
-        }
-      }
-    }
-    const map = new T.CanvasTexture(canvas);
-    map.colorSpace = T.SRGBColorSpace;
-    return map;
-  }
+  root.AcademyMarble = makeMarbleTexture;
 
   function starDial() {
     const canvas = document.createElement("canvas");
@@ -355,6 +165,11 @@
       this.cameraMode = "hall";
 
       this.time = 0;
+      this.gallerySpell = root.MagicCatalog.SPELLS[0];
+      this.viewAngle = this.targetAngle = .24;
+      this.spinStart = -4;
+      this.calm = matchMedia("(prefers-reduced-motion: reduce)");
+      this.drift = new T.Vector3();
       this.ambientBoost = 0;
       this.shake = 0;
       this.glowTex = makeGlowTexture();
@@ -374,6 +189,7 @@
       this.buildDuelStage();
 
       this.particles = [];
+      this.buildEmbers();
       this.buildSpellFx();
       this.resize();
     }
@@ -381,21 +197,24 @@
     setupLights() {
       this.hemi = new T.HemisphereLight(0xb2caff, 0x734365, 1.2);
       this.scene.add(this.hemi);
-      const key = new T.DirectionalLight(0xffdeb9, 1.65);
-      key.position.set(-3, 6, 5);
-      this.scene.add(key);
+      // Only the principal light needs a depth pass. Fit its frustum to
+      // the chosen actor in the hall or to the pair in the duelling court.
+      const key = this.keyLight = new T.DirectionalLight(0xffdfbf, 2.24);
+      key.position.set(-4.7,4.2,4.95);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1536,1536);
+      key.shadow.bias = -.00022;
+      this.scene.add(key,key.target);
+      this.portraitFill = new T.DirectionalLight(0xffe5d5, 0);
+      this.portraitFill.position.set(1,1.6,7);
+      this.scene.add(this.portraitFill);
 
-      this.moonLight = new T.DirectionalLight(0x91cfff, 3.2);
-      this.moonLight.position.set(6, 14, -10);
-      this.moonLight.castShadow = true;
-      Object.assign(this.moonLight.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
-      this.moonLight.shadow.mapSize.set(1024, 1024);
-      this.moonLight.shadow.bias = -0.0005;
+      this.moonLight = new T.DirectionalLight(0x9cd6ff, 4.06);
+      this.moonLight.position.set(8, 10, -10);
       this.scene.add(this.moonLight);
 
       this.heroSpot = new T.SpotLight(0xffdca0, 4.2, 24, 0.52, 0.5, 1.2);
       this.heroSpot.position.set(0, 7.5, 4.5);
-      this.heroSpot.castShadow = true;
       this.scene.add(this.heroSpot, this.heroSpot.target);
 
       this.spellLight = new T.PointLight(0xffdf9e, 0, 18, 1.5);
@@ -404,204 +223,12 @@
     }
 
     buildSkyAndHall() {
-      // Custom GLSL Gothic Starry Sky Dome
-      const skyGeo = new T.SphereGeometry(75, 32, 20);
-      this.skyMat = new T.ShaderMaterial({
-        side: T.BackSide,
-        depthWrite: false,
-        uniforms: { uTime: { value: 0 }, uBoost: { value: 0 } },
-        vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `
-          varying vec3 vPos; uniform float uTime; uniform float uBoost;
-          float hash(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-          void main(){
-            vec3 d = normalize(vPos);
-            float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-            vec3 col = mix(vec3(0.03,0.04,0.08), vec3(0.07,0.12,0.24), smoothstep(0.3, 0.9, h));
-            vec3 moonDir = normalize(vec3(0.15, 0.35, -0.92));
-            float mDist = length(d - moonDir);
-            col += vec3(0.28, 0.44, 0.72) * exp(-6.0 * mDist);
-            col += vec3(0.95, 0.98, 1.0) * smoothstep(0.055, 0.045, mDist);
-            float stars = pow(hash(floor(d * 180.0)), 22.0) * (0.6 + 0.4 * sin(uTime * 2.5 + d.x * 40.0));
-            col += vec3(0.85, 0.92, 1.0) * stars * smoothstep(0.05, 0.4, d.y);
-            col += vec3(0.32, 0.25, 0.12) * uBoost * 0.35;
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `
-      });
-      this.scene.add(new T.Mesh(skyGeo, this.skyMat));
-
-      // Checkered slate & gold-veined marble floor
-      const floorGeo = new T.PlaneGeometry(36, 44);
-      const floorMat = new T.MeshStandardMaterial({
-        map: makeMarbleTexture(),
-        metalness: 0.28,
-        roughness: 0.24
-      });
-      const floor = new T.Mesh(floorGeo, floorMat);
-      floor.rotation.x = -Math.PI / 2;
-      floor.receiveShadow = true;
-      this.scene.add(floor);
-
-      // Astrolabe brass floor rings
-      this.astrolabeGroup = new T.Group();
-      this.astrolabeGroup.position.set(0, 0.02, 0);
-      const ringRadii = [4.6, 3.8, 2.7];
-      ringRadii.forEach((r, idx) => {
-        const ring = new T.Mesh(
-          new T.RingGeometry(r - 0.05, r, 64),
-          new T.MeshBasicMaterial({ color: idx === 1 ? 0x67d4ff : 0xd9b36c, transparent: true, opacity: idx === 1 ? 0.32 : 0.48, side: T.DoubleSide })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        this.astrolabeGroup.add(ring);
-      });
-      // Zodiac ticks
-      this.astroTicks = new T.Group();
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        const bar = new T.Mesh(new T.BoxGeometry(0.05, 0.01, i % 2 === 0 ? 0.45 : 0.22), this.matGold);
-        bar.position.set(Math.sin(a) * 4.2, 0.01, Math.cos(a) * 4.2);
-        bar.rotation.y = a;
-        this.astroTicks.add(bar);
-      }
-      this.astrolabeGroup.add(this.astroTicks);
-      this.scene.add(this.astrolabeGroup);
-
-      // Gothic Colonnade Pillars & Arches
-      const colPos = [-6.2, 6.2];
-      const zRows = [-9, -3.5, 2, 7.5];
-      for (const z of zRows) {
-        for (const x of colPos) {
-          const pillar = new T.Mesh(new T.CylinderGeometry(0.42, 0.5, 9.5, 10), this.matStone);
-          pillar.position.set(x, 4.75, z);
-          pillar.castShadow = true;
-          pillar.receiveShadow = true;
-          this.scene.add(pillar);
-
-          const base = new T.Mesh(new T.BoxGeometry(1.3, 0.45, 1.3), this.matStone);
-          base.position.set(x, 0.22, z);
-          this.scene.add(base);
-
-          const trim = new T.Mesh(new T.TorusGeometry(0.52, 0.04, 8, 16), this.matGold);
-          trim.rotation.x = Math.PI / 2;
-          trim.position.set(x, 6.8, z);
-          this.scene.add(trim);
-        }
-        // Overhead pointed arch rib
-        const arch = new T.Mesh(new T.TorusGeometry(6.2, 0.22, 8, 28, Math.PI), this.matStone);
-        arch.position.set(0, 6.5, z);
-        this.scene.add(arch);
-      }
-
-      const horizon = new T.Mesh(new T.PlaneGeometry(48, 24), new T.MeshBasicMaterial({
-        map: observatoryView(), color: 0xb5b5e2, fog: false, toneMapped: false
-      }));
-      horizon.position.set(0, 6, -17);
-      this.scene.add(horizon);
-      window.addMeridianCourt?.(this.scene);
       this.dialMap = starDial();
-      const trim = new T.MeshStandardMaterial({ color: 0xedb672, metalness: .55, roughness: .3 });
-      for (const depth of [-7, -3.5]) {
-        for (const side of [-1, 1]) {
-          const pillar = new T.Mesh(new T.CylinderGeometry(.22, .31, 7, 12), this.matStone);
-          pillar.position.set(side * (depth === -7 ? 6.2 : 6.7), 3.5, depth);
-          this.scene.add(pillar);
-          for (const level of [.22, .46, 5.2, 5.45]) {
-            const band = new T.Mesh(new T.CylinderGeometry(.36, .37, .09, 16), trim);
-            band.position.set(pillar.position.x, level, depth);
-            this.scene.add(band);
-          }
-        }
-        const arch = new T.Mesh(new T.TorusGeometry(6.2, .13, 8, 64, Math.PI), trim);
-        arch.position.set(0, 4.9, depth);
-        arch.scale.y = .45;
-        this.scene.add(arch);
-      }
-      const rail = new T.Mesh(new T.BoxGeometry(28, .18, .4), this.matStone);
-      rail.position.set(0, .8, -5.8);
-      this.scene.add(rail);
-      const edging = new T.Mesh(new T.BoxGeometry(28, .04, .41), trim);
-      edging.position.set(0, .9, -5.8);
-      this.scene.add(edging);
-      const rails = new T.InstancedMesh(new T.CylinderGeometry(.06, .11, .8, 6), this.matStone, 47);
-      for (let index = 0; index < 47; index++) {
-        rails.setMatrixAt(index, new T.Matrix4().makeTranslation((index - 23) * .61, .38, -5.8));
-      }
-      this.scene.add(rails);
+      root.MagicObservatory.backdrop(this);
     }
 
     buildCandlesAndDust() {
-      this.candles = [];
-      const waxGeo = new T.CylinderGeometry(0.050, 0.058, 1.0, 10);
-      const dripGeo = new T.TorusGeometry(0.052, 0.012, 6, 12);
-      const waxMat = new T.MeshStandardMaterial({ color: 0xf4ead3, roughness: 0.65 });
-      const outerFlameGeo = new T.SphereGeometry(0.042, 8, 8);
-      outerFlameGeo.scale(0.85, 2.15, 0.85);
-      const innerFlameGeo = new T.SphereGeometry(0.022, 7, 7);
-      innerFlameGeo.scale(0.8, 1.8, 0.8);
-      const outerFlameMat = new T.MeshBasicMaterial({ color: 0xffb84d });
-      const innerFlameMat = new T.MeshBasicMaterial({ color: 0xfffbe0 });
-
-      for (let i = 0; i < 34; i++) {
-        const g = new T.Group();
-        const hScale = 0.34 + rnd(i, 19) * 0.56;
-        const rScale = 0.72 + rnd(i, 23) * 0.55;
-        const wax = new T.Mesh(waxGeo, waxMat);
-        wax.scale.set(rScale, hScale, rScale);
-        const drip = new T.Mesh(dripGeo, waxMat);
-        drip.rotation.x = Math.PI / 2;
-        drip.position.y = hScale * 0.48;
-        drip.scale.setScalar(rScale);
-        const flamePivot = new T.Group();
-        flamePivot.position.y = hScale * 0.5 + 0.07;
-        const outerFlame = new T.Mesh(outerFlameGeo, outerFlameMat);
-        const innerFlame = new T.Mesh(innerFlameGeo, innerFlameMat);
-        innerFlame.position.y = -0.015;
-        flamePivot.add(outerFlame, innerFlame);
-
-        const haloSize = 0.48 + rnd(i, 29) * 0.42;
-        const halo = new T.Sprite(new T.SpriteMaterial({
-          map: this.glowTex,
-          color: i % 3 === 0 ? 0xffd782 : 0xffb95c,
-          transparent: true,
-          opacity: 0.66,
-          blending: T.AdditiveBlending,
-          depthWrite: false
-        }));
-        halo.scale.set(haloSize, haloSize, 1);
-        halo.position.y = hScale * 0.5 + 0.08;
-        g.add(wax, drip, flamePivot, halo);
-
-        let x = ((i % 9) - 4) * 1.48 + Math.sin(i * 2.7) * 0.55;
-        const y = 3.55 + rnd(i, 31) * 3.15;
-        const z = -9.6 + Math.floor(i / 9) * 2.55 + Math.cos(i * 1.9) * 0.95;
-        // Keep the central moon silhouette cleanly framed (no candles photobombing the moon's face!).
-        if (Math.abs(x) < 1.55 && y > 3.9 && y < 6.4) x += (x >= 0 ? 1.65 : -1.65);
-        g.position.set(x, y, z);
-        this.scene.add(g);
-        this.candles.push({ group: g, halo, flame: flamePivot, baseY: y, haloSize, phase: i * 1.13, speed: 1.1 + rnd(i, 37) * 0.9, sway: 0 });
-      }
-
-      // 3D floating golden dust motes
-      const count = 300;
-      const pos = new Float32Array(count * 3);
-      for (let i = 0; i < count; i++) {
-        pos[i * 3] = (Math.random() - 0.5) * 18;
-        pos[i * 3 + 1] = 0.3 + Math.random() * 8.5;
-        pos[i * 3 + 2] = (Math.random() - 0.5) * 20;
-      }
-      const pGeo = new T.BufferGeometry();
-      pGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
-      this.dustPoints = new T.Points(pGeo, new T.PointsMaterial({
-        size: 0.14,
-        map: this.glowTex,
-        color: 0xf4d38a,
-        transparent: true,
-        opacity: 0.72,
-        blending: T.AdditiveBlending,
-        depthWrite: false
-      }));
-      this.scene.add(this.dustPoints);
+      root.MagicObservatory.architecture(this);
     }
 
     buildWandMesh(wand) {
@@ -670,12 +297,8 @@
       const key = [look.form,look.wood,look.core].join("/");
       if (wizard.look === key) return;
       const next = this.buildWandMesh(root.MagicCatalog.readWand(look));
-      next.position.copy(wizard.wand.position);
-      next.rotation.copy(wizard.wand.rotation);
-      next.scale.copy(wizard.wand.scale);
       this.removeWand(wizard.wand);
-      wizard.armPivot.add(next);
-      wizard.wand = next;
+      root.AcademyActors.attach(wizard, next);
       wizard.look = key;
     }
 
@@ -683,37 +306,7 @@
       this.ceremonyGroup = new T.Group();
       this.scene.add(this.ceremonyGroup);
 
-      // Oak & Brass Counter
-      const counter = new T.Mesh(new T.BoxGeometry(6.8, 1.0, 2.2), this.matWood);
-      counter.position.set(0, 0.5, 0);
-      counter.castShadow = true;
-      counter.receiveShadow = true;
-      const trim = new T.Mesh(new T.BoxGeometry(6.92, 0.08, 2.32), this.matGold);
-      trim.position.set(0, 1.0, 0);
-      this.ceremonyGroup.add(counter, trim);
-
-      // 3 Velvet Wand Cases
-      this.wandCases = [];
-      const velvetColors = [0x6e1d26, 0x162945, 0x18382c];
-      [-1.95, 0, 1.95].forEach((x, idx) => {
-        const boxGroup = new T.Group();
-        boxGroup.position.set(x, 1.12, 0);
-        const base = new T.Mesh(new T.BoxGeometry(1.45, 0.16, 0.56), new T.MeshStandardMaterial({ color: velvetColors[idx], roughness: 0.7 }));
-        const frame = new T.Mesh(new T.BoxGeometry(1.5, 0.12, 0.6), this.matGold);
-        frame.position.y = -0.02;
-        const lidPivot = new T.Group();
-        lidPivot.position.set(0, 0.08, -0.27);
-        const lid = new T.Mesh(new T.BoxGeometry(1.46, 0.1, 0.56), new T.MeshStandardMaterial({ color: 0x382014, roughness: 0.4 }));
-        lid.position.set(0, 0.05, 0.27);
-        const crest = new T.Mesh(new T.OctahedronGeometry(0.08, 0), this.matGold);
-        crest.position.set(0, 0.12, 0.27);
-        lidPivot.add(lid, crest);
-
-        boxGroup.add(base, frame, lidPivot);
-        this.ceremonyGroup.add(boxGroup);
-        this.wandCases.push({ group: boxGroup, lidPivot, hovered: false, open: 0 });
-      });
-
+      this.wandCases = root.AcademyWorkshop.counter(this.ceremonyGroup);
       this.revealedWand = null;
       this.caseFX = this.buildCaseEffects();
     }
@@ -811,19 +404,7 @@
       this.practiceGroup.visible = false;
       this.scene.add(this.practiceGroup);
 
-      // Pedestal on right-center
-      const ped = new T.Mesh(new T.CylinderGeometry(1.15, 1.35, 1.1, 16), this.matStone);
-      ped.position.set(2.2, 0.55, 0);
-      ped.castShadow = true;
-      ped.receiveShadow = true;
-      const pedTop = new T.Mesh(new T.CylinderGeometry(1.25, 1.25, 0.08, 24), this.matGold);
-      pedTop.position.set(2.2, 1.12, 0);
-      this.practiceGroup.add(ped, pedTop);
-
-      this.propHolder = new T.Group();
-      this.propHolder.position.set(2.2, 1.18, 0);
-      this.practiceGroup.add(this.propHolder);
-
+      this.practiceRig = root.AcademyWorkshop.build(this);
       this.activePropId = null;
       this.propAnimT = 0;
       this.propTriggered = false;
@@ -835,98 +416,13 @@
       this.propAnimT = 0;
       this.practiceShot = null;
       if (this.fxSets) this.hideFxSet(this.fxSets[2]);
-      while (this.propHolder.children.length) {
-        this.propHolder.remove(this.propHolder.children[0]);
-      }
-
-      const g = this.propHolder;
-      switch (spellId) {
-        case "terra": {
-          const stones = new T.Group();
-          for (let i = 0; i < 6; i++) {
-            const stone = new T.Mesh(new T.DodecahedronGeometry(0.26), this.matStone);
-            const a = i * Math.PI / 3;
-            stone.position.set(0.65 * Math.cos(a), 0.13, 0.65 * Math.sin(a));
-            stone.scale.set(0.85, 1.45, 0.85);
-            stones.add(stone);
-          }
-          g.add(stones);
-          g.userData = { stones };
-          break;
-        }
-        case "protego": {
-          const bludger = new T.Mesh(new T.SphereGeometry(0.26, 18, 16), new T.MeshStandardMaterial({ color: 0x3b1f1a, metalness: 0.8, roughness: 0.3 }));
-          bludger.position.set(-2.4, 0.9, 0.2);
-          const shield = new T.Mesh(
-            new T.IcosahedronGeometry(1.15, 1),
-            new T.MeshBasicMaterial({ color: 0x7fe3a8, wireframe: true, transparent: true, opacity: 0.25 })
-          );
-          shield.position.y = 0.9;
-          g.add(bludger, shield);
-          g.userData = { bludger, shield };
-          break;
-        }
-        case "stupefy": {
-          const crystal = new T.Group();
-          const cMat = new T.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0x7a091c, emissiveIntensity: 0.8, roughness: 0.15, metalness: 0.3 });
-          const mainC = new T.Mesh(new T.OctahedronGeometry(0.52, 0), cMat);
-          mainC.scale.set(0.75, 1.5, 0.75);
-          mainC.position.y = 0.95;
-          crystal.add(mainC);
-          const shards = new T.Group();
-          for (let i = 0; i < 10; i++) {
-            const s = new T.Mesh(new T.TetrahedronGeometry(0.16), cMat);
-            s.userData.vel = new T.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4);
-            s.position.set(0, 0.95, 0);
-            shards.add(s);
-          }
-          shards.visible = false;
-          g.add(crystal, shards);
-          g.userData = { crystal, shards };
-          break;
-        }
-        case "expelliarmus": {
-          const dummy = this.buildWizardModel(0x7c5634, true);
-          dummy.group.position.set(0, 0, 0);
-          g.add(dummy.group);
-          g.userData = { dummy };
-          break;
-        }
-        case "patronum": {
-          const dementor = new T.Mesh(
-            new T.ConeGeometry(0.65, 1.9, 14),
-            new T.MeshStandardMaterial({ color: 0x090b10, roughness: 0.9 })
-          );
-          dementor.position.y = 1.0;
-          const stag = new T.Group();
-          const pMat = new T.MeshBasicMaterial({ color: 0xbef0ff, transparent: true, opacity: 0.9 });
-          const torso = new T.Mesh(new T.BoxGeometry(0.45, 0.4, 0.95), pMat);
-          torso.position.y = 0.85;
-          const neck = new T.Mesh(new T.CylinderGeometry(0.12, 0.16, 0.55, 8), pMat);
-          neck.position.set(0, 1.25, 0.35);
-          neck.rotation.x = 0.4;
-          const head = new T.Mesh(new T.ConeGeometry(0.14, 0.38, 6), pMat);
-          head.position.set(0, 1.5, 0.52);
-          head.rotation.x = Math.PI / 2;
-          const antlerL = new T.Mesh(new T.CylinderGeometry(0.02, 0.03, 0.65, 6), pMat);
-          antlerL.position.set(-0.22, 1.78, 0.42);
-          antlerL.rotation.z = 0.48;
-          const antlerR = antlerL.clone();
-          antlerR.position.x = 0.22;
-          antlerR.rotation.z = -0.48;
-          stag.add(torso, neck, head, antlerL, antlerR);
-          stag.visible = false;
-          g.add(dementor, stag);
-          g.userData = { dementor, stag };
-          break;
-        }
-      }
+      this.practiceRig.show(spellId);
     }
 
     triggerPractice3D(spellId) {
       this.setPracticeProp(spellId);
       if (spellId === "protego") {
-        this.practiceImpact(spellId);
+        this.propTriggered = true;
         return;
       }
       // The same spell effect as in a duel flies from the caster's side to the prop, then the prop reacts.
@@ -961,275 +457,167 @@
 
     practiceImpact(spellId) {
       this.propTriggered = true;
-      this.propAnimT = 0;
+      if (spellId !== "protego") this.propAnimT = 0;
       const sp = root.MagicCatalog.byId(spellId);
       this.spellLight.color.set(sp?.color || "#ffe89e");
       this.spellLight.intensity = 9;
-      this.spellLight.position.set(2.2, 2.4, 0.8);
+      const x = spellId === "protego" ? 1.09 : 2.2;
+      this.spellLight.position.set(x, 2.4, 0.8);
       if (spellId === "patronum") this.ambientBoost = 0.8;
       this.shake = spellId === "expelliarmus" || spellId === "patronum" ? 0.16 : 0.07;
-      this.spawn3DBurst(new T.Vector3(2.2, 2.1, 0.2), sp?.color || "#ffe89e", 45);
+      this.spawn3DBurst(new T.Vector3(x, 2.1, 0.2), sp?.color || "#ffe89e", 45);
       this.candles.forEach(c => { c.sway = (Math.random() - 0.5) * 0.28; });
-    }
-
-    buildWizardModel(accentHex = 0xe86a4a) {
-      const g = new T.Group();
-      const isP1 = accentHex === 0xe86a4a;
-      const robeMat = new T.MeshStandardMaterial({ color: isP1 ? 0x262f5c : 0x1e2c4b, roughness: 0.72, metalness: 0.08 });
-      const velvet = new T.MeshStandardMaterial({ color: isP1 ? 0x151936 : 0x111a2e, roughness: 0.62 });
-      const accentMat = new T.MeshStandardMaterial({ color: accentHex, roughness: 0.46, metalness: 0.14 });
-      const faceMat = new T.MeshStandardMaterial({ color: 0x161124, roughness: 0.88 });
-      const trimMat = isP1 ? this.matGold : this.matSilver;
-      const eyeMat = new T.MeshBasicMaterial({ color: isP1 ? 0xffe494 : 0x9cf7e0 });
-      const piece = (parent, shape, material, horizontal, height, depth) => {
-        const mesh = new T.Mesh(shape, material);
-        mesh.position.set(horizontal, height, depth);
-        mesh.castShadow = true;
-        parent.add(mesh);
-        return mesh;
-      };
-      const orb = new T.SphereGeometry(1, 20, 14);
-      const oval = (parent, material, pos, sc) => {
-        const mesh = piece(parent, orb, material, pos[0], pos[1], pos[2]);
-        mesh.scale.set(sc[0], sc[1], sc[2]);
-        return mesh;
-      };
-
-      // Tailored layered wizard robe with embroidered front stole panels & sculpted shoulder mantle.
-      const robe = piece(g, new T.CylinderGeometry(0.26, 0.50, 1.22, 18), robeMat, 0, 0.80, 0);
-      robe.scale.z = 0.86;
-      // Front academic stole strips & central filigree placket.
-      for (const s of [-1, 1]) {
-        const stole = piece(g, new T.BoxGeometry(0.085, 1.06, 0.045), accentMat, s * 0.135, 0.78, 0.31);
-        stole.rotation.x = -0.14;
-        const border = piece(g, new T.BoxGeometry(0.018, 1.06, 0.05), trimMat, s * 0.175, 0.78, 0.31);
-        border.rotation.x = -0.14;
-      }
-      // Sculpted layered cape with pleated hem & gold embroidery shader.
-      const cloak = new T.CylinderGeometry(0.305, 0.62, 1.22, 56, 9, true, Math.PI * 0.30, Math.PI * 1.40);
-      const fabric = cloak.attributes.position;
-      for (let i = 0; i < fabric.count; i++) {
-        const x = fabric.getX(i), z = fabric.getZ(i), depth = 0.61 - fabric.getY(i);
-        const ripple = Math.cos(12 * Math.atan2(x, z));
-        const fold = 1 + depth * (0.058 * ripple + 0.046);
-        fabric.setXYZ(i, x * fold, fabric.getY(i) - depth * 0.022 * ripple, z * fold - depth * depth * 0.082);
-      }
-      cloak.computeVertexNormals();
-      const cloth = accentMat.clone();
-      cloth.side = T.DoubleSide;
-      cloth.onBeforeCompile = sh => {
-        sh.vertexShader = 'varying vec2 folds;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfolds=uv;');
-        sh.fragmentShader = 'varying vec2 folds;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
-          #include <color_fragment>
-          vec2 dist=min(folds,1.-folds);
-          float edge=min(dist.x*1.7,dist.y);
-          float seam=1.-smoothstep(.008,.015,abs(edge-.036));
-          diffuseColor.rgb*=.48+.52*folds.y;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.72,.28),max(seam,1.-smoothstep(.005,.013,edge)));
-        `);
-      };
-      const cape = piece(g, cloak, cloth, 0, 0.82, -0.06);
-      cape.rotation.x = 0.19;
-
-      // Tailored shoulder mantle capelet & metallic clasps.
-      const mantle = piece(g, new T.CylinderGeometry(0.28, 0.44, 0.28, 22, 1, true), velvet, 0, 1.28, 0);
-      mantle.scale.z = 0.88;
-      const mantleTrim = piece(g, new T.TorusGeometry(0.42, 0.022, 8, 28), trimMat, 0, 1.15, 0);
-      mantleTrim.rotation.x = Math.PI / 2;
-      mantleTrim.scale.y = 0.88;
-
-      const sash = piece(g, new T.CylinderGeometry(0.38, 0.40, 0.12, 24), accentMat, 0, 0.79, 0);
-      const buckle = piece(g, new T.OctahedronGeometry(0.082), trimMat, 0, 0.79, 0.38);
-      buckle.scale.set(1.2, 0.9, 0.45);
-      const hem = piece(g, new T.CylinderGeometry(0.495, 0.505, 0.042, 24), trimMat, 0, 0.22, 0);
-      hem.scale.z = 0.87;
-
-      // Expressive head with glowing sculpted eyes, angled brows, and distinct P1 vs P2 arcane hats!
-      const head = new T.Group();
-      g.add(head);
-      head.position.y = 1.72;
-      head.rotation.y = isP1 ? -0.34 : 0.34;
-      oval(head, faceMat, [0, 0, 0], [0.32, 0.345, 0.33]);
-      const eyes = [];
-      for (const side of [-1, 1]) {
-        const eye = oval(head, eyeMat, [side * 0.122, 0.01, 0.302], [0.036, 0.072, 0.026]);
-        eyes.push(eye);
-        // Subtle expressive brow ridge over each glowing eye.
-        const brow = piece(head, new T.BoxGeometry(0.095, 0.022, 0.03), velvet, side * 0.122, 0.095, 0.305);
-        brow.rotation.z = side * (isP1 ? -0.22 : -0.14);
-        oval(g, velvet, [side * 0.195, 0.13, 0.08], [0.175, 0.145, 0.25]);
-        oval(g, robeMat, [side * 0.32, 1.29, 0], [0.165, 0.19, 0.18]);
-        piece(g, new T.OctahedronGeometry(0.048), trimMat, side * 0.34, 1.36, 0.12); // shoulder clasp
-      }
-      const collar = piece(g, new T.TorusGeometry(0.305, 0.088, 10, 28), accentMat, 0, 1.43, 0.015);
-      collar.rotation.x = Math.PI / 2 + 0.1;
-      piece(g, new T.OctahedronGeometry(0.095), trimMat, 0, 1.35, 0.40);
-
-      // Distinct hats: P1 wears curved scholar's brim with crescent clasp + glowing tassel; P2 wears tall asymmetric arcane hat with twin silver bands!
-      const hatGroup = new T.Group();
-      head.add(hatGroup);
-      hatGroup.position.y = 0.185;
-      hatGroup.rotation.x = isP1 ? -0.12 : -0.07;
-      hatGroup.rotation.z = isP1 ? 0.04 : -0.07;
-      const brimGeo = new T.CylinderGeometry(isP1 ? 0.62 : 0.56, isP1 ? 0.65 : 0.60, 0.055, 32);
-      piece(hatGroup, brimGeo, velvet, 0, 0, 0);
-      piece(hatGroup, new T.CylinderGeometry(isP1 ? 0.654 : 0.604, isP1 ? 0.65 : 0.60, 0.018, 32), trimMat, 0, -0.022, 0);
-      const profile = isP1
-        ? [[0.40, 0], [0.33, 0.23], [0.19, 0.45], [0.085, 0.74], [0, 0.88]]
-        : [[0.38, 0], [0.31, 0.28], [0.17, 0.56], [0.07, 0.88], [0, 1.04]];
-      const crown = new T.LatheGeometry(profile.map(pt => new T.Vector2(pt[0], pt[1])), 24);
-      const vertices = crown.attributes.position;
-      for (let index = 0; index < vertices.count; index++) {
-        const height = vertices.getY(index);
-        vertices.setZ(index, vertices.getZ(index) - (isP1 ? 0.82 : 0.42) * height ** 3);
-        vertices.setX(index, vertices.getX(index) + (isP1 ? 0 : 0.24 * height ** 2.6));
-        vertices.setY(index, height - (isP1 ? 0.65 : 0.35) * height ** 7);
-      }
-      crown.computeVertexNormals();
-      piece(hatGroup, crown, robeMat, 0, 0, 0);
-      piece(hatGroup, new T.CylinderGeometry(0.355, 0.398, 0.115, 24), accentMat, 0, 0.10, 0);
-      if (!isP1) piece(hatGroup, new T.CylinderGeometry(0.32, 0.34, 0.032, 24), trimMat, 0, 0.20, 0);
-      piece(hatGroup, new T.OctahedronGeometry(0.095), trimMat, 0, 0.125, 0.38);
-      oval(hatGroup, eyeMat, isP1 ? [0, 0.64, -0.49] : [0.22, 0.84, -0.34], [0.064, 0.064, 0.064]);
-
-      // Articulated wand arm + articulated balancing off-arm!
-      const armPivot = new T.Group();
-      armPivot.position.set(0.32, 1.38, 0.12);
-      const sleeve = piece(armPivot, new T.CylinderGeometry(0.122, 0.185, 0.54, 12), robeMat, 0.10, -0.208, 0.14);
-      sleeve.rotation.set(-0.64, 0, 0.39);
-      const cuff = piece(armPivot, new T.CylinderGeometry(0.184, 0.192, 0.074, 12), trimMat, 0.184, -0.38, 0.274);
-      cuff.rotation.copy(sleeve.rotation);
-      oval(armPivot, velvet, [0.21, -0.415, 0.31], [0.128, 0.130, 0.142]);
-
-      const offArm = new T.Group();
-      offArm.position.set(-0.31, 1.34, 0.06);
-      const offSleeve = piece(offArm, new T.CylinderGeometry(0.115, 0.17, 0.48, 12), robeMat, -0.06, -0.20, 0.08);
-      offSleeve.rotation.set(-0.28, 0, -0.22);
-      const offCuff = piece(offArm, new T.CylinderGeometry(0.168, 0.176, 0.064, 12), trimMat, -0.10, -0.38, 0.14);
-      offCuff.rotation.copy(offSleeve.rotation);
-      oval(offArm, velvet, [-0.11, -0.42, 0.16], [0.115, 0.120, 0.125]);
-      g.add(offArm);
-
-      const wand = this.buildWandMesh(root.MagicCatalog.readWand({ form: 'reed', wood: 'walnut', core: 'stupefy' }));
-      wand.scale.setScalar(0.54);
-      // Seat wand handle cleanly in the fist (+0.18 forward so pommel never pierces arm or cape!).
-      wand.position.set(0.22, -0.42, 0.50);
-      wand.rotation.y = -Math.PI / 2;
-      const charge = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
-      charge.scale.set(0.54, 0.54, 1);
-      charge.position.set(0.22, -0.42, 1.10);
-      armPivot.add(sleeve, wand, charge);
-
-      const shield = new T.Mesh(
-        new T.IcosahedronGeometry(1.18, 1),
-        new T.MeshBasicMaterial({ color: 0x69d2ff, wireframe: true, transparent: true, opacity: 0.55 })
-      );
-      shield.position.y = 1.1;
-      shield.visible = false;
-
-      const duck = new T.Mesh(new T.SphereGeometry(0.25, 12, 10), new T.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.4 }));
-      duck.position.set(0.35, 1.35, 0.45);
-      duck.visible = false;
-
-      g.add(armPivot, shield, duck);
-      return { group: g, head, hatGroup, offArm, eyes, armPivot, wand, shield, duck, robe, cape, sash, charge, chargeOn: false, pose: { lift: 0, lean: 0, shake: 0 }, castAnim: 0, hitAnim: 0, isP1 };
     }
 
     buildDuelStage() {
       this.duelGroup = new T.Group();
       this.duelGroup.visible = false;
       this.scene.add(this.duelGroup);
+      this.cast = new Map();
+      this.selectCast(0);
+    }
 
-      // Raised gilded obsidian-marble dueling dais.
-      const dais = new T.Mesh(new T.BoxGeometry(11.8, 0.34, 3.6), this.matStone);
-      dais.position.set(0, 0.17, 0);
-      dais.receiveShadow = true;
-      const daisTrim = new T.Mesh(
-        new T.BoxGeometry(11.9, 0.08, 3.7),
-        new T.MeshStandardMaterial({ color: 0x172047, roughness: 0.22, metalness: 0.42 })
-      );
-      daisTrim.position.set(0, 0.34, 0);
-      daisTrim.receiveShadow = true;
-      this.duelGroup.add(dais, daisTrim);
-      for (const depth of [-1.81, -1.72, 1.72, 1.81]) {
-        const border = new T.Mesh(new T.BoxGeometry(11.9, 0.044, 0.036), this.matGold);
-        border.position.set(0, 0.382, depth);
-        this.duelGroup.add(border);
+    selectCast(index) {
+      if (index === this.castIndex) return;
+      this.castIndex = index;
+      const names = ["Elara", "Corin", "Vesper", "Meridian"];
+      for (const wiz of this.cast.values()) {
+        wiz.group.visible = false;
+        wiz.reflect(false);
       }
-      for (const offset of [-3.45, 0, 3.45]) {
-        const size = offset ? 2.35 : 3.15;
-        const dial = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({
-          map: this.dialMap, transparent: true, opacity: offset ? 0.68 : 0.86, depthWrite: false, blending: T.AdditiveBlending
-        }));
-        dial.rotation.x = -Math.PI / 2;
-        dial.position.set(offset, 0.386, 0);
-        this.duelGroup.add(dial);
-      }
-
-      // Flanking warm golden Gothic corner braziers illuminating the dais and casting warm edge light!
-      this.braziers = [];
-      const brazierFlameMat = new T.MeshBasicMaterial({ color: 0xffd57c });
-      for (const sx of [-4.85, 4.85]) {
-        for (const sz of [-1.42, 1.42]) {
-          const bGroup = new T.Group();
-          bGroup.position.set(sx, 0.38, sz);
-          const col = new T.Mesh(new T.CylinderGeometry(0.14, 0.20, 0.82, 8), this.matStone);
-          col.position.y = 0.41;
-          const bowl = new T.Mesh(new T.CylinderGeometry(0.26, 0.14, 0.20, 8), this.matGold);
-          bowl.position.y = 0.88;
-          const ember = new T.Mesh(new T.ConeGeometry(0.14, 0.34, 7), brazierFlameMat);
-          ember.position.y = 1.08;
-          const glow = new T.Sprite(new T.SpriteMaterial({
-            map: this.glowTex, color: 0xffb854, transparent: true, opacity: 0.72, blending: T.AdditiveBlending, depthWrite: false
-          }));
-          glow.scale.set(1.15, 1.15, 1);
-          glow.position.y = 1.12;
-          bGroup.add(col, bowl, ember, glow);
-          this.duelGroup.add(bGroup);
-          this.braziers.push({ ember, glow, phase: sx + sz * 2 });
+      const actor = (id, first) => {
+        if (!this.cast.has(id)) {
+          const actor = root.AcademyActors.build(this, names[id], first);
+          actor.reflect = root.MagicObservatory.mirror(this, actor);
+          this.duelGroup.add(actor.group);
+          this.cast.set(id, actor);
         }
+        const wiz = this.cast.get(id);
+        wiz.isP1 = first;
+        wiz.parts.boots.scale.x = first ? 1 : -1;
+        wiz.group.visible = first || this.cameraMode !== "gallery";
+        wiz.group.position.set(first ? -3.45 : 3.45, .36, 0);
+        wiz.group.rotation.set(0, first ? 1.01 : -1.01, 0, "YXZ");
+        return wiz;
+      };
+      this.wiz1 = actor(index, true);
+      this.wiz2 = actor(index ^ 1, false);
+      this.mirrors = [this.wiz1.reflect, this.wiz2.reflect];
+      if (this.cameraMode === "gallery") {
+        this.particles.length = 0;
+        this.spellLight.intensity = 0;
+        this.setCameraMode("gallery", true);
       }
+    }
 
-      this.wiz1 = this.buildWizardModel(0xe86a4a);
-      this.wiz1.group.position.set(-3.45, 0.36, 0);
-      this.wiz1.group.rotation.order = "YXZ";
-      this.wiz1.group.rotation.y = Math.PI / 2;
-
-      this.wiz2 = this.buildWizardModel(0x57d99a);
-      this.wiz2.group.position.set(3.45, 0.36, 0);
-      this.wiz2.group.rotation.order = "YXZ";
-      this.wiz2.group.rotation.y = -Math.PI / 2;
-
-      this.duelGroup.add(this.wiz1.group, this.wiz2.group);
+    // One draw for all the embers. Each point has its own age, so a dying
+    // spark never changes the brightness of the rest of its burst.
+    buildEmbers() {
+      const cap = 256, geo = new T.BufferGeometry();
+      for (const [name,width] of [["position",3],["dye",3],["pulse",2]]) {
+        geo.setAttribute(name,new T.BufferAttribute(new Float32Array(cap*width),width).setUsage(T.DynamicDrawUsage));
+      }
+      const mat = new T.ShaderMaterial({
+        transparent:true, blending:T.AdditiveBlending, depthWrite:false,
+        uniforms:{ pixels:{ value:900 } },
+        vertexShader:`
+          uniform float pixels;
+          attribute vec3 dye;
+          attribute vec2 pulse;
+          varying vec4 tint;
+          void main() {
+            vec4 eye=modelViewMatrix*vec4(position,1.);
+            gl_Position=projectionMatrix*eye;
+            gl_PointSize=clamp(pulse.x*pixels*projectionMatrix[1][1]*.5/max(.1,-eye.z), 2.,112.);
+            tint=vec4(dye,pulse.y);
+          }`,
+        fragmentShader:`
+          varying vec4 tint;
+          void main(){
+            vec2 p=gl_PointCoord*2.-1.;
+            float r2=dot(p,p);
+            float core=exp(-48.*r2);
+            float ray=pow(max(0.,1.-length(p)),2.)*exp(-65.*abs(p.x*p.y));
+            float glow=.31*exp(-5.9*r2);
+            gl_FragColor=vec4(tint.rgb+core*vec3(.6,.52,.36),tint.a*(core+glow+ray*.74));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`
+      });
+      this.embers = new T.Points(geo,mat);
+      this.embers.visible=false;
+      this.embers.frustumCulled=false;
+      this.scene.add(this.embers);
     }
 
     spawn3DBurst(origin, colorHex, count = 30, opts = {}) {
-      const speed = opts.speed ?? 1;
-      const size = opts.size ?? 0.25;
-      const mat = new T.SpriteMaterial({ map: this.glowTex, color: colorHex, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false });
-      for (let i = 0; i < count; i++) {
-        const sp = new T.Sprite(mat);
-        const s = 0.16 + Math.random() * size;
-        sp.scale.set(s, s, 1);
-        sp.position.copy(origin);
-        this.scene.add(sp);
-        const life = (opts.life ?? 1.05) * (0.5 + Math.random() * 0.5);
+      const speed = opts.speed ?? 1, size = opts.size ?? .25;
+      const color = new T.Color(colorHex), calm = this.calm.matches;
+      count=Math.min(calm ? 4 : count, this.embers.geometry.attributes.position.count-this.particles.length);
+      for (let i=0;i<count;i++) {
+        const s=.16+Math.random()*size;
+        const life=(calm?.28:opts.life ?? 1.05)*(.5+Math.random()*.5);
         this.particles.push({
-          sprite: sp,
-          vel: new T.Vector3((Math.random() - 0.5) * 5.2, 0.5 + Math.random() * 4.2, (Math.random() - 0.5) * 5.2).multiplyScalar(speed),
-          gravity: opts.gravity ?? 4.2,
-          life,
-          maxLife: opts.life ?? 1.05
+          pos:origin.clone(), size:s, color, maxLife:life, life,
+          vel:new T.Vector3((Math.random()-.5)*5.2,.5+Math.random()*4.2,(Math.random()-.5)*5.2).multiplyScalar(calm?.22:speed),
+          gravity:opts.gravity ?? 4.2
         });
       }
     }
 
+    stepEmbers(dt) {
+      const sparks=this.particles, mesh=this.embers, geo=mesh.geometry;
+      mesh.visible=sparks.length>0;
+      if (!mesh.visible) return;
+      const {position,dye,pulse}=geo.attributes;
+      let n=0;
+      for(const p of sparks) {
+        p.life-=dt;
+        if(p.life<=0) continue;
+        p.pos.addScaledVector(p.vel,dt);
+        p.vel.y-=p.gravity*dt;
+        const k=p.life/p.maxLife;
+        position.setXYZ(n,p.pos.x,p.pos.y,p.pos.z);
+        dye.setXYZ(n,p.color.r,p.color.g,p.color.b);
+        pulse.setXY(n,p.size*(.51+.49*k),smooth(k));
+        sparks[n++]=p;
+      }
+      sparks.length=n;
+      mesh.material.uniforms.pixels.value=this.lens.lastDraw?.height || this.canvas.height;
+      position.needsUpdate=dye.needsUpdate=pulse.needsUpdate=true;
+      geo.setDrawRange(0,n);
+    }
+
     setCameraMode(mode, instant = false) {
+      // Do not sweep the new set through the previous scene's lens. Only
+      // the counter and wand share a set and support a continuous dolly.
+      const counter=["hall","draw","wand_reveal"];
+      const swap=this.cameraMode!==mode && !(counter.includes(mode)&&counter.includes(this.cameraMode));
+      const settle=swap&&!instant&&!this.calm.matches&&mode!=="gallery";
+      if (this.cameraMode !== mode) {
+        this.particles.length=0;
+        for (const ring of this.shockRings) {
+          this.scene.remove(ring.mesh);
+          ring.mat.dispose();
+        }
+        this.shockRings.length=0;
+        instant ||= this.cameraMode === "gallery" || mode === "gallery";
+        this.shake = 0;
+        this.ambientBoost = 0;
+        this.spellLight.intensity = 0;
+        this.clearExchange();
+        for (const wiz of [this.wiz1,this.wiz2]) {
+          wiz.group.visible = true;
+          wiz.group.scale.setScalar(1);
+          wiz.charge.material.color.setHex(0xffe49e);
+        }
+      }
       this.cameraMode = mode;
+      this.portraitFill.intensity = mode==="gallery" ? .713 : mode==="duel" ? .569 : 0;
       this.ceremonyGroup.visible = mode === "hall" || mode === "draw" || mode === "wand_reveal";
       this.passportGroup.visible = mode === "calibrate";
       this.practiceGroup.visible = mode === "practice";
-      this.duelGroup.visible = mode === "duel";
+      this.duelGroup.visible = mode === "duel" || mode === "gallery";
 
       if (mode === "hall") {
         this.targetCamPos.set(0, 3.6, 10.6);
@@ -1244,15 +632,17 @@
         this.targetCamPos.set(-1.3, 2.2, 4.3);
         this.targetCamLook.set(-0.35, 1.85, 0.4);
       } else if (mode === "practice") {
-        this.targetCamPos.set(0.3, 2.85, 7.2);
-        this.targetCamLook.set(1.35, 1.75, 0);
+        this.targetCamPos.set(.42, 2.81, 7.14);
+        this.targetCamLook.set(.42, 1.82, 0);
       } else if (mode === "duel") {
         // Balanced heroic duel framing: both wizards + capes + braziers stay 100% inside desktop & mobile frames while ~25% larger!
         this.targetCamPos.set(0, 2.30, 8.75);
         this.targetCamLook.set(0, 1.58, -0.25);
       }
-      if (instant) {
+      root.MagicObservatory.layout(this);
+      if (instant || this.calm.matches || swap) {
         this.camPos.copy(this.targetCamPos);
+        if(settle) this.camPos.z+=.095;
         this.camLook.copy(this.targetCamLook);
         this.camera.position.copy(this.camPos);
         this.camera.lookAt(this.camLook);
@@ -1274,14 +664,14 @@
       this.removeWand(this.revealedWand);
       this.revealedWand = null;
       this.caseFX.group.visible = false;
-      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; c.group.position.y = 1.12; });
+      this.wandCases.forEach(c => { c.open = 0; c.hovered = false; c.group.position.y = 1.125; });
     }
 
     presentTrialWand(idx, wand) {
       this.removeWand(this.trialWand?.mesh);
       this.wandCases.forEach((c, i) => { c.open = i === idx ? 1 : 0; c.hovered = false; });
       const box = this.wandCases[idx].group.position;
-      box.y = 1.12;
+      box.y = 1.125;
       const mesh = this.buildWandMesh(wand);
       mesh.scale.setScalar(0.62);
       mesh.position.set(box.x, box.y + 0.12, box.z);
@@ -1494,7 +884,7 @@
       this.holdProgress = 0;
       this.clashSparkAt = 0;
       this.shockRings = [];
-      this.shockGeo = new T.RingGeometry(0.42, 0.56, 36);
+      this.shockGeo = new T.PlaneGeometry(.91, .91);
     }
 
     spawnShockRing(origin, colorHex, scaleTo = 2.4, tilt = 0) {
@@ -1504,214 +894,16 @@
       });
       const ring = new T.Mesh(this.shockGeo, mat);
       ring.position.copy(origin);
-      ring.rotation.set(tilt, Math.PI / 2, 0);
+      mat.map = this.dialMap;
+      mat.forceSinglePass = true;
+      ring.rotation.set(tilt, origin.x < 0 ? .74 : -.74, .27);
       ring.scale.setScalar(0.35);
       this.scene.add(ring);
-      this.shockRings.push({ mesh: ring, mat, age: 0, maxAge: 0.38, scaleTo });
+      this.shockRings.push({ mesh: ring, mat, age: 0, maxAge: this.calm.matches ? .17 : .32, scaleTo });
     }
 
     makeFxSet(parent) {
-      const C = this.fxColors;
-      const set = { parts: [] };
-      const additive = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false });
-      const part = name => {
-        const group = new T.Group();
-        group.visible = false;
-        parent.add(group);
-        const p = { group, mats: [] };
-        set[name] = p;
-        set.parts.push(p);
-        return p;
-      };
-      const sprite = (p, color, size, opacity, holder = p.group) => {
-        const s = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false }));
-        s.scale.set(size, size, 1);
-        holder.add(s);
-        p.mats.push({ m: s.material, base: opacity });
-        return s;
-      };
-      const track = (p, material) => {
-        p.mats.push({ m: material, base: material.opacity });
-        return material;
-      };
-
-      // 1. Starbolt (Metal / 金): Faceted 4-blade platinum-gold star-lance spearhead + dual counter-rotating arcane rings + comet streak.
-      const bolt = part("bolt");
-      bolt.core = new T.Group();
-      const lance = new T.Mesh(new T.OctahedronGeometry(0.24, 0), track(bolt, additive(0xfffbe6, 0.98)));
-      lance.scale.set(3.4, 0.72, 0.72);
-      const bladeA = new T.Mesh(new T.OctahedronGeometry(0.18, 0), track(bolt, additive(0xffdf86, 0.85)));
-      bladeA.scale.set(2.4, 1.35, 0.25);
-      const bladeB = bladeA.clone();
-      bladeB.rotation.x = Math.PI / 2;
-      bolt.core.add(lance, bladeA, bladeB);
-      bolt.ringA = new T.Mesh(new T.TorusGeometry(0.38, 0.024, 8, 28), track(bolt, additive(0xffdc88, 0.82)));
-      bolt.ringA.rotation.y = Math.PI / 2;
-      bolt.ringA.position.x = -0.18;
-      bolt.ringB = new T.Mesh(new T.TorusGeometry(0.26, 0.018, 8, 24), track(bolt, additive(0xe3ecff, 0.76)));
-      bolt.ringB.rotation.y = Math.PI / 2;
-      bolt.ringB.position.x = -0.58;
-      bolt.group.add(bolt.core, bolt.ringA, bolt.ringB);
-      sprite(bolt, 0xffe49c, 1.45, 0.92);
-      for (let i = 0; i < 9; i++) {
-        const s = sprite(bolt, i % 2 ? 0xffdf8c : C.stupefy, 0.72 - i * 0.062, 0.82 - i * 0.082);
-        s.position.set(-(i + 1) * 0.24, Math.sin(i * 1.7) * 0.04, Math.cos(i * 1.7) * 0.04);
-      }
-
-      // 2. Thunder Snatch (Fire / 火): Incandescent fiery orange-gold plasma lightning + white-hot core + 3 crackling sub-branches!
-      const zap = part("zap");
-      const outer = track(zap, additive(0xff7b28, 0.78)), inner = track(zap, additive(0xfffbe0, 1.0));
-      const forkMat = track(zap, additive(0xffc95c, 0.82));
-      zap.segs = Array.from({ length: 12 }, () => {
-        const pair = [new T.Mesh(this.unitBeam, outer), new T.Mesh(this.unitBeam, inner)];
-        zap.group.add(...pair);
-        return pair;
-      });
-      // 3 secondary forked plasma branches (3 segments each).
-      zap.forks = Array.from({ length: 9 }, () => {
-        const m = new T.Mesh(this.unitBeam, forkMat);
-        zap.group.add(m);
-        return m;
-      });
-      zap.glow = sprite(zap, 0xff9b38, 1.55, 0.96);
-      zap.muzzle = sprite(zap, 0xffe696, 1.05, 0.90);
-
-      // 3. Earth Seal (Earth / 土): Sculpted dark volcanic basalt hexagonal pillars + fractured obsidian shards + glowing magma floor fissure ring!
-      const rock = new T.MeshStandardMaterial({ color: 0x242029, emissive: 0x7c360c, emissiveIntensity: 0.14, roughness: 0.58, metalness: 0.34 });
-      const amberCore = track(part("terraVeinHolder"), additive(0xffb84d, 0.92));
-      const spikeGeo = new T.CylinderGeometry(0.055, 0.23, 1.18, 6);
-      spikeGeo.translate(0, 0.59, 0);
-      const shardGeo = new T.CylinderGeometry(0.03, 0.12, 0.52, 5);
-      shardGeo.translate(0, 0.26, 0);
-      const veinGeo = new T.CylinderGeometry(0.025, 0.068, 0.92, 5);
-      veinGeo.translate(0, 0.44, 0);
-      const spikes = part("spikes");
-      spikes.cones = Array.from({ length: 13 }, (_, idx) => {
-        const holder = new T.Group();
-        const pillar = new T.Mesh(spikeGeo, rock);
-        pillar.castShadow = true;
-        const vein = new T.Mesh(veinGeo, amberCore);
-        vein.position.set(idx % 2 ? 0.085 : -0.085, 0.03, 0.075);
-        vein.rotation.z = idx % 2 ? -0.15 : 0.15;
-        const shard = new T.Mesh(shardGeo, rock);
-        shard.position.set(idx % 2 ? 0.22 : -0.22, 0, idx % 2 ? -0.15 : 0.15);
-        shard.rotation.z = idx % 2 ? -0.44 : 0.44;
-        holder.add(pillar, vein, shard);
-        spikes.group.add(holder);
-        return holder;
-      });
-      // Glowing cracked magma floor fissure decal right beneath the erupting monoliths!
-      const fissureCanvas = document.createElement("canvas");
-      fissureCanvas.width = 256; fissureCanvas.height = 256;
-      const fc = fissureCanvas.getContext("2d");
-      const fg = fc.createRadialGradient(128, 128, 6, 128, 128, 124);
-      fg.addColorStop(0, "rgba(255, 198, 86, 0.88)");
-      fg.addColorStop(0.35, "rgba(230, 108, 32, 0.54)");
-      fg.addColorStop(0.72, "rgba(90, 32, 12, 0.22)");
-      fg.addColorStop(1, "rgba(0, 0, 0, 0)");
-      fc.fillStyle = fg; fc.fillRect(0, 0, 256, 256);
-      fc.strokeStyle = "#ffe596"; fc.lineWidth = 3.2;
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * Math.PI * 2 + 0.2;
-        fc.beginPath(); fc.moveTo(128, 128);
-        const mx = 128 + Math.cos(a + 0.15) * 58, my = 128 + Math.sin(a + 0.15) * 58;
-        fc.lineTo(mx, my);
-        fc.lineTo(128 + Math.cos(a - 0.1) * 112, 128 + Math.sin(a - 0.1) * 112);
-        fc.stroke();
-      }
-      const fissureTex = new T.CanvasTexture(fissureCanvas);
-      fissureTex.colorSpace = T.SRGBColorSpace;
-      spikes.fissure = new T.Mesh(
-        new T.PlaneGeometry(2.4, 1.35),
-        track(spikes, new T.MeshBasicMaterial({ map: fissureTex, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false }))
-      );
-      spikes.fissure.rotation.x = -Math.PI / 2;
-      spikes.fissure.position.y = 0.02;
-      spikes.group.add(spikes.fissure);
-      spikes.glow = sprite(spikes, 0xffbe5c, 1.35, 0.88);
-      const pillarGeo = new T.CylinderGeometry(0.14, 0.25, 1.65, 6);
-      pillarGeo.translate(0, 0.825, 0);
-      const pillars = part("pillars");
-      pillars.cols = Array.from({ length: 6 }, (_, i) => {
-        const col = new T.Mesh(pillarGeo, rock);
-        const a = (i / 6) * Math.PI * 2;
-        col.position.set(Math.cos(a) * 0.66, 0, Math.sin(a) * 0.66);
-        col.rotation.set(Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22);
-        col.castShadow = true;
-        pillars.group.add(col);
-        return col;
-      });
-
-      // 4. Star Halo (Water / 水): Celestial double-vortex luminous silver-cyan halo + spinning astrolabe rune disc + 8 starlight motes.
-      const halo = part("halo");
-      halo.ring = new T.Group();
-      halo.group.add(halo.ring);
-      halo.torusA = new T.Mesh(new T.TorusGeometry(0.48, 0.052, 12, 48), track(halo, additive(C.patronum, 0.96)));
-      halo.torusB = new T.Mesh(new T.TorusGeometry(0.32, 0.032, 10, 36), track(halo, additive(0xe8f9ff, 0.92)));
-      halo.torusB.rotation.x = 0.65;
-      halo.disc = new T.Mesh(new T.PlaneGeometry(1.15, 1.15), track(halo, new T.MeshBasicMaterial({
-        map: this.dialMap, color: 0x8be2ff, transparent: true, opacity: 0.72, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide
-      })));
-      halo.ring.add(halo.torusA, halo.torusB, halo.disc);
-      sprite(halo, C.patronum, 1.65, 0.56);
-      halo.sparks = Array.from({ length: 8 }, () => sprite(halo, 0xf0fbff, 0.28, 0.95, halo.ring));
-
-      // 5. Starshield (Wood / 木): Custom GLSL Fresnel Emerald-Jade Arcane Hex-Ward Dome + spinning astrolabe sigil (NO wireframe!).
-      const shield = part("shield");
-      const domeGeo = new T.SphereGeometry(1, 36, 24);
-      shield.dome = new T.Group();
-      shield.group.add(shield.dome);
-      shield.wardMat = new T.ShaderMaterial({
-        transparent: true,
-        blending: T.AdditiveBlending,
-        depthWrite: false,
-        side: T.DoubleSide,
-        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uFlare: { value: 0 } },
-        vertexShader: `
-          varying vec3 vNorm; varying vec3 vView; varying vec3 vPos;
-          void main(){
-            vPos = position;
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            vNorm = normalize(normalMatrix * normal);
-            vView = normalize(-mv.xyz);
-            gl_Position = projectionMatrix * mv;
-          }
-        `,
-        fragmentShader: `
-          uniform float uTime; uniform float uAlpha; uniform float uFlare;
-          varying vec3 vNorm; varying vec3 vView; varying vec3 vPos;
-          float hexGrid(vec2 p){
-            p *= 6.5;
-            vec2 r = vec2(1.0, 1.73205);
-            vec2 h = r * 0.5;
-            vec2 a = mod(p, r) - h;
-            vec2 b = mod(p - h, r) - h;
-            vec2 gv = dot(a, a) < dot(b, b) ? a : b;
-            float d = max(abs(gv.x), dot(abs(gv), normalize(r)));
-            return smoothstep(0.41, 0.485, d);
-          }
-          void main(){
-            float ndv = abs(dot(normalize(vNorm), normalize(vView)));
-            float fresnel = pow(1.0 - ndv, 2.2);
-            vec2 uv = vec2(atan(vPos.z, vPos.x) * 0.95, vPos.y * 1.45);
-            float hex = hexGrid(uv);
-            float scan = smoothstep(0.65, 1.0, sin(vPos.y * 5.2 - uTime * 3.2) * 0.5 + 0.5);
-            vec3 jade = mix(vec3(0.16, 0.88, 0.62), vec3(0.68, 1.0, 0.84), fresnel + uFlare * 0.45);
-            vec3 gold = vec3(1.0, 0.90, 0.58);
-            vec3 col = mix(jade, gold, scan * hex * 0.55 + uFlare * 0.25);
-            float a = (0.14 + fresnel * 0.78 + hex * (0.28 + 0.36 * fresnel) + scan * 0.14 + uFlare * 0.30) * uAlpha;
-            gl_FragColor = vec4(col, clamp(a, 0.0, 0.95));
-            #include <colorspace_fragment>
-          }
-        `
-      });
-      shield.dome.add(new T.Mesh(domeGeo, shield.wardMat));
-      shield.sigil = new T.Mesh(new T.PlaneGeometry(2.15, 2.15), track(shield, new T.MeshBasicMaterial({
-        map: this.dialMap, color: 0xa4ffd0, transparent: true, opacity: 0.76, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide
-      })));
-      shield.sigil.rotation.y = Math.PI / 2;
-      shield.group.add(shield.sigil);
-      return set;
+      return root.AcademyArcana.create(parent);
     }
 
     makeClashFx() {
@@ -1744,7 +936,7 @@
               float braid=pow(.5+.5*cos(3.*twist),19.);
               float arc=pow(.5+.5*sin(a-u*18.+tick*7.),32.);
               float flash=.92+.32*sin(u*26.-tick*14.);
-              gl_FragColor=vec4(tint*1.76+vec3(.04,.04,.08),(.055+.61*braid+.84*arc)*flash);
+              gl_FragColor=vec4(tint*1.76+vec3(.04,.04,.08),(.022+.49*braid+.57*arc)*flash);
               #include <colorspace_fragment>
             }`
         }));
@@ -1754,10 +946,10 @@
         return beam;
       });
       const ring = new T.Group();
-      const ringMat = additive(0xffffff, 0.95);
-      const big = new T.Mesh(new T.TorusGeometry(0.435, 0.034, 10, 48), ringMat);
-      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.026, 8, 36), ringMat);
-      const glow = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+      const ringMat = additive(0xffffff, 0.65);
+      const big = new T.Mesh(new T.TorusGeometry(0.435, 0.013, 10, 48), ringMat);
+      const small = new T.Mesh(new T.TorusGeometry(0.27, 0.012, 8, 36), ringMat);
+      const glow = new T.Sprite(new T.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.64, blending: T.AdditiveBlending, depthWrite: false }));
       const compass = new T.Mesh(new T.PlaneGeometry(1.6, 1.6), new T.MeshBasicMaterial({
         map: this.dialMap, transparent: true, blending: T.AdditiveBlending, depthWrite: false
       }));
@@ -1767,12 +959,8 @@
       return { group, beams, ring, big, small, glow, ringMat };
     }
 
-    setAlpha(p, alpha) {
-      for (const { m, base } of p.mats) m.opacity = base * Math.max(0, Math.min(1, alpha));
-    }
-
     hideFxSet(set) {
-      for (const p of set.parts) p.group.visible = false;
+      root.AcademyArcana.clear(set);
     }
 
     placeBeam(mesh, a, b, radius) {
@@ -1787,123 +975,32 @@
 
     // Draws one travelling spell; f0 is where this leg started, f is the head, both along the lane.
     drawSpell(set, spell, lane, f0, f, alpha) {
-      const [head, origin, dir] = this.fxTmp;
-      head.copy(lane.from).lerp(lane.to, f);
-      origin.copy(lane.from).lerp(lane.to, f0);
-      dir.subVectors(lane.to, lane.from).multiplyScalar(f >= f0 ? 1 : -1).normalize();
-      if (spell === "stupefy") {
-        const p = set.bolt;
-        p.group.visible = true;
-        p.group.position.copy(head);
-        p.group.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), dir);
-        p.core.rotation.x = this.time * 12;
-        if (p.ringA) p.ringA.rotation.x = this.time * 7;
-        if (p.ringB) p.ringB.rotation.x = -this.time * 9;
-        this.setAlpha(p, alpha);
-      } else if (spell === "expelliarmus") {
-        const p = set.zap;
-        p.group.visible = true;
-        const seed = Math.floor(this.time * 26);
-        const px = -(head.y - origin.y), py = head.x - origin.x, pl = Math.hypot(px, py) || 1;
-        const reach = Math.min(1, origin.distanceTo(head) / 1.8);
-        const a = new T.Vector3().copy(origin), b = new T.Vector3();
-        const joints = [a.clone()];
-        p.segs.forEach((pair, i) => {
-          b.lerpVectors(origin, head, (i + 1) / p.segs.length);
-          if (i < p.segs.length - 1) {
-            const o = (rnd(seed, i) - 0.5) * 0.68 * reach;
-            b.x += (px / pl) * o;
-            b.y += (py / pl) * o;
-            b.z += (rnd(i, seed) - 0.5) * 0.28 * reach;
-          }
-          this.placeBeam(pair[0], a, b, 0.088);
-          this.placeBeam(pair[1], a, b, 0.030);
-          a.copy(b);
-          joints.push(b.clone());
-        });
-        // Three compact jagged secondary lightning forks crackling outward from mid-bolt.
-        if (p.forks) {
-          const branchRoots = [3, 6, 8];
-          branchRoots.forEach((jIdx, bNum) => {
-            const base = joints[Math.min(joints.length - 1, jIdx)];
-            const signY = bNum % 2 === 0 ? 1 : -1;
-            let cur = base.clone();
-            for (let k = 0; k < 3; k++) {
-              const zag = (k % 2 === 0 ? 1 : -0.65) * signY;
-              const nxt = cur.clone().add(new T.Vector3(
-                dir.x * (0.16 + rnd(seed + bNum, k) * 0.18),
-                zag * (0.14 + rnd(k, seed + bNum) * 0.16),
-                (rnd(bNum + k, seed) - 0.5) * 0.22
-              ));
-              const fMesh = p.forks[bNum * 3 + k];
-              this.placeBeam(fMesh, cur, nxt, 0.032 * (1 - k * 0.28));
-              fMesh.visible = reach > 0.25;
-              cur = nxt;
-            }
-          });
-        }
-        p.glow.position.copy(head);
-        if (p.muzzle) p.muzzle.position.copy(origin);
-        this.spellLight.color.setHex(0xff9238);
-        this.spellLight.position.set((origin.x + head.x) * 0.5, 1.9, 0.8);
-        this.spellLight.intensity = Math.max(this.spellLight.intensity, 4.8 * alpha);
-        this.setAlpha(p, alpha * (0.78 + 0.22 * rnd(seed, 99)));
-      } else if (spell === "terra") {
-        const p = set.spikes;
-        p.group.visible = true;
-        const reach = Math.abs(head.x - origin.x);
-        p.cones.forEach((cone, i) => {
-          const d = 0.24 + i * 0.55;
-          const ahead = reach - d;
-          cone.visible = ahead > -0.02 && reach > 0.01;
-          if (!cone.visible) return;
-          cone.position.lerpVectors(origin, head, d / reach);
-          cone.position.z += (rnd(i, 7) - 0.5) * 0.44;
-          const rise = smooth(ahead / 0.26 + 0.22) * (1 - smooth((ahead - 2.35) / 0.72));
-          cone.scale.set(1.06, Math.max(0.01, rise * (0.82 + 0.52 * rnd(i, 3)) * alpha), 1.06);
-          cone.rotation.z = (rnd(i, 5) - 0.5) * 0.42;
-        });
-        if (p.fissure) {
-          p.fissure.position.set((origin.x + head.x) * 0.5, 0.018, 0);
-          p.fissure.scale.set(Math.max(0.4, reach * 0.48), 1.0, 1);
-        }
-        p.glow.position.copy(head);
-        p.glow.position.y += 0.14;
-        this.setAlpha(p, alpha);
-      } else if (spell === "patronum") {
-        const p = set.halo;
-        p.group.visible = true;
-        p.group.position.copy(head);
-        p.group.position.y += Math.sin(this.time * 6) * 0.05;
-        p.group.scale.setScalar(0.85 + Math.abs(f - f0) * 0.48);
-        p.ring.rotation.set(0, dir.x > 0 ? 0.92 : -0.92, 0);
-        if (p.torusB) p.torusB.rotation.z = -this.time * 5.2;
-        if (p.disc) p.disc.rotation.z = this.time * 2.4;
-        p.sparks.forEach((s, i) => {
-          const a = this.time * 5.4 + (i * Math.PI * 2) / p.sparks.length;
-          s.position.set(Math.cos(a) * 0.48, Math.sin(a) * 0.48, Math.sin(a * 2) * 0.08);
-        });
-        this.setAlpha(p, alpha);
+      set.shot = {spell, lane, f0, f, alpha};
+    }
+
+    // Joint transforms are final only after AcademyActors.animate has run.
+    alignSpellTips() {
+      for (let i=0; i<this.fxSets.length; i++) {
+        const set=this.fxSets[i];
+        if (set.shot && (i===2 ? this.practiceGroup.visible : this.cameraMode==="duel"))
+          root.AcademyArcana.flight(this,set,i===2 ? null : i ? this.wiz2 : this.wiz1);
       }
+      const cf = this.clashFx;
+      if (!cf.group.visible) return;
+      cf.beams.forEach((beam,i) => {
+        if (!beam.spill.visible) return;
+        const tip=(i ? this.wiz2 : this.wiz1).charge.getWorldPosition(this.fxTmp[i]);
+        const end=this.fxTmp[2].lerpVectors(tip,cf.ring.position,cf.travel);
+        this.placeBeam(beam.threads,tip,end,.189);
+        this.placeBeam(beam.outer,tip,end,.062*beam.wobble);
+        this.placeBeam(beam.inner,tip,end,.024);
+        beam.spill.position.copy(tip);
+        beam.spill.position.z+=.32;
+      });
     }
 
     drawShield(set, x, k, flare, alpha) {
-      const p = set.shield;
-      p.group.visible = k > 0.01 && alpha > 0.01;
-      if (!p.group.visible) return;
-      p.group.position.set(x, 1.48, 0.05);
-      p.group.scale.set(0.45 * k, 1.20 * k, 1.20 * k);
-      p.dome.rotation.y = this.time * 0.28;
-      if (p.wardMat) {
-        p.wardMat.uniforms.uTime.value = this.time;
-        p.wardMat.uniforms.uAlpha.value = alpha;
-        p.wardMat.uniforms.uFlare.value = flare;
-      }
-      if (p.sigil) {
-        p.sigil.rotation.z = -this.time * 1.1;
-        p.sigil.scale.setScalar(1 + flare * 0.18);
-      }
-      if (p.mats[0]) p.mats[0].m.opacity = (0.65 + 0.35 * flare) * alpha;
+      root.AcademyArcana.shield(set.shield,x,k,flare,alpha,this.calm.matches ? 0 : this.time);
     }
 
     lane(side, spell) {
@@ -1999,26 +1096,21 @@
       if (t < FX.CAST) return;
       const color = this.fxColors[plan.moves[0]];
       const colors = spec.colors || [0xffd27a, 0x7fd0ff];
-      const tips = [new T.Vector3(-FX.TIP_X, 1.92, -0.45), new T.Vector3(FX.TIP_X, 1.92, 0.45)];
-      const centre = new T.Vector3(0, 1.85 + Math.sin(this.time * 23) * 0.035, 0);
+      const clock = this.calm.matches ? 0 : this.time;
+      const centre = new T.Vector3(0, 1.85 + Math.sin(clock * 12) * 0.024, 0);
       let ringOn = true;
-      const ends = [centre.clone(), centre.clone()];
+      cf.travel = 1;
       const beamOn = [true, true];
       if (t < lockAt) {
-        const k = smooth((t - FX.CAST) / FX.LOCK);
-        ends[0].x = -FX.TIP_X * (1 - k);
-        ends[1].x = FX.TIP_X * (1 - k);
+        cf.travel = smooth((t - FX.CAST) / FX.LOCK);
         ringOn = false;
       } else if (cl.endT == null || t < cl.endT) {
         centre.x = this.clashX(cl.pos);
-        ends[0].copy(centre);
-        ends[1].copy(centre);
       } else if (cl.winner >= 0) {
         const k = smooth((t - cl.endT) / 0.45);
         if (k >= 1) return;
         centre.x = this.clashX(cl.pos) + ((cl.winner === 0 ? FX.END_X : -FX.END_X) - this.clashX(cl.pos)) * k;
         centre.y = 1.85 - 0.3 * k;
-        ends[cl.winner].copy(centre);
         beamOn[1 - cl.winner] = false;
       } else return;
       cf.group.visible = true;
@@ -2026,27 +1118,23 @@
         beam.threads.visible = beam.spill.visible = beam.outer.visible = beam.inner.visible = beamOn[i];
         if (!beamOn[i]) return;
         beam.outer.material.color.setHex(colors[i]).multiplyScalar(1.7);
-        beam.threads.material.uniforms.tick.value=this.time+i*.26;
+        beam.threads.material.uniforms.tick.value=clock+i*.26;
         beam.threads.material.uniforms.tint.value.setHex(colors[i]);
-        this.placeBeam(beam.threads, tips[i], ends[i], .21);
-        beam.spill.position.copy(tips[i]);beam.spill.position.z+=.49;
         beam.spill.color.setHex(colors[i]);
-        beam.spill.intensity=4.2+Math.sin(this.time*18+i)*.88;
-        const wobble = 1 + Math.sin(this.time * 31 + i * 2) * 0.18;
-        this.placeBeam(beam.outer, tips[i], ends[i], 0.09 * wobble);
-        this.placeBeam(beam.inner, tips[i], ends[i], 0.032);
+        beam.spill.intensity = 2.04 + Math.sin(clock*11+i)*.49;
+        beam.wobble = 1 + Math.sin(clock*17+i*2)*.11;
       });
-      cf.ring.visible = true;
+      cf.ring.visible = ringOn;
       cf.ring.position.copy(centre);
-      cf.ringMat.color.copy(color).multiplyScalar(2.3);
+      cf.ringMat.color.copy(color).multiplyScalar(1.12);
       cf.glow.material.color.copy(color);
-      const pulse = 1 + Math.sin(this.time * 14) * 0.12;
+      const pulse = 1 + Math.sin(clock * 10) * 0.12;
       cf.big.visible = cf.small.visible = ringOn;
-      cf.big.rotation.z = this.time * 3;
-      cf.small.rotation.set(0.5, 0, -this.time * 5);
+      cf.big.rotation.z = clock * 1.84;
+      cf.small.rotation.set(0.5, 0, -clock * 3);
       cf.ring.scale.setScalar(ringOn ? pulse : 0.55);
-      cf.glow.scale.set(2.21 * pulse, 2.21 * pulse, 1);
-      if (ringOn && this.time - this.clashSparkAt > 0.06) {
+      cf.glow.scale.set(1.37 * pulse, 1.37 * pulse, 1);
+      if (ringOn && !this.calm.matches && this.time - this.clashSparkAt > 0.092) {
         this.clashSparkAt = this.time;
         this.spawn3DBurst(centre, color, 5, { speed: 1.38, life: 0.63, size: 0.092, gravity: 1.65 });
       }
@@ -2054,13 +1142,14 @@
 
     knockWand(wiz, dt) {
       const k = Math.min(1, dt / 0.85);
-      wiz.wand.position.set(0.22, -0.42 + Math.sin(k * Math.PI) * 1.5 - 0.8 * k, 0.32 - 1.9 * k);
+      this.homeWand(wiz);
+      wiz.wand.position.y += Math.sin(k * Math.PI) * 1.54 - .48 * k;
+      wiz.wand.position.z -= 1.64 * k;
       wiz.wand.rotation.set(Math.min(dt, 0.85) * 15, -Math.PI / 2, 0);
     }
 
     homeWand(wiz) {
-      wiz.wand.position.set(0.22, -0.42, 0.32);
-      wiz.wand.rotation.set(0, -Math.PI / 2, 0);
+      root.AcademyActors.seatWand(wiz);
     }
 
     /* Stateless per frame: the app owns the clock t (seconds since both spells were revealed),
@@ -2078,14 +1167,17 @@
         if (f.shot) {
           const spell = root.MagicElements.byId[f.shot.move].spell;
           const progress = Math.min(1, .03 + .97 * age / FLIGHT);
-          this.drawSpell(set, spell, this.lane(i,spell), 0, progress, 1);
+          const lane = this.lane(i,spell), other = game.fighters[1-i];
+          if (other.guardUntil > game.time && root.MagicElements.relation(f.shot.move,"wood") !== "pierce")
+            lane.to.x = -sign * FX.SHIELD_FRONT;
+          this.drawSpell(set, spell, lane, 0, progress, 1);
         } else if (f.guardUntil) {
           this.drawShield(set, sign * FX.SHIELD_X, smooth(age/95), 1-smooth(age/260), smooth((f.guardUntil-game.time)/200));
         }
         const lift = smooth(age/65) * (1-smooth((age-135)/210));
         const recoil = reduced ? 0 : (f.power >= 3 ? 1 : .58) * smooth((hit+22)/85) * (1-smooth((hit-65)/285));
-        wiz.pose = { lift, lean: .26*recoil - .1*lift, shake: 0 };
-        wiz.group.position.x = sign * (3.45 + .52*recoil - (reduced ? 0 : .16*lift));
+        wiz.pose = { lift, kick: recoil, lean: .26*recoil - .1*lift, shake: 0 };
+        wiz.group.position.x = sign * (3.45 + .52*recoil - (reduced || wiz.human ? 0 : .16*lift));
         wiz.group.position.y = .36 + .16*recoil;
       }
     }
@@ -2131,17 +1223,11 @@
           const set = this.fxSets[e.from];
           if (e.spell === "terra") this.drawPillars(set, s ? 3.45 : -3.45, smooth(dt / 0.18) * (1 - smooth((t - (done - 0.35)) / 0.3)));
           else if (e.spell === "expelliarmus") this.knockWand(wiz, dt);
-          else if (e.spell === "patronum" && dt < 0.75) {
-            const p = set.halo;
-            p.group.visible = true;
-            p.group.position.set(s ? 3.45 : -3.45, 1.45, 0);
-            p.group.scale.setScalar(1.25 + dt * 2.6);
-            p.ring.rotation.set(0, 0.5, this.time * 4);
-            this.setAlpha(p, 1 - dt / 0.75);
-          }
+          else if (e.spell === "patronum" && dt < 0.75)
+            root.AcademyArcana.wave(set,s ? 3.45 : -3.45,dt/.75,this.calm.matches ? 0 : this.time);
         }
         const locked = plan.clash && t >= FX.CAST + FX.LOCK && (spec.clash?.endT == null || t < spec.clash.endT);
-        wiz.pose = { lift, lean, shake: locked ? 0.05 : 0 };
+        wiz.pose = { lift, lean, kick: -lean/.42, shake: locked ? 0.05 : 0 };
       }
       if (plan.clash) this.drawClash(spec, plan, t);
       const fired = spec.fired || (spec.fired = new Set());
@@ -2154,10 +1240,8 @@
     }
 
     drawPillars(set, x, k) {
-      const p = set.pillars;
-      p.group.visible = k > 0.01;
-      p.group.position.set(x, FX.FLOOR, 0);
-      p.cols.forEach((col, i) => col.scale.set(1, Math.max(0.01, k * (0.8 + 0.4 * rnd(i, 11))), 1));
+      set.shot = null;
+      root.AcademyArcana.pillars(set,x,FX.FLOOR,k);
     }
 
     fireEvent(e, plan) {
@@ -2168,7 +1252,7 @@
         this.spellLight.intensity = Math.max(this.spellLight.intensity, power);
       };
       if (e.kind === "hit") {
-        const at = new T.Vector3(e.side ? 3.45 : -3.45, 1.5, 0);
+        const at = new T.Vector3(e.side ? 3.45 : -3.45, 1.96, 0);
         this.spawn3DBurst(at, color(e.spell), e.quick && !e.heavy ? 24 : 52, { speed: 1.32 });
         this.spawn3DBurst(at, 0xffffff, 16, { speed: 0.85, size: 0.20 });
         this.spawnShockRing(at, color(e.spell), e.heavy ? 3.2 : 2.3, 0);
@@ -2203,9 +1287,22 @@
       this.clashFx.group.visible = false;
       for (const wiz of [this.wiz1, this.wiz2]) {
         wiz.group.position.set(wiz === this.wiz1 ? -3.45 : 3.45, .36, 0);
-        wiz.chargeOn = false;
+        wiz.chargeOn = wiz.drawing = false;
+        wiz.rise = 0;
+        wiz.won = false;
+        wiz.finish = null;
         wiz.pose = { lift: 0, lean: 0, shake: 0 };
         this.homeWand(wiz);
+      }
+    }
+
+    finishMatch(winner, me=0) {
+      for (const [i,wiz] of [this.wiz1,this.wiz2].entries()) {
+        if (wiz.finish !== null) continue;
+        wiz.finish = this.time;
+        wiz.won = winner === (i ? 1-me : me);
+        wiz.chargeOn = wiz.drawing = false;
+        wiz.pose = { lift:0, lean:0, shake:0 };
       }
     }
 
@@ -2219,8 +1316,11 @@
 
     // Screen position (0..1 within the canvas) just above a duelling wizard's hat.
     project(side) {
-      const v = new T.Vector3(side ? 3.45 : -3.45, 2.75, 0).project(this.camera);
-      return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
+      const caster = (side ? this.wiz2 : this.wiz1).group;
+      const v = new T.Vector3(caster.position.x+(side?1:-1)*.61*caster.scale.y,
+        caster.position.y+2.87*caster.scale.y,0).project(this.camera);
+      const r=this.region;
+      return { x: ((v.x + 1) / 2-r.x)/r.w, y: ((1 - v.y) / 2-r.y)/r.h };
     }
 
     resize() {
@@ -2228,56 +1328,39 @@
       const w = Math.max(1, Math.round(rect.width));
       const h = Math.max(1, Math.round(rect.height));
       // Keep a Retina or 4K display from multiplying the full-screen GPU workload.
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.8, Math.sqrt(4500000 / (w * h)));
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.28), 1.8, Math.sqrt(4500000 / (w * h)));
       this.renderer.setDrawingBufferSize(w, h, dpr);
       this.camera.aspect = w / h;
-      this.camera.zoom = Math.min(1, this.camera.aspect / 1.4);
-      this.camera.updateProjectionMatrix();
+      root.MagicObservatory.layout(this);
+      if (this.cameraMode === "gallery") {
+        this.camLook.copy(this.targetCamLook);
+        this.camPos.copy(this.targetCamPos);
+      }
     }
 
     step(dt) {
       this.time += dt;
-      this.skyMat.uniforms.uTime.value = this.time;
-      this.ambientBoost = Math.max(0, this.ambientBoost - dt * 0.08);
-      this.skyMat.uniforms.uBoost.value = this.ambientBoost;
-      this.hemi.intensity = 1.2 + this.ambientBoost * 1.1;
-      this.spellLight.intensity = Math.max(0, this.spellLight.intensity - dt * 6);
-      this.shake *= Math.pow(0.0004, dt);
-
-      // Calm cinematic camera float (eliminates static-castle double-vision flicker!).
-      const driftX = Math.sin(this.time * 0.28) * 0.026;
-      const driftY = Math.cos(this.time * 0.22) * 0.014;
-      this.camPos.lerp(new T.Vector3(this.targetCamPos.x + driftX, this.targetCamPos.y + driftY, this.targetCamPos.z), Math.min(1, dt * 4.5));
-      this.camLook.lerp(this.targetCamLook, Math.min(1, dt * 5));
+      this.ambientBoost = Math.max(0, this.ambientBoost - dt * .38);
+      this.hemi.intensity = 1.2 + this.ambientBoost * .56;
+      this.spellLight.intensity *= Math.exp(-dt * 5.4);
+      this.shake *= Math.exp(-dt * 7.8);
+      const t = this.calm.matches ? 0 : this.time;
+      this.drift.copy(this.targetCamPos);
+      this.drift.x += Math.sin(t * .28) * .026;
+      this.drift.y += Math.cos(t * .22) * .014;
+      this.camPos.lerp(this.drift, 1-Math.exp(-dt * 5.8));
+      this.camLook.lerp(this.targetCamLook, 1-Math.exp(-dt * 6));
       this.camera.position.copy(this.camPos);
-      if (this.shake > 0.004) {
-        const sAmp = Math.min(0.06, this.shake);
-        this.camera.position.x += (Math.random() - 0.5) * sAmp;
-        this.camera.position.y += (Math.random() - 0.5) * sAmp;
+      if (this.shake > .001 && !this.calm.matches) {
+        const kick = Math.min(.08, this.shake * .48);
+        this.camera.position.x += Math.sin(t * 34) * kick * .47;
+        this.camera.position.y += Math.cos(t * 26) * kick;
       }
       this.camera.lookAt(this.camLook);
-
-      this.astroTicks.rotation.y = this.time * 0.06;
-
-      // Dreamy slow-breathing floating candles & braziers (eliminates strobe flicker!).
       for (const c of this.candles) {
-        c.sway *= Math.pow(0.08, dt);
-        c.group.position.y = c.baseY + Math.sin(this.time * ((c.speed || 1.1) * 0.55) + c.phase) * 0.055;
-        c.group.rotation.z = c.sway + Math.sin(this.time * 0.9 + c.phase) * 0.016;
-        const flick = Math.sin(this.time * 2.1 + c.phase) * 0.026;
-        if (c.flame) {
-          c.flame.scale.set(1 - flick * 0.3, 1 + flick * 0.9, 1 - flick * 0.3);
-          c.flame.rotation.z = -c.sway * 1.1 + Math.sin(this.time * 2.2 + c.phase) * 0.03;
-        }
-        const s = (c.haloSize || 0.58) * (1 + flick) + this.ambientBoost * 0.34;
-        c.halo.scale.set(s, s, 1);
-      }
-      if (this.braziers) {
-        for (const b of this.braziers) {
-          const f = 1 + Math.sin(this.time * 2.8 + b.phase) * 0.045;
-          b.ember.scale.set(0.96 + 0.04 * f, f, 0.96 + 0.04 * f);
-          b.glow.scale.setScalar(1.10 * f);
-        }
+        const flick = Math.sin(t * 2.1 + c.phase) * .026;
+        const size = c.haloSize * (1 + flick) + this.ambientBoost * .34;
+        c.halo.scale.set(size, size, 1);
       }
 
       // Revealed Wand turntable
@@ -2320,7 +1403,7 @@
       // Wand boxes hover & open lid animation
       if (this.wandCases) {
         this.wandCases.forEach(c => {
-          const target = c.open > 0 ? -1.52 : c.hovered ? -.38 : 0;
+          const target = c.open > 0 ? -1.91 : c.hovered ? -.38 : 0;
           c.lidPivot.rotation.x += (target - c.lidPivot.rotation.x) * Math.min(1, dt * 8);
         });
       }
@@ -2331,30 +1414,10 @@
         this.animatePracticeProp(dt);
       }
 
-      // Duel wizards: expressive full-body casting, off-hand balance, hat bounce, eye focus & cape billow!
-      if (this.duelGroup.visible) {
-        [this.wiz1, this.wiz2].forEach((wiz, i) => {
-          const pose = wiz.pose;
-          const idle = Math.sin(this.time * 2.1 + i * 1.6) * 0.065;
-          wiz.armPivot.rotation.x = idle - pose.lift * 0.78 + (pose.shake ? Math.sin(this.time * 47 + i) * pose.shake : 0);
-          wiz.armPivot.rotation.z = -pose.lift * 0.22 + pose.lean * 0.35;
-          if (wiz.offArm) {
-            wiz.offArm.rotation.x = -idle * 0.8 + pose.lift * 0.46 - pose.lean * 0.65;
-            wiz.offArm.rotation.z = -0.10 - pose.lift * 0.34 - Math.abs(pose.lean) * 0.48;
-          }
-          if (wiz.head) {
-            wiz.head.rotation.x = -pose.lift * 0.14 + pose.lean * 0.42;
-            wiz.hatGroup.rotation.x = (wiz.isP1 ? -0.12 : -0.07) - pose.lift * 0.14 + pose.lean * 0.25 + idle * 0.2;
-          }
-          wiz.group.rotation.x = pose.lean * 1.18;
-          wiz.cape.rotation.x = 0.19 + idle * 0.55 + pose.lift * 0.22 + Math.abs(pose.lean) * 0.28;
-          wiz.cape.rotation.z = idle * 0.35 + pose.lean * 0.42;
-          const target = wiz.chargeOn ? 0.68 + Math.sin(this.time * 7.5) * 0.26 : 0;
-          wiz.charge.material.opacity += (target - wiz.charge.material.opacity) * Math.min(1, dt * 10);
-          const s = 0.46 + (wiz.chargeOn ? Math.sin(this.time * 7.5) * 0.14 : 0);
-          wiz.charge.scale.set(s, s, 1);
-        });
-      }
+      root.MagicObservatory.step(this,dt);
+      this.alignSpellTips();
+      this.filaments ||= root.AstralInk.ambience(this);
+      this.filaments();
 
       // 3D expanding elemental impact shockwave rings
       if (this.shockRings) {
@@ -2374,19 +1437,7 @@
         }
       }
 
-      // 3D particles
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const p = this.particles[i];
-        p.life -= dt;
-        p.sprite.position.addScaledVector(p.vel, dt);
-        p.vel.y -= (p.gravity ?? 4.2) * dt;
-        p.sprite.material.opacity = Math.max(0, p.life / p.maxLife);
-        if (p.life <= 0) {
-          this.scene.remove(p.sprite);
-          this.particles.splice(i, 1);
-        }
-      }
-
+      this.stepEmbers(dt);
       this.lens.render(this.scene, this.camera);
     }
 
@@ -2395,7 +1446,7 @@
       if (tw) {
         tw.t += dt;
         const m = tw.mesh;
-        const lift = new T.Vector3(tw.home.x, tw.home.y + 0.62, tw.home.z + 0.25);
+        const lift = new T.Vector3(tw.home.x, tw.home.y + 1.006, tw.home.z + 0.25);
         if (tw.mode === "rise") {
           const k = Math.min(1, dt * 3.2);
           m.position.lerp(new T.Vector3(lift.x, lift.y + Math.sin(this.time * 2.4) * 0.05, lift.z), k);
@@ -2451,58 +1502,9 @@
     }
 
     animatePracticeProp(dt) {
-      const u = this.propHolder.userData || {};
-      if (!this.propTriggered) {
-        this.propHolder.rotation.y += dt * 0.35;
-        if (u.bludger) {
-          u.bludger.position.x = -2.4 + ((this.time * 1.4) % 2.1);
-        }
-        return;
-      }
-      this.propAnimT += dt;
-      const t = this.propAnimT;
-      if (t > 5.5) this.propTriggered = false;
-
-      switch (this.activePropId) {
-        case "terra":
-          u.stones.children.forEach((s, i) => { s.position.y = 0.13 + Math.sin(Math.min(1, t * 1.6) * Math.PI / 2) * (0.3 + i % 3 * 0.15); });
-          break;
-        case "protego":
-          if (u.shield) {
-            u.shield.rotation.y += dt * 2.5;
-            u.shield.material.opacity = 0.85;
-          }
-          if (u.bludger) {
-            u.bludger.position.x = -1.2 - Math.abs(Math.sin(t * 3.5)) * 1.8;
-          }
-          break;
-        case "stupefy":
-          if (u.crystal && u.shards) {
-            u.crystal.visible = false;
-            u.shards.visible = true;
-            u.shards.children.forEach(s => {
-              s.position.addScaledVector(s.userData.vel, dt);
-              s.userData.vel.y -= 6 * dt;
-              s.rotation.x += dt * 6;
-            });
-          }
-          break;
-        case "expelliarmus":
-          if (u.dummy) {
-            u.dummy.wand.position.x = 0.22 + Math.min(2.8, t * 3.6);
-            u.dummy.wand.position.y = -0.42 + Math.sin(Math.min(1, t) * Math.PI) * 1.6;
-            u.dummy.wand.rotation.z += dt * 14;
-          }
-          break;
-        case "patronum":
-          if (u.dementor && u.stag) {
-            u.dementor.scale.setScalar(Math.max(0.01, 1 - t * 0.55));
-            u.stag.visible = true;
-            u.stag.position.y = Math.sin(t * 3) * 0.18;
-            u.stag.rotation.y = Math.sin(t * 1.2) * 0.35;
-          }
-          break;
-      }
+      if (this.propTriggered) this.propAnimT += dt;
+      this.practiceRig.animate(this.activePropId, this.propTriggered ? this.propAnimT : -1);
+      if (this.propAnimT > 2.36) this.propTriggered = false;
     }
   }
 

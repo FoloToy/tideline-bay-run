@@ -41,8 +41,10 @@
       const i = e.side, spell = E.byId[e.move]?.spell;
       if (e.kind === "ko") {
         koAt = stamp;
+        world.finishMatch(g.match.winner);
         cancel();
         announce(g.match.winner < 0 ? T("平局", "DRAW") : "K.O.", g.match.winner, 900);
+        duel.gestures = sides.map(({ attempts, accepted }) => ({ attempts, accepted }));
         $("round-result").textContent = sides.map((s, i) => {
           const f = g.fighters[i];
           return s.name + " · " + T("最高 " + f.best + " 连击", "Best chain " + f.best)
@@ -63,7 +65,7 @@
         world.fireEvent({ kind: block ? "block" : "break", x: block ? i ? 2.42 : -2.42 : 0, spell });
         audio.playChime(block ? 740 : 554, .24, "triangle", .14);
         const text = block ? T("格挡", "Guard") : T("同招抵消", "Clash");
-        announce(text, block ? i : -1);
+        announce(block ? sides[i].name+" · "+text : text, block ? i : -1);
         $("round-result").textContent = (block ? sides[i].name + " · " : "") + spellOf(e.move) + " · " + text;
       } else if (e.kind === "hit") {
         const heavy = e.damage >= 3;

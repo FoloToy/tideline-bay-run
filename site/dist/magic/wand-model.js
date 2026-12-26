@@ -127,7 +127,8 @@
       }
     } else if (id === "stag") {
       for (const d of [-1, 1]) {
-        curve([[.44,.05*d,0],[.72,d*.26,0],[1.08,d*.32,0],[1.37,d*.47,0]], .048, gold);
+        curve([[.44,.05*d,0],[.72,d*.26,0],[1.08,d*.32,0],[1.37,d*.47,0]], .041, gold);
+        part(new T.ConeGeometry(.042,.19,14),gold,1.44,d*.527,0,d*.686-Math.PI/2);
         for (let i = 0; i < 3; i++) {
           const x = .69+i*.235, y = d*(.24+.054*i);
           const side = i === 1 ? -d : d;
@@ -136,14 +137,32 @@
         }
       }
       facet(.786, 0, .06, .252, .163, enamel);
+      ring(.967,0,.138,.021,gold,Math.PI/2);
       facet(1.11, 0, 0, .219, .141, jewel);
     } else if (id === "rose") {
-      for (let i = 0; i < 7; i++) {
-        const a = TAU*i/7;
-        const petal = new T.IcosahedronGeometry(1, 1).scale(.225, .134, .088);
-        part(petal, jewel, 1.042+Math.cos(a)*.216, Math.sin(a)*.216, 0, a+.42);
-        ray(1.042, 0, a+.48, .146, .169, .092, gold, .061);
+      // Curled leaves in a staggered whorl, with a filament along each edge.
+      const petalMat=jewel.clone();
+      petalMat.flatShading=false;petalMat.emissiveIntensity=.21;petalMat.side=T.DoubleSide;
+      for (let i=0;i<13;i++) {
+        const inner=i>7, a=inner?TAU*i/5+.36:TAU*i/8, len=(inner?.247:.433)*(.96+.057*Math.sin(i*4.9));
+        const w=inner?.115:.174;
+        const geo=new T.PlaneGeometry(1,1,10,13), pos=geo.attributes.position;
+        const at=(u,v)=>{
+          const depth=.022+.078*v*v*u+.082*u*u-.034*Math.sin(u*Math.PI)+.046*u*v;
+          return [u*len+.039,w*v*Math.sin(Math.PI*(.07+.82*u))+.049*u*u,depth+(inner?.075:0)];
+        };
+        for(let j=0;j<pos.count;j++)pos.setXYZ(j,...at(pos.getY(j)+.5,pos.getX(j)*2));
+        geo.computeVertexNormals();
+        part(geo,petalMat,1.042,0,0,a);
+        if(!inner){
+          const edge=Array.from({length:8},(_,j)=>{
+            const [x,y,z]=at(.33+.67*j/7,1);
+            return [1.042+x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),z];
+          });
+          curve(edge,.004,gold);
+        }
       }
+      ring(1.042,0,.121,.016,gold,0,0,.151);
       for (const d of [-1,1]) ray(.6,0,d*2.41,.215,.223,.088, d > 0 ? gold : jewel);
       facet(1.042, 0, .149, .17,.159,jewel);
     } else if (id === "serpent") {

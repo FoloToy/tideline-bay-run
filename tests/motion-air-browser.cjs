@@ -1,5 +1,6 @@
 // Run against the loopback arcade. Simulate the BLE transport, not the game logic.
 const {chromium}=require("playwright");
+const {visitAcademy}=require("./magic-entry.cjs");
 const assert=require("node:assert/strict");
 const {test,before,after}=require("node:test");
 const base=process.env.ARCADE_URL||"http://127.0.0.1:8916/";
@@ -64,7 +65,8 @@ async function pageFor(name,stage=10,calibrated=stage>0,lang="zh") {
     if(v.action==="advance")stage++;
     return r.fulfill({json:{sn:v.sn,stage,advanced:v.action==="advance",house:v.house||"tide",lessons:{}}});
   });
-  await p.goto(base+name+"/?lang="+lang);
+  if(name==="magic" && stage===0)await visitAcademy(p,base+name+"/?lang="+lang);
+  else await p.goto(base+name+"/?lang="+lang);
   return p;
 }
 // Invert the nonlinear compass to aim at actual button centers with 05 frames.
@@ -105,6 +107,9 @@ test("local wand check waits for a press of the top key and samples BLE frames w
     await p.goto(base+"motion/?lang=zh#magic");
     await p.click("#connect");
     const f=p.frameLocator("iframe");
+    await f.locator("#invitation[open]").waitFor();
+    if (!await f.locator("#post-page").isVisible()) await f.locator("#post-skip").click();
+    await f.locator("#post-home").click();
     await f.locator("#wand-test").waitFor();
     await p.waitForFunction(()=>pads[0].mode===2);
     await p.evaluate(()=>{window.keys=0;setInterval(()=>pads[0].pose(0,-90,window.keys),38);});
@@ -198,6 +203,7 @@ test("AI live combat takes consecutive raw strokes, reports misses, pauses on re
     }
     await p.waitForSelector("#sheet[open]");
     assert.match(await p.innerText("#result-detail"),/最高.*连击.*识别出招 2\/3/);
+    assert.equal(await p.innerText("#finish-record tr:first-child .gesture-total"),"2/3");
     await p.click("#btn-rematch");
     assert.deepEqual(await p.evaluate(()=>__magic.state.duel.match.hp),[30,30]);
     assert(await p.isHidden("#chain-1"));

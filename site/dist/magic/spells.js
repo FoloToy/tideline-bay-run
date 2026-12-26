@@ -226,15 +226,20 @@
   function chooseWand(profile = {}, seedText = "", legacySeed = null) {
     const h = legacySeed ?? hashString(`${seedText}|${profile.best || ""}`);
     const originalCores = ["stupefy", "protego", "expelliarmus", "patronum"];
-    const coreId = CORES[profile.best] ? profile.best : originalCores[h % originalCores.length];
+    // R2 is reserved for new local draws. Preserve serial, B- and migrated
+    // bonds exactly, including the two imperfect wands on either side of a reload.
+    const draw = legacySeed == null && /^R2-[A-F0-9]{12}$/.test(seedText);
+    const any = (pool, key) => pool[hashString("academy/" + key + "/" + seedText) % pool.length];
+    const coreId = CORES[profile.best] ? profile.best :
+      draw ? any(Object.keys(CORES), "core") : originalCores[h % originalCores.length];
     const core = CORES[coreId];
     const quick = (profile.duration || 900) < 850;
     const pool = WOODS.filter(w => w.quick === quick);
-    const wood = pool[(h >>> 5) % pool.length];
-    const size = profile.size || 20;
+    const wood = draw && !profile.duration ? any(WOODS, "wood") : pool[(h >>> 5) % pool.length];
+    const size = profile.size || (draw ? any([13, 16, 19, 22, 26, 29], "length") : 20);
     const length = LENGTHS.find(l => size < l.max).text;
     const accuracy = Math.max(0, Math.min(1, profile.accuracy ?? 0.6));
-    const flex = FLEX.find(f => accuracy >= f.min).text;
+    const flex = (draw && profile.accuracy == null ? any(FLEX, "flex") : FLEX.find(f => accuracy >= f.min)).text;
     const stats = {
       power: Math.round(70 + Math.min(1, size / 30) * 22 + (h % 6)),
       precision: Math.round(64 + accuracy * 32),

@@ -1,3 +1,4 @@
+const { visitAcademy } = require("./magic-entry.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -75,7 +76,7 @@ async function run() {
   try {
     const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     desktop.on("pageerror", error => errors.push(error.message));
-    await desktop.goto(url + "?lang=zh");
+    await visitAcademy(desktop, url + "?lang=zh");
     const newest = await desktop.evaluate(() => [...MotionGames.list].sort((a,b) => b.updatedAt-a.updatedAt).map(g => g.short));
     assert.equal(newest.length, 4);
     assert.deepEqual(await desktop.locator(".play-tabs a").allTextContents(), newest);
@@ -128,7 +129,7 @@ async function run() {
 
     const phone = await browser.newPage({ viewport: { width: 390, height: 694 }, hasTouch: true, isMobile: true });
     phone.on("pageerror", error => errors.push(error.message));
-    await phone.goto(url + "?lang=zh");
+    await visitAcademy(phone, url + "?lang=zh");
     assert.deepEqual(await phone.locator("[data-mode]").allTextContents(), ["魔咒学习", "电脑决斗", "双人 PK"]);
     assert.equal(await phone.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await phone.locator("#btn-mouse-start").tap();
@@ -194,7 +195,7 @@ async function run() {
     await phone.locator("#room-back").tap();
     await phone.locator("#btn-exit-room").tap();
     assert(await phone.locator("#btn-view-cert").isVisible());
-    await phone.goto(url + "?lang=en");
+    await visitAcademy(phone, url + "?lang=en");
     assert.equal(await phone.locator("#btn-mouse-start").textContent(), "Play by touch");
     await checkAudio(phone, "en-GB");
     await phone.locator("#ap-motion-lang-btn").tap();

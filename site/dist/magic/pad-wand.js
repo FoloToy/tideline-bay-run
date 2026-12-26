@@ -5,6 +5,7 @@
   const encoder = new TextEncoder();
   const T = (zh, en) => (root.MotionI18n && root.MotionI18n.isEn ? en : zh);
   const getZone = () => {
+    if (root.PassportZone) return root.PassportZone;
     try { return window.parent !== window && window.parent.PassportZone || null; } catch (_) { return null; }
   };
   function fieldBytes(text, limit = 18) {
@@ -395,13 +396,14 @@
       // keys: bit0 top, bit1 middle, bit2 bottom (OK) — BSP_UP, BSP_DOWN, BSP_OK.
       // The middle key belongs to the arcade's menu when held, so here it only counts as a
       // tap, for one sample as it comes up.
+      const rawKeys = keys; // The standalone menu needs the duration, too.
       const middle = keys === 2, tapped = !keys && this.middleAt != null && now - this.middleAt < 480;
       this.middleAt = middle ? this.middleAt ?? now : null;
       keys = keys & 5 | (tapped ? 2 : 0);
       const prev = this.keys;
       this.keys = keys;
       this.handlers.onSample?.({
-        gyro, roll, sensorAt, gap, weight,
+        gyro, roll, sensorAt, gap, weight, rawKeys,
         pitch,
         keys,
         prevKeys: prev,

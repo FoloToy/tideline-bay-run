@@ -1,43 +1,8 @@
+const { visitAcademy, mockWands } = require("./magic-entry.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const url = process.env.MAGIC_URL || "http://127.0.0.1:8788/magic/";
-
-function mockWands() {
-  const uuid=n=>"97c1000"+n+"-46f9-4b71-b6df-0c6cde4117a0";
-  class Pad extends EventTarget{
-    constructor(){
-      super();Object.assign(this,{id:"A12B",name:"Passport-A12B",slot:0,mode:0,writes:[],chooser:0,reachable:true,subscribed:false});
-      this.input=new EventTarget();this.input.startNotifications=async()=>{this.subscribed=true;return this.input;};
-      this.out={writeValueWithResponse:async b=>{
-        if(!this.gatt.connected)throw Error("disconnected");
-        const bytes=[...b];this.writes.push(bytes);
-        if(bytes[0]!==1)return;
-        if(bytes.length===3&&bytes[2]===0){this.slot=0;this.mode=0;return;}
-        this.slot=bytes[2];this.mode=bytes[3]||0;
-        setTimeout(()=>this.notify([1,1,this.slot,3|8|32|64|128|(this.mode===1||this.mode===2?16:0)]),5);
-      }};
-      this.gatt={connected:false,
-        connect:async()=>{if(!this.reachable)throw Error("unreachable");this.gatt.connected=true;
-          return {getPrimaryService:async()=>({getCharacteristic:async id=>id===uuid(2)?this.input:this.out})};},
-        disconnect:()=>{if(!this.gatt.connected)return;this.gatt.connected=false;this.subscribed=false;this.slot=0;
-          setTimeout(()=>this.dispatchEvent(new Event("gattserverdisconnected")),0);}};
-    }
-    notify(bytes){this.input.value=new DataView(Uint8Array.from(bytes).buffer);this.input.dispatchEvent(new Event("characteristicvaluechanged"));}
-    key(k){if(this.subscribed&&(!this.slot||this.mode===0))this.notify([3,k]);}
-    exitPadMode(){this.reachable=false;this.gatt.disconnect();}
-  }
-  window.wands = [new Pad(), Object.assign(new Pad(), { id: "B34C", name: "Passport-B34C" })];
-  // Raw-capable pads continue to send 06 frames while idle.
-  setInterval(()=>{
-    for (const pad of wands) if(pad.mode===3 && pad.gatt.connected && !pad.held) {
-      pad.notify([6,232,3,0,0,0,0,0,0,0,0,0,0,0,1]);
-    }
-  },250);
-  const picks = [0, 0, 1, 1];
-  Object.defineProperty(navigator, "bluetooth", { value: { requestDevice: async () => wands[picks.shift()] } });
-  window.sample = (pad, keys, pitch) => pad.notify([5, 0, 0, pitch * 100 & 255, (pitch * 100 >> 8) & 255, keys, 1]);
-}
 
 async function run() {
   assert(["127.0.0.1", "localhost"].includes(new URL(url).hostname));
@@ -67,7 +32,7 @@ async function run() {
       if (path.startsWith("/motion-games/started/")) starts.push([path, request.headers()["x-motion-start"]]);
     });
     await page.route("**/motion-games/started/*", route => route.fulfill({ status: 200, body: "" }));
-    await page.goto(url + "?lang=zh");
+    await visitAcademy(page, url + "?lang=zh");
     // A brand-new browser must finish onboarding (wand -> lessons) before PK,
     // even when the server returns stage=10 for this physical pad SN.
     assert.equal(await page.getAttribute("[data-mode=pvp]", "data-locked"), "true");
@@ -96,9 +61,16 @@ async function run() {
     assert(await page.locator("#step-grip").isHidden());
     assert.deepEqual(await page.evaluate(()=>window.__magic.state.duel.inputs.map(i=>i.calibration.calibrated)),[false,false]);
     assert.deepEqual(await page.evaluate(() => wands.map(pad => pad.slot)), [1, 2]);
-    const names = await page.evaluate(() => wands.map(pad => MagicCatalog.chooseWand({},pad.name).design.name.zh));
-    assert.notEqual(names[0],names[1]);
-    assert.deepEqual(await page.locator(".fighter .wand-name").allTextContents(),names);
+    const { seed, names, knownP2, loan } = await page.evaluate(() => {
+      const seed = __magic.profile.seed, duel = __magic.state.duel;
+      return { seed, names: [MagicCatalog.chooseWand({}, seed), duel.wands[1]].map(w => w.design.name.zh),
+        knownP2: MagicCatalog.chooseWand({}, wands[1].name).design.name.zh, loan: duel.loan };
+    });
+    assert.match(seed, /^R2-[0-9A-F]{12}$/);
+    assert.notEqual(names[0], names[1]);
+    assert.equal(loan, names[0] === knownP2);
+    if (!loan) assert.equal(names[1], knownP2);
+    assert.deepEqual(await page.locator(".fighter .wand-name").allTextContents(),[names[0], names[1] + (loan ? "（借用）" : "")]);
     assert(await page.locator("#p2-controls").isHidden());
     await page.keyboard.press("2");
     assert.deepEqual(await page.evaluate(() => window.__magic.state.duel.choices), [null, null]);

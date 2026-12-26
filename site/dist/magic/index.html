@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-own-layout>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -8,10 +8,10 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../motion/play-ui.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><link rel="stylesheet" href="magic-polish.css"><script src="../motion/theme-sync.js"></script>
-  <script>try{if(parent!==window&&parent.PassportZone)document.documentElement.classList.add("in-zone")}catch(e){}</script>
+  <link rel="stylesheet" href="../motion/lobby.css"><link rel="stylesheet" href="../motion/lessons.css"><link rel="stylesheet" href="../motion/light-theme.css"><link rel="stylesheet" href="../motion/game-theme.css"><link rel="stylesheet" href="magic-polish.css"><link rel="stylesheet" href="../race-type.css"><link rel="stylesheet" href="observatory.css"><link rel="stylesheet" href="post.css"><link rel="stylesheet" href="finale.css"><script src="../motion/theme-sync.js"></script>
+  <script>try{if(window.PassportZone||(parent!==window&&parent.PassportZone))document.documentElement.classList.add("in-zone")}catch(e){}</script>
 </head>
-<body data-game="magic">
+<body data-game="magic" class="awaiting-post">
   <header class="play-bar">
     <a class="play-brand" href="../motion/" data-zone-home>AI PASSPORT<b>//</b><span data-en="Motion Arcade">体感游戏专区</span></a>
     <nav class="play-tabs" aria-label="切换游戏" data-en-label="Switch game"></nav>
@@ -22,6 +22,7 @@
 
   <div id="wand-dot" hidden aria-hidden="true"></div>
   <main id="step-welcome" class="academy-lobby">
+    <div id="gallery-stage" aria-hidden="true"></div>
     <div class="play-title">
       <div>
         <svg class="academy-seal" aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke="currentColor">
@@ -30,8 +31,8 @@
           <path d="M50 18 56 42 76 50 56 57 50 82 44 57 24 50 44 42Z" fill="#efc273"/>
           <path d="M50 33 54 50 50 67 46 50Z" fill="#fff5dc" stroke="none"/>
         </svg>
-        <span class="play-kicker">FOLO ACADEMY <span class="motion-only-pill" data-en="Motion Edition Only">仅支持 Motion 版</span></span>
-        <h1 data-en="Folo Academy of Magic">Folo 魔法学院</h1>
+        <span class="play-kicker">FOLO MAGIC <span class="motion-only-pill" data-en="Motion Edition Only">仅支持 Motion 版</span></span>
+        <h1 data-en="Academy of Magic">魔法学院</h1>
       </div>
       <div class="play-tools">
         <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
@@ -39,6 +40,7 @@
           <button type="button" data-hz="50" aria-pressed="false">50 Hz</button>
           <span class="rate-readout"></span>
         </div>
+        <button class="play-link" id="post-replay" data-en="Letter">入学信</button>
         <button class="play-link" data-spellbook data-en="Spell guide">咒语图鉴</button>
         <button class="play-link" id="btn-wand-atlas" data-en="Wand book">魔杖图鉴</button>
         <button class="play-link" id="wand-lab" data-pad-skip hidden data-en="Spell check">测手势</button>
@@ -49,12 +51,49 @@
       </div>
     </div>
     <div class="lobby-grid">
-      <section class="academy-desk play-panel">
-        <div class="poster">
-          <img src="cover.png" alt="">
-          <h2 data-en="Dueling Club">决斗俱乐部</h2>
+      <div class="display-case">
+        <div id="turntable" tabindex="0" role="group" aria-label="左右键旋转人物" data-en-label="Rotate with the arrow keys">
+          <!-- standalone-fitting -->
+          <div id="fitting" data-pad-skip="local">
+            <button type="button" id="fit-model" aria-pressed="false" data-en="Try GLB">GLB 试装</button>
+            <input type="file" id="fit-file" accept=".glb,model/gltf-binary" hidden>
+            <output id="fit-info" role="status" hidden></output>
+          </div>
+          <!-- /standalone-fitting -->
+          <button type="button" id="closer" aria-pressed="false" aria-label="人物特写" data-en-label="Character close-up">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M6.5 10h7"/><path class="plus" d="M10 6.5v7"/></svg>
+            <span data-en="Detail">特写</span>
+          </button>
+          <div id="angles" role="group" aria-label="角色视角" data-en-label="View">
+            <button type="button" data-angle="0.24" aria-pressed="true" data-en="Front">前视</button>
+            <button type="button" data-angle="1.56" aria-pressed="false" data-en="Side">侧视</button>
+            <button type="button" data-angle="3.14" aria-pressed="false" data-en="Rear">后视</button>
+          </div>
         </div>
-        <div class="lobby-controls">
+        <div id="spell-info" aria-live="polite">
+          <span id="chapter"></span>
+          <h2 id="incantation"></h2>
+          <p><strong id="spell-title"></strong><span id="spell-shape"></span></p>
+          <dl>
+            <div><dt data-en="Beats">克制</dt><dd id="spell-beats"></dd></div>
+            <div><dt data-en="Weak against">弱点</dt><dd id="spell-weak"></dd></div>
+            <div><dt data-en="Gesture">手势</dt><dd id="spell-motion"></dd></div>
+          </dl>
+        </div>
+        <div class="collection">
+          <div class="shelf-label"><b id="collection-name" data-en="Spell collection">咒语收藏</b><span data-en="5 spells">5 种魔咒</span></div>
+          <div id="folio" role="group" aria-labelledby="collection-name"></div>
+        </div>
+      </div>
+      <aside id="house-tally">
+        <section class="academy-desk play-panel">
+          <div class="enrol-art"><button id="btn-connect-wand" type="button"></button>
+            <small id="enrol-caption"></small>
+            <h2 id="enrol-name"></h2>
+            <span id="enrol-status"></span>
+            <div id="constellation" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="lobby-controls">
           <h2 id="mode-heading" data-en="Choose a mode">选择玩法</h2>
           <div class="mode-options" role="group" aria-labelledby="mode-heading">
             <button data-mode="practice" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7V21M3 4Q8 3 12 7Q16 3 21 4V18Q16 17 12 21Q8 17 3 18Z M6 9L9 10M6 13L9 14M15 10L18 9M15 14L18 13"/></svg><span data-en="Spell lessons">魔咒学习</span></button>
@@ -62,29 +101,38 @@
             <button data-mode="pvp" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21L18 6M21 21L6 6M4 14L10 20M20 14L14 20M4 1V7M1 4H7M20 1V7M17 4H23"/></svg><span data-en="Two-player duel">双人 PK</span></button>
           </div>
           <p id="mode-detail"></p>
+          <div class="guide-row"><span data-en="Duel character">决斗角色</span><button type="button" id="model-swap" aria-live="polite">星图女巫</button></div>
+          <div id="lobby-roll">
+            <div id="house-register">
+              <h2 data-en="House roll">学院人数</h2>
+              <div id="tally-cols" class="tally-cols"></div>
+              <p id="tally-note" class="tally-note"></p>
+            </div>
+          </div>
+          <p id="wand-help" data-pad-skip hidden data-en="Tap top or bottom to confirm. Hold top for lessons, middle for the menu. Tap middle to center.">轻按上键或下键确认，长按上键学魔法。中键轻按回中，长按打开菜单。</p>
+          <p id="bt-status" class="feedback" role="status"></p>
+          </div>
+        </section>
           <div class="launch-actions">
-            <button id="watch-lesson" type="button">观看教学视频</button><button id="btn-connect-wand" class="play-primary"></button>
+            <button id="watch-lesson" type="button">观看教学视频</button><button id="academy-start" class="play-primary"></button>
             <button id="btn-mouse-start" class="play-secondary"></button>
           </div>
-          <p id="wand-help" data-pad-skip hidden data-en="Bottom key: confirm. Hold the top key: draw a spell. Tip toward the screen + tap the middle key: center the light.">下键确认。按住上键画魔咒，松开施法。杖尖朝屏幕轻按中键，光点回到中心。</p>
-          <p id="bt-status" class="feedback" role="status"></p>
-        </div>
-      </section>
-      <div id="lobby-roll">
-        <aside id="house-tally" class="play-panel panel">
-          <h2 data-en="House roll">学院人数</h2>
-          <div id="tally-cols" class="tally-cols"></div>
-          <p id="tally-note" class="tally-note"></p>
-        </aside>
-      </div>
+      </aside>
     </div>
-    <footer class="play-foot"><b>FOLOTOY <span>/</span> AI PASSPORT</b><span>FOLO ACADEMY OF MAGIC</span></footer>
+    <footer class="play-foot">
+      <strong data-en="Local pads">本地手柄</strong><span id="crew-count"></span>
+      <span class="seat"><b>1P</b><span id="seat-1"></span></span><span class="seat"><b>2P</b><span id="seat-2"></span></span>
+      <div id="lobby-keys" class="wand-keys" data-pad-skip role="group"></div>
+      <button type="button" id="seat-connect"></button>
+    </footer>
   </main>
 
   <main id="game-room" hidden>
+    <div id="hall-stage" aria-hidden="true"></div>
     <header class="room-bar">
       <button id="room-back" class="play-secondary play-small"></button>
       <h1 id="room-title"></h1>
+      <span class="academy-mark" aria-hidden="true">FOLO MAGIC</span>
       <div class="room-tools">
         <div class="wand-rate" data-pad-skip hidden role="group" aria-label="P1 体感上报" data-en-label="P1 motion rate">
           <button type="button" data-hz="25" aria-pressed="false">25 Hz</button>
@@ -101,6 +149,8 @@
         </div>
         <div class="stage-wrap">
           <canvas id="world-canvas"></canvas>
+          <div id="scene-caption" aria-hidden="true"><small></small><b></b></div>
+          <div id="pair-preview" aria-hidden="true"><span>1P</span><span>2P</span></div>
           <canvas id="trail-canvas" aria-label="画咒区域" data-en-label="Gesture drawing area"></canvas>
           <div id="wand-plaque" hidden aria-hidden="true"></div>
           <div id="dmg-layer" class="dmg-layer" aria-hidden="true"></div>
@@ -123,6 +173,16 @@
         <div id="live-hud" class="live-hud"><span id="hud-text"></span></div>
       </div>
       <div id="room-desk" class="room-desk">
+        <div id="coach" hidden>
+          <svg class="coach-pad" viewBox="0 0 46 65" aria-hidden="true">
+            <rect x="14" y="2" width="18" height="61" rx="5" fill="#162334" stroke="#93a2ba" stroke-width="1.6"/>
+            <g fill="#fc8d49"><rect x="19" y="27" width="8" height="10" rx="3"/><rect x="19" y="43" width="8" height="10" rx="3"/></g>
+            <rect class="top-key" x="18" y="10" width="10" height="11" rx="3" fill="#ff8936" stroke="#ffefc8" stroke-width="1.8"/>
+            <path d="M1 15.5H12M6 11L12 15.5 6 20" stroke="#fff3d0" stroke-width="2" fill="none"/>
+          </svg>
+          <ol><li></li><li></li><li></li></ol>
+          <button type="button" id="coach-play" class="play-secondary play-small" data-en="Replay voice">重听</button>
+        </div>
         <section id="step-grip" class="play-panel panel hidden">
           <h2 id="grip-heading" data-en="Hold the wand upright">竖握魔杖</h2>
           <div class="grip-figure"><svg viewBox="0 0 240 262" role="img" aria-labelledby="grip-heading">
@@ -170,13 +230,16 @@
           </div>
         </section>
         <section id="step-lesson" class="play-panel panel hidden">
+          <div class="lesson-count"><b id="chapter-number"></b><span data-en="Spell lessons">魔咒学习</span></div>
           <div id="lesson-steps" class="cal-steps"></div>
           <div class="lesson-card"><span id="lesson-icon"></span><div><h2 id="lesson-name"></h2><small id="lesson-latin"></small></div></div>
+          <div class="coach-slot"></div>
           <p id="lesson-hint"></p><p id="lesson-effect"></p>
           <p id="lesson-feedback" class="feedback" role="status"></p>
           <button id="btn-lesson-skip" class="play-secondary" data-en="Skip this gesture">跳过这个手势</button>
         </section>
         <section id="step-choosing" class="play-panel panel hidden">
+          <div class="club-title"><small>WAND ATELIER</small><h2 data-en="The wandmaker’s shop">魔杖工坊</h2></div>
           <div id="choose-trials" class="wand-grid"></div>
           <h2 id="choose-line" aria-live="polite"></h2><p id="choose-sub"></p>
           <div class="panel-actions">
@@ -216,11 +279,13 @@
         </section>
         <section id="practice-drawer" class="play-panel panel hidden">
           <div class="panel-heading"><h2 data-en="Spell practice">魔咒练习</h2><button id="toggle-guide" class="play-secondary play-small"></button></div>
+          <div class="coach-slot"></div>
           <div id="spell-list" class="spell-list"></div>
           <div class="practice-prop"><small id="spot-title"></small><h3 id="spot-prop"></h3><p id="spot-hint"></p><p id="spot-result" class="feedback" role="status"></p></div>
           <button id="btn-go-duel" class="play-primary" data-en="Enter the Dueling Club">进入决斗俱乐部</button>
         </section>
         <section id="duel-select-overlay" class="play-panel panel hidden">
+          <div class="club-title"><small>DUELLING CLUB</small><h2 data-en="Duel setup">决斗准备区</h2></div>
           <div id="combat-choice">
             <h3 id="combat-title"></h3>
             <div class="duel-modes" role="group" aria-labelledby="combat-title">
@@ -260,8 +325,69 @@
         <details id="debug-panel" data-pad-skip class="debug-panel hidden"><summary data-en="Wand diagnostics">魔杖调试数据</summary><pre id="debug-data"></pre></details>
       </div>
     </div>
+    <div id="room-keys" class="wand-keys" data-pad-skip role="group" hidden></div>
   </main>
 
+  <dialog id="invitation" aria-labelledby="post-heading" data-phase="flight">
+    <div id="post-stage" aria-hidden="true"></div>
+    <div class="post-frame" aria-hidden="true"></div>
+    <div class="post-from" aria-hidden="true"><i></i><span>WESTMERE</span><b data-en="Academy Post">魔法学院邮局</b></div>
+    <button id="post-skip" type="button" data-en="Skip intro  ››">跳过动画　››</button>
+    <button id="post-break" type="button" hidden>
+      <span data-en="Break the seal">轻触火漆，开启来信</span>
+    </button>
+    <article id="post-page" hidden>
+      <canvas id="post-vellum" aria-hidden="true"></canvas>
+      <h1 id="post-heading" data-en="Your letter of admission">魔法学院入学信</h1>
+      <div class="post-copy">
+        <p data-en="To the one who’s been waiting,">致等信的你，</p>
+        <p data-en="We heard the wish you made upon a star.">那年你悄悄对星星许的愿，我们收到了。</p>
+        <p data-en="We’ve saved you a seat by the fire.">长桌边，靠壁炉的位子一直为你留着。</p>
+        <p class="signed" data-en="Alfred, Keeper of Wands">选杖师　云舟</p>
+      </div>
+      <div class="post-answers">
+        <button id="post-learn" type="button">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><path d="m6 38 20-21 2 2L8 40Zm14-14 2 2M32 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM15 7v9m-4.5-4.5h9M34 24v10m-5-5h10"/></svg>
+          <span><b data-en="Learn magic">学习魔法</b><small id="post-lesson" data-en="Meet your wand">先去选择魔杖</small></span>
+        </button>
+        <button id="post-play" type="button">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M19 23 5 9l-1-5 5 1 14 14m2 3 8 8-3 3-8-8m6 11 9-9m-6 5 7 7m-2 1 4-4M14 33 39 9l1-5-5 1-24 25Zm2 3-9-9m6 5-7 7m2 1-4-4"/></svg>
+          <span><b data-en="Duel now">直接决斗</b><small id="post-fast" data-en="Skip the tutorial">跳过教程</small></span>
+        </button>
+      </div>
+    </article>
+    <button id="post-home" type="button" aria-label="收起信件，返回大厅" data-en-label="Close letter and return to lobby" hidden>×</button>
+  </dialog>
+  <dialog id="assembly" aria-labelledby="assembly-title">
+    <header><div><small>✦　FOLO MAGIC</small><h2 id="assembly-title" data-en="Ready room">入场准备区</h2></div>
+      <button id="assembly-back" aria-label="返回" data-en-label="Back">×</button>
+    </header>
+    <div class="assembly-body">
+      <section class="apprentice">
+        <div class="enlisted"><strong>1P</strong><b id="assembly-source"></b></div>
+        <canvas aria-hidden="true" id="assembly-model"></canvas>
+        <div class="mantle">
+          <h3 id="assembly-name"></h3>
+          <div class="fabric" id="dyestuffs" role="group" aria-label="礼服配色" data-en-label="Uniform dye"></div>
+        </div>
+        <div class="device-row"><button id="admit-pad"></button><button id="admit-screen"></button></div>
+      </section>
+      <section class="classroom">
+        <b id="assembly-mode"></b><h3 id="assembly-spell"></h3>
+        <div class="exercise"><div id="assembly-trail"></div></div>
+        <dl>
+          <div><dt data-en="Spell">魔咒</dt><dd id="assembly-charm"></dd></div>
+          <div><dt data-en="Gesture">手势</dt><dd id="assembly-motion"></dd></div>
+          <div><dt data-en="Spells learned">已学魔咒</dt><dd id="assembly-count"></dd></div>
+        </dl>
+      </section>
+      <section class="partner-seat">
+        <div class="seat-caption"><b id="assembly-badge"></b><div id="assembly-seat"></div></div>
+        <div class="seat-control"><div id="assembly-keys" class="wand-keys"></div><p id="assembly-tip"></p></div>
+      </section>
+    </div>
+    <footer><p id="assembly-status" role="status"></p><button id="assembly-go" class="play-primary"></button></footer>
+  </dialog>
   <dialog id="lab-sheet" class="play-sheet" aria-labelledby="lab-heading">
     <div class="play-sheet-head"><span data-en="Wand lab · This tab only">魔杖调试 · 仅本页</span><button id="lab-close" aria-label="关闭" data-en-label="Close">×</button></div>
     <div class="lab-controls">
@@ -297,6 +423,11 @@
     <p id="test-status" role="status"></p>
   </dialog>
   <dialog id="sheet" class="play-sheet" aria-labelledby="sheet-title">
+    <div id="finish-band" hidden aria-hidden="true">
+      <svg viewBox="0 0 60 38" fill="none" stroke="currentColor" stroke-width="1.65">
+        <path d="M30 1l2.5 9L39 13l-6.5 2L30 24l-2.5-9L21 13l6.5-3zM3 10l17 8 6 9-13-5zM57 10l-17 8-6 9 13-5zM18 29l12 6 12-6"/>
+      </svg><span id="finish-mode"></span>
+    </div>
     <div class="play-sheet-head"><h2 id="sheet-title"></h2><button id="close" aria-label="关闭" data-en-label="Close">×</button></div>
     <div id="grimoire-grid" class="grimoire-grid" hidden></div>
     <div id="bt-guide-modal" hidden><p id="bt-guide-reason"></p><button id="bt-use-mouse" class="play-primary"></button></div>
@@ -322,11 +453,37 @@
         <button class="play-secondary" data-audition="keeper" data-en="▶ Wandkeeper · Alfred">▶ 选杖师 · 云舟</button>
       </div>
     </div>
+    <div id="academy-actions" class="panel-actions" hidden>
+      <button id="academy-resume" class="play-primary" data-en="Resume">继续游戏</button>
+      <button id="academy-book" class="play-secondary" data-en="Spell guide">咒语图鉴</button>
+      <button id="academy-audio" class="play-secondary" data-en="Audio">声音设置</button>
+      <button id="academy-device" class="play-secondary" data-en="Wand settings">魔杖设置</button>
+      <button id="academy-exit" class="play-secondary" data-en="Return to lobby">返回大厅</button>
+    </div>
     <div id="duel-wands" hidden></div>
+    <section id="result-summary" hidden>
+      <p id="finish-note"></p>
+      <table aria-label="本场记录" data-en-label="Duel record">
+        <caption id="result-detail"></caption>
+        <thead id="finish-columns"></thead><tbody id="finish-record"></tbody>
+      </table>
+    </section>
+    <section id="result-pair" hidden>
+      <div id="finish-seats"></div>
+      <p id="finish-pair-tip" aria-live="polite"></p>
+      <button id="finish-link" class="play-primary"></button>
+      <button id="finish-screen" class="play-secondary" data-en="Play on one screen without pads">不用手柄，同屏玩</button>
+      <button id="finish-back" class="play-secondary" data-en="Back to results">返回结算</button>
+    </section>
     <div id="pause-actions" class="panel-actions" hidden>
-      <p id="result-detail" hidden></p>
       <button id="btn-resume" class="play-primary" data-en="Resume duel">继续决斗</button>
       <button id="btn-rematch" class="play-secondary" data-en="Play again">再来一局</button>
+      <button id="btn-result-pk" class="play-secondary" hidden>
+        <span id="finish-pk-caption" data-en="Two-player duel">双人 PK</span>
+        <small><svg viewBox="0 0 28 18" stroke="currentColor" stroke-linecap="round" stroke-width="1.75" fill="none" aria-hidden="true">
+          <path d="M8 2q-4 0-5 4L1.5 13q-.3 7 7-1h11q7.3 8 7 1L25 6q-1-4-5-4zM7 6v4M5 8h4M18 9h.1M21 6h.1"/>
+        </svg><span id="finish-pads"></span></small>
+      </button>
       <button id="btn-duel-exit" class="play-secondary" data-en="Change opponent">更换对手</button>
       <button id="btn-exit-room" class="play-secondary" data-en="Return to lobby">返回大厅</button>
     </div>
@@ -344,12 +501,28 @@
   <script src="pad-wand.js"></script>
   <script src="audio-tts.js"></script>
   <script src="duel-audio.js"></script>
-  <script src="meridian.js"></script>
+  <script src="meshes.js"></script>
+  <script src="familiars.js"></script>
+  <script src="scholars.js"></script>
+  <script src="instruments.js"></script>
+  <script src="actors.js"></script>
+  <script src="observatory.js"></script>
   <script src="wand-model.js"></script>
+  <script src="workshop.js"></script>
+  <script src="firmament.js"></script>
+  <script src="arcana.js"></script>
   <script src="world3d.js"></script>
   <script src="overlay2d.js"></script>
   <script src="wand-lab.js"></script>
   <script src="combat-view.js"></script>
+  <script src="gltf-loader.min.js"></script>
+  <script src="fitting.js"></script>
+  <script src="gallery.js"></script>
+  <script src="morrow.js"></script>
+  <script src="courier.js"></script>
+  <script src="stationery.js"></script>
+  <script src="post.js"></script>
+  <script src="finale.js"></script>
   <script src="app.js"></script>
   <script src="../motion/play-shell.js"></script>
 </body>
