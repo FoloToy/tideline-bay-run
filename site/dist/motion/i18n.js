@@ -138,6 +138,7 @@
     "灯塔海岸三圈赛。压低一侧转向，前压加速、回拉刹车，车库里先练习再开赛。": "3-lap coastal race. Tilt to steer, lean forward for throttle, pull back to brake.",
     "先做挥拍练习：正手、反手、轻挥吊球、加速快挥。比赛先得 7 分获胜。": "Practice forehand, backhand, drop & smash swings. First to 7 points wins.",
     "学习五行手势，挑战电脑，或用两支魔杖在同一台电脑上对决。": "Learn five spells, challenge the computer or duel with two wands on the same screen.",
+    "拆开入学信，挑选魔杖、学会五行咒语，或直接挑战电脑。两支魔杖还能同屏对决。": "Open your letter, choose a wand and learn five spells, or go straight to a duel. Two wands let you play head to head.",
     "开始游戏": "Play Now",
     "开始比赛": "Start Race",
     "练习模式": "Practice",

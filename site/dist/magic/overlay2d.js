@@ -124,6 +124,10 @@
       this.sparks = [];
       this.guideSpellId = null;
       this.showGuide = true;
+      this.reduceMotion = root.matchMedia?.("(prefers-reduced-motion: reduce)");
+      this.hovering = false;
+      canvas.addEventListener?.("pointermove", e => { this.hovering = e.pointerType === "mouse"; });
+      canvas.addEventListener?.("pointerleave", () => { this.hovering = false; });
       this.guideOffset = 0;
       this.demoT = 0;
       this.resize();
@@ -156,7 +160,11 @@
     }
 
     step(dt) {
-      this.demoT = (this.demoT + dt * 0.52) % 1;
+      if (this.guidePause > 0) {
+        this.guidePause = Math.max(0,this.guidePause-dt);
+        this.demoT = 0;
+      }
+      this.demoT = (this.demoT + dt / (this.guideSpellId === "expelliarmus" ? 3.15 : this.guideSpellId === "patronum" ? 2.9 : 2.26)) % 1;
       for (let i = this.sparks.length - 1; i >= 0; i--) {
         const s = this.sparks[i];
         s.life -= dt;
@@ -173,7 +181,7 @@
       const h = this.h;
       ctx.clearRect(0, 0, w, h);
 
-      if (this.guideSpellId && this.showGuide) {
+      if (this.guideSpellId && this.showGuide && (!this.guidePause || this.pointer.active)) {
         this.drawGuide(ctx, w, h, this.guideSpellId);
       }
 
@@ -219,7 +227,7 @@
         drawTaperedRibbon(ctx, pts, this.pointer.color, Math.min(10.5, Math.max(6.5, w / 115)), 16);
       }
 
-      if (this.hidePointer) return;
+      if (this.hidePointer || (!this.pointer.active && !this.hovering)) return;
       const px = this.pointer.x * w;
       const py = this.pointer.y * h;
       ctx.save();
@@ -285,38 +293,79 @@
 
       const { size, bx, by } = this.guideBox();
 
+      // Constant speed along the actual path. Include every corner and the
+      // closing segment of a circle, regardless of frame rate or pixel density.
+      const scale = Math.max(.72,Math.min(1.25,size/475));
+      const path = new Path2D(), at = v => [bx+v.x*size,by+v.y*size];
+      let length = 0;
+      const segments = [];
+      path.moveTo(...at(pts[0]));
+      for (let i=1;i<pts.length;i++) {
+        const [x,y] = at(pts[i-1]), [u,v] = at(pts[i]);
+        const dx=u-x, dy=v-y, len=Math.hypot(dx,dy);
+        if (len>0) segments.push({x,y,dx,dy,len,start:length});
+        length+=len;
+        path.lineTo(u,v);
+      }
+      if (!length) return;
+      const sample = t => {
+        const d=t*length;
+        const seg=segments.find(s=>s.start+s.len>=d)||segments.at(-1);
+        const f=(d-seg.start)/seg.len;
+        return [seg.x+f*seg.dx,seg.y+f*seg.dy,Math.atan2(seg.dy,seg.dx)];
+      };
+      const active=this.pointer.active;
       ctx.save();
-      ctx.strokeStyle = spell.color;
-      ctx.globalAlpha = this.pointer.active ? 0.34 : 0.68;
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([8, 8]);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      pts.forEach((p, i) => {
-        const x = bx + p.x * size;
-        const y = by + p.y * size;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      ctx.lineCap="round";
+      ctx.lineJoin="round";
+      ctx.globalAlpha=active?.30:.86;
+      ctx.lineWidth=5.5*scale;
+      ctx.strokeStyle="rgba(2,9,23,.61)";
+      ctx.stroke(path);
+      ctx.setLineDash([6*scale,8*scale]);
+      ctx.lineWidth=3*scale;
+      ctx.strokeStyle=spell.color;
+      ctx.stroke(path);
       ctx.setLineDash([]);
-
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = "#fff5d6";
-      ctx.beginPath();
-      ctx.arc(bx + pts[0].x * size, by + pts[0].y * size, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (this.pointer.active) { ctx.restore(); return; }
-      const resampled = root.MagicGesture.resample(pts, 32);
-      const pt = resampled[Math.min(31, Math.floor(this.demoT * 31))];
-      ctx.fillStyle = spell.color;
-      ctx.shadowColor = spell.color;
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(bx + pt.x * size, by + pt.y * size, 6.5, 0, Math.PI * 2);
-      ctx.fill();
+      // A hollow brass eye marks the start. Chevrons remain visible even
+      // with motion disabled, including both turns of the lightning stroke.
+      function arrow(t) {
+        const [x,y,a]=sample(t);
+        ctx.save();
+        ctx.translate(x,y); ctx.rotate(a); ctx.scale(scale,scale);
+        ctx.beginPath(); ctx.moveTo(-8,-8); ctx.lineTo(3,0); ctx.lineTo(-8,8);
+        ctx.lineWidth=7; ctx.strokeStyle="#101936"; ctx.stroke();
+        ctx.lineWidth=3; ctx.strokeStyle="#fff6dc"; ctx.stroke();
+        ctx.restore();
+      }
+      if (spellId==="expelliarmus") { arrow(.23); arrow(.61); }
+      if (spellId==="patronum") { arrow(.23); arrow(.73); }
+      else arrow(.99);
+      const [ax,ay]=sample(0);
+      ctx.fillStyle="#08142b";
+      ctx.strokeStyle="#ffce7b";
+      ctx.lineWidth=2*scale;
+      ctx.beginPath(); ctx.arc(ax,ay,10*scale,0,Math.PI*2); ctx.fill();ctx.stroke();
+      ctx.fillStyle="#fff1c8";
+      ctx.beginPath(); ctx.arc(ax,ay,4*scale,0,Math.PI*2); ctx.fill();
+      if (!active && !this.reduceMotion?.matches) {
+        const phase=this.demoT, t=Math.min(1, Math.max(0,(phase-.09)/.74));
+        const [x,y]=sample(t);
+        ctx.globalAlpha=Math.min(1,phase*16,(1-phase)*9);
+        ctx.shadowColor=spell.color; ctx.shadowBlur=11*scale;
+        ctx.strokeStyle="#fffcf3"; ctx.lineWidth=2.7*scale;
+        if(t>0) {
+          ctx.setLineDash([length*t,length+1]);
+          ctx.stroke(path);
+        }
+        ctx.fillStyle="#fffcf6";
+        ctx.beginPath();
+        for(let i=0;i<8;i++) {
+          const a=i*Math.PI*.25, r=scale*(i%2?3.55:13);
+          ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);
+        }
+        ctx.closePath();ctx.fill();
+      }
       ctx.restore();
     }
   }

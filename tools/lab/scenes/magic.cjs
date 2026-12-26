@@ -11,6 +11,15 @@ module.exports = {
   async play(lab) {
     const {page, options: o} = lab;
     const seen = id => { const e = document.querySelector(id); return !!e && e.getClientRects().length > 0; };
+    lab.mark('letter');
+    await waitFor(lab, () => !document.body.classList.contains('awaiting-post'));
+    if (await page.evaluate(seen, '#invitation[open]')) {
+      await waitFor(lab, () => document.querySelector('#invitation').dataset.phase !== 'flight');
+      if (await page.evaluate(seen, '#post-break')) await lab.click('#post-break');
+      await waitFor(lab, seen, '#post-page:not([inert]) #post-learn');
+      await lab.run(.6);
+      await lab.click('#post-home');
+    }
     lab.mark('home'); await lab.run(o.home);
     // The entry lessons are skipped the way a hurried visitor skips them.
     lab.mark('entry'); await lab.click('#btn-mouse-start');

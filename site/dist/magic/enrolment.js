@@ -3,8 +3,8 @@
 
   // Onboarding progress, chosen wand and house belong to the current browser
   // (scoped by signed-in account when present), so a fresh browser always
-  // goes through wand selection (skippable) and spell lessons
-  // even when connecting a physical pad previously enrolled on another computer.
+  // receives the invitation even if a connected pad was enrolled elsewhere.
+  // Starting a duel does not mark a single lesson as complete.
   const PROFILE_PREFIX = "folo_magic_profile_v3/";
   const SCOPE_KEY = "folo_magic_profile_scope_v3";
   const LEGACY_ENROL_PREFIX = "folo_academy_enrolment_v1/";
@@ -32,10 +32,10 @@
       if (root.crypto?.getRandomValues) {
         const bytes = new Uint8Array(6);
         root.crypto.getRandomValues(bytes);
-        return "B-" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+        return "R2-" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
       }
     } catch (_) {}
-    return "B-" + Math.random().toString(16).slice(2, 14).toUpperCase().padEnd(12, "0");
+    return "R2-" + Math.random().toString(16).slice(2, 14).toUpperCase().padEnd(12, "0");
   }
 
   function emptyProfile(scope = activeScope) {
@@ -122,7 +122,9 @@
   function tryMigrateLegacy(sn, scope = activeScope) {
     if (!sn) return null;
     const current = load(scope);
-    if (current.saved) return null;
+    // A stage-zero quick duel only drew a wand. A returning student's
+    // completed enrolment still takes precedence on connecting their pad.
+    if (current.saved && (current.stage || !/^R2-[0-9A-F]{12}$/.test(current.seed))) return null;
     try {
       const grip = JSON.parse(localStorage.getItem(LEGACY_GRIP_PREFIX + sn) || "null");
       if (!grip?.calibrated) return null;
@@ -154,7 +156,7 @@
   function resolveScope() {
     if (scopePromise) return scopePromise;
     const protocol = root.location?.protocol || "";
-    if (!/^https?:$/.test(protocol)) {
+    if (root.__AP_OFFLINE_PACKAGE || !/^https?:$/.test(protocol)) {
       activeScope = "guest";
       scopePromise = Promise.resolve(activeScope);
       return scopePromise;
@@ -175,7 +177,7 @@
   }
 
   async function syncHouseVote(sn, house, retry = true) {
-    if (!sn || !HOUSES.has(house) || !/^https?:$/.test(root.location?.protocol || "")) return null;
+    if (!sn || !HOUSES.has(house) || root.__AP_OFFLINE_PACKAGE || !/^https?:$/.test(root.location?.protocol || "")) return null;
     try {
       if (!csrf) csrf = (await getJSON("/api/session", { method: "GET" }, 3000)).csrfToken || "";
       if (!csrf) return null;
@@ -192,7 +194,7 @@
 
   // Read-only lookup used solely for P2 wand/house display in local 2-player PK.
   async function lookupPad(sn, retry = true) {
-    if (!sn || !/^https?:$/.test(root.location?.protocol || "")) return null;
+    if (!sn || root.__AP_OFFLINE_PACKAGE || !/^https?:$/.test(root.location?.protocol || "")) return null;
     try {
       if (!csrf) csrf = (await getJSON("/api/session", { method: "GET" }, 1500)).csrfToken || "";
       if (!csrf) return null;
@@ -209,7 +211,34 @@
     }
   }
 
+  // In an opaque game frame, the host owns the profile. Its first snapshot
+  // may arrive after the storage adapter is installed, even on a warm cache.
+  async function restoreHost() {
+    const api = root.PassportGame;
+    if (!root.__AP_OFFLINE_PACKAGE || !api?.store?.load) return;
+    try {
+      if (api.getEnv?.().phase === "boot" && api.onEnter) {
+        await new Promise(resolve => {
+          const timer = root.setTimeout(done, 1800);
+          let off;
+          function done() {
+            root.clearTimeout(timer);
+            if (typeof off === "function") off();
+            resolve();
+          }
+          off = api.onEnter(done);
+        });
+      }
+      for (const [key, value] of Object.entries(api.store.load())) {
+        if (typeof value === "string" && localStorage.getItem(key) === null)
+          localStorage.setItem(key, value);
+      }
+      activeScope = readLastScope();
+    } catch (_) { /* A fresh guest can also play without storage. */ }
+  }
+
   root.MagicEnrolment = {
+    restoreHost,
     get scope() { return activeScope; },
     makeBrowserSeed,
     load,

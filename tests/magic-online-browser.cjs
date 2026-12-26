@@ -1,4 +1,5 @@
-// Runs against the local game preview with its real, isolated passport-api.
+const { visitAcademy } = require("./magic-entry.cjs");
+// Runs against a local preview. P2 lookup returns the second browser's randomly drawn bond.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { randomBytes } = require("node:crypto");
@@ -20,7 +21,7 @@ async function device(context, sn, lang) {
       pair() { if(this.slot===1)this.name=window.partnerName;this.connected = true; this.phase = "paired"; this.handlers.onState(this); }
       displayLines() {}
     }` }));
-  await page.goto(url + "?lang=" + lang);
+  await visitAcademy(page, url + "?lang=" + lang);
   return page;
 }
 
@@ -65,10 +66,27 @@ async function run() {
     }
     const requests=[];
     host.on("request",r=>{if(r.url().includes("/api/motion/duels"))requests.push(r.url());});
+    // A separate profile can carry a new random bond. Reproduce that
+    // record at the existing read-only lookup boundary, including collisions.
+    const bond = await guest.evaluate(() => __magic.profile.seed);
+    assert.match(bond, /^R2-[0-9A-F]{12}$/);
+    await host.route("**/api/session", r => r.fulfill({json:{csrfToken:"local"}}));
+    await host.route("**/api/motion/enrolments", r => {
+      assert.deepEqual(r.request().postDataJSON(), {sn:guestSN, action:"open"});
+      return r.fulfill({json:{stage:10,sn:guestSN,seed:bond,house:"ember",lessons:{}}});
+    });
     await host.evaluate(sn=>{window.partnerName=sn;},guestSN);
     await host.locator("#btn-pvp-local").click();
     await host.locator("#duel-hud").waitFor();
-    assert.deepEqual(await host.locator(".fighter .wand-name").allTextContents(),[wand.design.name.zh,secondWand.design.name.zh]);
+    const names = await host.locator(".fighter .wand-name").allTextContents();
+    assert.equal(names[0],wand.design.name.zh);
+    if (wand.design.id !== secondWand.design.id) {
+      assert.equal(names[1],secondWand.design.name.zh);
+      assert.equal(await host.evaluate(()=>__magic.state.duel.wands[1].seal),secondWand.seal);
+    } else {
+      assert.match(names[1],/（借用）$/);
+      assert.notEqual(await host.evaluate(()=>__magic.state.duel.wands[1].design.id),wand.design.id);
+    }
     assert.equal(await host.evaluate(()=>__magic.state.duel.dual),true);
     assert.deepEqual(requests,[]);
     // Same browser context restores saved wand, house and unlocked PK.

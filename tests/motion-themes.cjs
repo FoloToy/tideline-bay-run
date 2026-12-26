@@ -1,5 +1,6 @@
 // Verify the live host switch as well as direct pages in both color schemes.
 const {chromium}=require("playwright");
+const {visitAcademy}=require("./magic-entry.cjs");
 const assert=require("node:assert/strict");
 const path=require("node:path");
 const checkContrast=require("./controller-ui.cjs");
@@ -38,7 +39,8 @@ const games={magic:".academy-desk",fishing:".tackle-panel",badminton:".match-des
       }
       await p.evaluate(()=>localStorage.setItem("passport:theme","system"));
       await p.emulateMedia({colorScheme:"dark"});
-      await p.goto(url);
+      if(id==="magic")await visitAcademy(p,url);
+      else await p.goto(url);
       await p.locator("html[data-theme=dark]").waitFor({timeout:2200});
       await p.emulateMedia({colorScheme:"light"});
       await p.locator("html[data-theme="+shown("light")+"]").waitFor({timeout:2200});

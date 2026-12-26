@@ -1,0 +1,207 @@
+/* The first letter is delivered before the lobby becomes interactive. */
+body.awaiting-post::after, #post-stage::after {
+  content:""; position:fixed; inset:0; z-index:2147483600; pointer-events:none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23f6ce85'%3E%3Ccircle cx='50' cy='50' r='43' opacity='.78'/%3E%3Ccircle cx='50' cy='50' r='40' stroke-dasharray='1 4' stroke-width='2'/%3E%3Cpath d='M50 4 89 72H11Z M50 96 11 28H89Z' opacity='.52'/%3E%3Ccircle cx='50' cy='50' r='28' fill='%23172349'/%3E%3Cpath d='M50 18 56 42 76 50 56 57 50 82 44 57 24 50 44 42Z' fill='%23efc273'/%3E%3C/svg%3E") center / clamp(54px,10vmin,100px) auto no-repeat,
+    radial-gradient(ellipse at 50% 50%,#17385a,#0a1930 47%,#030817 90%);
+}
+#post-stage::after{position:absolute;z-index:2}
+#post-stage.post-ready::after{opacity:0;visibility:hidden}
+@media (prefers-reduced-motion:no-preference){
+  #invitation[data-phase="flight"] #post-stage.post-ready::after{
+    transition:opacity .31s ease-out, visibility 0s linear .31s;
+  }
+}
+body.awaiting-post > :not(script, #invitation){visibility:hidden}
+#step-welcome#step-welcome .play-tools #post-replay{color:#ffe2aa;border-color:#b4864e87}
+#post-replay:before {
+  content:"";display:inline-block;width:1.11em;height:.8em;vertical-align:-.06em;
+  background:linear-gradient(to top right,transparent 46%,currentColor 48% 56%,transparent 58%) top left/51% 67% no-repeat,
+    linear-gradient(to top left,transparent 46%,currentColor 48% 56%,transparent 58%) top right/51% 67% no-repeat;
+  border:1.2px solid;border-radius:.12em;box-sizing:border-box;margin-right:.43em;
+}
+body:has(#invitation[open]) {overflow:hidden!important}
+#invitation::backdrop {background:#040918}
+#invitation {
+  --antique:#ffe3aa;
+  --folio:"Iowan Old Style",Baskerville,"Times New Roman","Songti SC","STSong","Noto Serif CJK SC","Source Han Serif CN",serif;
+  background:#070f21;color:#fff3d1;box-shadow:none;box-sizing:border-box;
+  position:fixed;overflow:hidden;isolation:isolate;inset:0;max-width:none;max-height:none;
+  width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;
+  line-height:1.4;color-scheme:dark;touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+}
+#invitation [hidden]{display:none!important}
+#invitation #post-stage,#post-stage #world-canvas,#invitation .post-frame {
+  display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;
+}
+#invitation #post-stage{isolation:isolate;z-index:0;filter:none}
+#post-stage #world-canvas{pointer-events:none}
+#invitation .post-frame{
+  pointer-events:none;z-index:4;opacity:var(--post-vignette,1);
+  background:radial-gradient(ellipse at 50% 49%,transparent 44%,rgba(4,9,21,.16) 67%,rgba(2,4,16,.73) 107%),
+    linear-gradient(0deg,rgba(3,5,17,.78),transparent 25%,transparent 81%,rgba(1,6,21,.51));
+}
+#invitation button {
+  color:inherit;background:transparent;border:0;border-radius:0;outline-offset:4px;box-shadow:none;
+  text-align:center;padding:0;margin:0;cursor:pointer;letter-spacing:normal;
+  min-width:0;min-height:0;transform:none;line-height:1.3;font-family:inherit;
+  -webkit-tap-highlight-color:transparent;
+}
+#invitation button:focus-visible,#invitation button.wand-hover{outline:2px solid #ffdf97}
+#invitation .post-from,#invitation #post-skip,#invitation #post-home {
+  position:absolute;z-index:4;font-size:clamp(13px,1.69vmin,21px);color:#ffe9c0;
+  font-weight:550;text-shadow:0 2px 6px #010516;line-height:1;
+  top:max(env(safe-area-inset-top,0px),3.4vh,13px);
+}
+#invitation .post-from {
+  left:max(env(safe-area-inset-left,0px),3.3vw);
+  display:grid;grid-template-columns:auto auto;gap:.32em .81em;align-items:center;
+  opacity:.9;letter-spacing:.175em;pointer-events:none;
+}
+#invitation .post-from span{font:600 .76em/1 Georgia,serif;letter-spacing:.29em;color:#f9cd81}
+#invitation .post-from b{font:600 1.03em/1.18 var(--folio)}
+#invitation .post-from i{
+  grid-row:1/3;position:relative;width:2.28em;height:2.28em;
+  box-sizing:border-box;border:1px solid #f2c778;border-radius:50%;
+}
+#invitation .post-from i:before,#invitation .post-from i:after{
+  content:"";position:absolute;inset:-.36em;clip-path:polygon(50% 0,57% 42%,100% 50%,57% 58%,50% 100%,43% 58%,0 50%,43% 42%);
+  background:#f5cc86;
+}
+#invitation .post-from i:after{transform:rotate(45deg) scale(.54)}
+#invitation #post-skip,#invitation #post-home {
+  right:max(env(safe-area-inset-right,0px),3.1vw);background:#070f21a6;
+  border:1px solid #edce934e;padding:.86em 1.16em;border-radius:2px;
+  min-height:40px;
+}
+#invitation :is(#post-skip,#post-home):is(:hover,:focus-visible,.wand-hover){color:white;border-color:#ffd996;background:#182037}
+#invitation #post-home {
+  font:400 clamp(22px,3.1vh,32px)/1 -apple-system,sans-serif;padding:0;display:grid;place-items:center;
+  width:1.69em;height:1.69em;min-height:38px;min-width:38px;border-radius:50%;z-index:6
+}
+#invitation #post-break{
+  z-index:4;position:absolute;left:50%;transform:translateX(-50%);top:40%;height:55%;
+  width:min(92vw,78vh);display:flex;align-items:flex-end;justify-content:center;
+  padding-bottom:4.2vh;box-sizing:border-box;
+}
+#post-break span{
+  display:flex;align-items:center;justify-content:center;gap:.91em;font:600 clamp(17px,2.48vh,35px)/1.4 var(--folio);
+  color:#fff0c8;letter-spacing:.146em;margin-right:-.146em;
+  text-shadow:0 0 13px #fb974ba1,0 1px 4px #05030f;
+  animation:post-hint .43s ease-out both;
+}
+#post-break span:before,#post-break span:after{
+  content:"";width:clamp(25px,8.5vw,125px);height:15px;
+  background:linear-gradient(90deg,transparent,#edba65) center left/90% 1px no-repeat,
+    linear-gradient(#ffe5a9,#ffcb75) right center/10% 100% no-repeat;
+  clip-path:polygon(0 0,88% 0,88% 50%,95% 2%,100% 50%,95% 98%,88% 50%,88% 100%,0 100%);
+}
+#post-break span:after{transform:scaleX(-1)}
+#invitation #post-break:is(:hover,:focus-visible,.wand-hover) {outline:none}
+#invitation #post-break:is(:hover,:focus-visible,.wand-hover) span{color:#fff7df;text-shadow:0 0 15px #ffae35,0 1px 7px #86150c}
+#invitation #post-break:focus-visible span{outline:2px solid #edce93;outline-offset:10px}
+@keyframes post-hint {from{opacity:0;translate:0 7px}to{opacity:1;translate:0}}
+/* The last two paper hinges meet this identical flat projection. */
+#invitation #post-page{
+  position:absolute;z-index:3;left:var(--paper-x);top:var(--paper-y);transform:translate(-50%,-50%);
+  width:var(--paper-w);height:var(--paper-h);
+  margin:0;padding:0;border:none;border-radius:0;background:none;
+  font:500 calc(var(--paper-w) / 100)/1.5 var(--folio);color:#30231d;
+  filter:drop-shadow(0 1.1em 1.8em rgb(20 9 29 / calc(.6 * var(--ink,1))));
+}
+#post-page canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#post-page h1,#post-page .post-copy,#post-page .post-answers{
+  position:absolute;margin:0;padding:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  text-shadow:none;text-align:center;left:0;width:100%;color:inherit;background:none;border:0;
+}
+#post-page h1{
+  top:20%;height:11%;padding-left:.13em;letter-spacing:.122em;
+  font:700 7.16em/1.16 var(--folio);color:#382215;
+}
+#post-page .post-copy {
+  top:36.2%;left:9.5%;height:32.6%;width:81%;flex-direction:column;justify-content:space-between;align-items:stretch;
+  text-align:left;font:550 3.36em/1.52 var(--folio);letter-spacing:.017em;
+}
+#post-page .post-copy p{
+  margin:0;padding:0;opacity:1;color:#402b20;text-wrap:pretty;
+}
+#post-page .post-copy p:first-child{font-weight:700;font-size:1.09em}
+#post-page .post-copy .signed {text-align:right;font:600 1.09em/1.39 "Kaiti SC",STKaiti,KaiTi,"Iowan Old Style",var(--folio);color:#713421;transform:rotate(-3deg);padding-right:.41em}
+#post-page .post-answers {top:75.4%;height:15.7%;left:8.3%;width:83.4%;gap:3%}
+#invitation .post-answers button {
+  isolation:isolate;position:relative;display:flex;flex:1;align-items:center;justify-content:center;gap:1.28em;
+  height:100%;font-size:1em;box-sizing:border-box;
+  box-shadow:0 .47em .61em #5b260527,inset 0 .17em .33em #fff5ce68;
+  border:1px solid #77471c;background:linear-gradient(160deg,#fcf1d2,#f2d89d);
+  color:#4e2d13;transition:translate .16s,filter .19s;
+}
+#invitation .post-answers button:before{
+  position:absolute;inset:.57em;content:"";border:1px solid #b48a47b0;pointer-events:none;
+}
+#invitation #post-learn{background:linear-gradient(135deg,#224b4b,#0b3234);color:#ffe19a;border-color:#644421}
+#invitation #post-learn:before{border-color:#f3c575aa}
+#invitation .post-answers svg{width:6.35em;fill:none;stroke:currentColor;stroke-width:1.92;stroke-linejoin:round;stroke-linecap:round}
+#invitation .post-answers span{display:flex;flex-direction:column;align-items:start;text-align:left;gap:.78em}
+#invitation .post-answers b{color:inherit;font:700 3.97em/1.18 var(--folio);letter-spacing:.06em}
+#invitation .post-answers small{font:550 max(2.35em,12px)/1.23 -apple-system,"PingFang SC",sans-serif;color:#795126}
+#invitation #post-learn small{color:#faf1d4}
+#invitation .post-answers button:is(:hover,:focus-visible,.wand-hover){
+  outline:2px solid #b07331;outline-offset:.32em;translate:0 -.38em;filter:brightness(1.095);
+}
+#invitation .post-answers button:active{translate:0 .08em;filter:brightness(.92)}
+html:lang(en) #post-page h1{letter-spacing:0;font-size:6.63em}
+html:lang(en) #post-page .post-copy{font-size:3.53em;letter-spacing:0}
+html:lang(en) #post-page .post-copy .signed{font-style:italic;font-size:1em}
+html:lang(en) #invitation .post-answers b{font-size:3.54em;letter-spacing:0}
+html:lang(en) #post-break span{letter-spacing:.048em}
+@media (max-aspect-ratio:1/1) {
+  #invitation .post-from {left:5vw}
+  #invitation #post-break {width:96vw;top:37%;height:51%}
+  #post-page .post-copy{font-size:3.96em;line-height:1.4}
+  #invitation .post-answers b{font-size:4.32em}
+  #invitation .post-answers svg{width:6em}
+  html:lang(en) #post-page .post-copy{font-size:4em}
+}
+@media (max-height:520px) and (orientation:landscape) {
+  #invitation #post-skip,#invitation #post-home{top:9px;right:12px;min-height:32px}
+  #invitation .post-from {font-size:10px}
+  #invitation #post-break {padding-bottom:2vh}
+  #post-page .post-copy {font-size:3.027em;line-height:1.29}
+  #post-page h1{font-size:6.45em}
+  #invitation .post-answers button{gap:1em}
+  #invitation .post-answers b{font-size:3.73em}
+  #invitation .post-answers span{gap:.44em}
+  #invitation .post-answers small{font-size:2.68em}
+  html:lang(en) #post-page .post-copy{font-size:3.04em}
+}
+@media(prefers-reduced-motion:reduce) {
+  #invitation *{animation:none!important;transition:none!important}
+}
+
+/* The story reveals its ink with the same clock as the paper animation. */
+#invitation:not(.key-control) :is(#post-skip,#post-home,.post-answers button):focus-visible,
+#invitation:not(.key-control) #post-break:focus-visible span {outline:none}
+#invitation:not(.key-control) #post-skip:focus-visible:not(:hover){border-color:#edce934e;background:#070f21a6;color:#ffe9c0}
+#post-page h1{opacity:var(--ink,1)}
+#post-page .post-copy p{
+  --trail:calc((var(--pen,1) * 148%) + 1%);
+  mask-image:linear-gradient(103deg,#000 calc(var(--trail) - 18%),#0000 var(--trail));
+}
+#post-page .post-copy p:nth-child(2){--trail:calc(var(--pen,1) * 148% - 8%)}
+#post-page .post-copy p:nth-child(3){--trail:calc(var(--pen,1) * 148% - 15%)}
+#post-page .post-copy p:last-child{--trail:calc(var(--pen,1) * 148% - 24%)}
+#invitation[data-phase=choice].post-portrait .post-from{opacity:.59}
+#invitation:not(.key-control) .post-answers button:focus-visible:not(:hover){translate:none;filter:none}
+#invitation #post-page .post-copy p:nth-child(3){margin-top:-.3em}
+#invitation #post-page .post-copy p.signed{margin-top:.48em}
+@media (max-aspect-ratio:1/1) {
+ #invitation[data-phase="choice"] .post-from{visibility:hidden}
+ #invitation #post-page .post-copy p.signed{margin-top:.05em}
+}
+@media (max-height:520px) and (orientation:landscape) {
+ #invitation #post-page .post-copy p.signed{margin-top:.18em}
+}
+
+
+#invitation #post-page .post-answers{opacity:var(--sign,1);transform:translateY(calc((1 - var(--sign,1))*6%))}

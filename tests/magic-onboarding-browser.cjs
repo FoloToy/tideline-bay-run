@@ -1,3 +1,4 @@
+const { visitAcademy } = require("./magic-entry.cjs");
 // Verifies per-browser / per-account state & wand persistence, casting with no calibration,
 // old profiles, the optional check in the wand settings, skippable wand selection, lesson-gated PK unlock, and isolation across fresh browsers.
 const assert = require("node:assert/strict");
@@ -142,7 +143,7 @@ async function toFirstLesson(page) {
 test("new browser with already-enrolled pad SN goes straight to the wand shop and must learn spells before PK", async () => {
   const { ctx, page, errors } = await setupContext("DF90");
   try {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     // 1. Fresh browser: PK locked!
     assert.equal(await page.getAttribute("[data-mode=duel]", "data-locked"), "true");
     assert.equal(await page.getAttribute("[data-mode=pvp]", "data-locked"), "true");
@@ -227,7 +228,7 @@ test("new browser with already-enrolled pad SN goes straight to the wand shop an
 test("new browser can skip wand selection, still learns spells, and a second fresh browser starts fresh", async () => {
   const first = await setupContext("DF90");
   try {
-    await first.page.goto(base + "magic/?lang=zh");
+    await visitAcademy(first.page, base + "magic/?lang=zh");
     await first.page.click("#btn-connect-wand");
     await first.page.waitForSelector("#step-choosing:visible");
     // Skip wand selection!
@@ -255,7 +256,7 @@ test("new browser can skip wand selection, still learns spells, and a second fre
   // Second completely fresh browser context with the SAME physical pad DF90 -> STILL a new user!
   const second = await setupContext("DF90");
   try {
-    await second.page.goto(base + "magic/?lang=zh");
+    await visitAcademy(second.page, base + "magic/?lang=zh");
     assert.equal(await second.page.getAttribute("[data-mode=duel]", "data-locked"), "true");
     assert.equal(await second.page.getAttribute("[data-mode=pvp]", "data-locked"), "true");
     await second.page.click("#btn-connect-wand");
@@ -277,7 +278,7 @@ test("switching website accounts in the same browser isolates saved state and wa
     await page.route("**/api/motion/houses", r => r.fulfill({ json: { counts: { ember: 0, tide: 0, grove: 0, harvest: 0 }, total: 0 } }));
 
     // Account 101 completes onboarding with mouse
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.waitForFunction(() => __magic.profile.scope === "u:101");
     assert.equal(await page.getAttribute("[data-mode=duel]", "data-locked"), "true");
     await page.click("#btn-mouse-start");
@@ -312,7 +313,7 @@ test("switching website accounts in the same browser isolates saved state and wa
 test("mouse-onboarded browser goes straight into a duel when a physical pad is connected later", async () => {
   const { ctx, page, errors } = await setupContext("DF90");
   try {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.click("#btn-mouse-start");
     await page.waitForSelector("#step-choosing:visible");
     await page.click("#btn-skip-wand");
@@ -338,7 +339,7 @@ test("mouse-onboarded browser goes straight into a duel when a physical pad is c
 test("the first five casts of a new player work with the pad simply held upright, also when it leans to a side or to the screen", async () => {
   const { ctx, page, errors } = await setupContext("DF90");
   try {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     const lcd = await page.evaluate(() => wands[0].lcd);
     assert.deepEqual(lcd, ["流星击", "向右一扫", "按住上键画咒"]);
@@ -367,7 +368,7 @@ test("the first five casts of a new player work with the pad simply held upright
 const TWISTS = [0, 25, 45, 60, 90, 180];
 test("P1 passes every lesson with the first stroke, however the pad is turned in the hand", async () => {
   await eachFresh(TWISTS, async (page, bank) => {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     for (const [i, id] of (await page.evaluate(() => MagicCatalog.SPELLS.map(s => s.id))).entries()) {
       await lessonAt(page, i);
@@ -383,7 +384,7 @@ test("P2 casts the right spell in a duel with the first stroke, however the pad 
   await eachFresh(TWISTS, async (page, bank) => {
     await page.addInitScript(() => localStorage.setItem("folo_magic_profile_v3/guest", JSON.stringify({ version: 3, stage: 10,
       seed: "Passport-DF90", legacySeed: null, wandSkipped: false, house: "tide", lessons: {} })));
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.evaluate(() => { for (const pad of wands) pad.raw = true; });
     await page.click("[data-mode=pvp]");
     await page.click("#btn-connect-wand");
@@ -414,7 +415,7 @@ test("P2 casts the right spell in a duel with the first stroke, however the pad 
 
 test("an upright pad turned up to 60 degrees passes with the second stroke, and nothing is saved", async () => {
   await eachFresh([39, 45, 49, -55], async (page, bank) => {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     await draw(page, "stupefy", { bank });
     assert.equal(await lessonPassed(page, "stupefy"), false);
@@ -429,7 +430,7 @@ test("an upright pad turned up to 60 degrees passes with the second stroke, and 
 
 test("a wrong direction never passes and is never learned, and a lean to the screen helps a turned pad", async () => {
   await eachFresh(["left", "up", "turned"], async (page, mistake) => {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     if (mistake === "left") {
       for (let i = 0; i < 4; i++) await draw(page, "stupefy", { turned: 180 });
@@ -463,7 +464,7 @@ test("a wrong direction never passes and is never learned, and a lean to the scr
 
 test("a tap of the middle key does not guess near upright and learns from gravity once the wand leans", async () => {
   await eachFresh([0, 90, 180], async (page, bank) => {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     const top = forward => page.evaluate(async ([bank, forward]) => {
       const r = Math.PI / 180, s = Math.sin(forward * r) * 1000, a = [s * Math.cos(bank * r), Math.cos(forward * r) * 1000, -s * Math.sin(bank * r)].map(Math.round);
@@ -491,7 +492,7 @@ test("old profiles continue where they stopped, with or without a calibration re
     try {
       await page.addInitScript(({ stage, gripCalibrated }) => localStorage.setItem("folo_magic_profile_v3/guest", JSON.stringify({ version: 3, stage,
         seed: "Passport-DF90", legacySeed: null, wandSkipped: false, house: stage >= 5 ? "tide" : "", lessons: {}, gripCalibrated })), { stage, gripCalibrated });
-      await page.goto(base + "magic/?lang=zh");
+      await visitAcademy(page, base + "magic/?lang=zh");
       if (stage === 10) await page.click("[data-mode=duel]");
       await page.click("#btn-connect-wand");
       await page.waitForSelector(step + ":visible");
@@ -512,7 +513,7 @@ test("a grip saved by an older version still counts, and a cached enrolment from
       if (localStorage.length) return;
       localStorage.setItem("folo_wand_grip_v2/Passport-DF90", JSON.stringify({ calibrated: true, neutral: [0, 1, 0], right: [0, 0, -1] }));
     });
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await toFirstLesson(page);
     assert.deepEqual(await page.evaluate(() => __magic.state.calibration.right.map(Math.round)), [0, 0, -1].map(n => n || 0));
     await draw(page, "stupefy", { bank: 180 });
@@ -529,7 +530,7 @@ test("a grip saved by an older version still counts, and a cached enrolment from
       localStorage.setItem("folo_wand_grip_v2/Passport-DF90", JSON.stringify({ calibrated: true, neutral: [0, 1, 0], right: [0, 0, 1] }));
       localStorage.setItem("folo_academy_enrolment_v1/Passport-DF90", JSON.stringify({ sn: "Passport-DF90", stage: 10, house: "grove", lessons: {} }));
     });
-    await legacy.page.goto(base + "magic/?lang=zh");
+    await visitAcademy(legacy.page, base + "magic/?lang=zh");
     await legacy.page.click("#link0");
     await legacy.page.waitForFunction(() => __magic.profile.stage === 10);
     assert.equal(await legacy.page.evaluate(() => __magic.state.house.id), "grove");
@@ -543,7 +544,7 @@ test("a grip saved by an older version still counts, and a cached enrolment from
 test("wand settings keep an optional center and recalibration, and lead back to the lobby", async () => {
   const { ctx, page, errors } = await setupContext("DF90");
   try {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     assert.equal(await page.locator("#wand-settings").isVisible(), false);
     await page.click("#link0");
     await page.waitForSelector("#wand-settings:visible");
@@ -588,7 +589,7 @@ test("the wand shop and the house need only the pad: a stroke over Skip draws, a
   };
   const { ctx, page, errors } = await setupContext("DF90");
   try {
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.evaluate(() => { for (const pad of wands) pad.raw = true; });
     await page.click("#btn-connect-wand");
     await page.waitForFunction(() => __magic.state.step === "choosing" && !__magic.state.trial.busy && wands[0].mode === 3);
@@ -624,7 +625,7 @@ test("the wand shop and the house need only the pad: a stroke over Skip draws, a
 
   const tap = await setupContext("DF90");
   try {
-    await tap.page.goto(base + "magic/?lang=zh");
+    await visitAcademy(tap.page, base + "magic/?lang=zh");
     await tap.page.evaluate(() => { for (const pad of wands) pad.raw = true; });
     await tap.page.click("#btn-connect-wand");
     await tap.page.waitForFunction(() => __magic.state.step === "choosing" && !__magic.state.trial.busy && wands[0].mode === 3);
@@ -643,7 +644,7 @@ test("the bottom key plays again from the result sheet, and the pad says so", as
   try {
     await page.addInitScript(() => localStorage.setItem("folo_magic_profile_v3/guest", JSON.stringify({ version: 3, stage: 10,
       seed: "Passport-DF90", legacySeed: null, wandSkipped: false, house: "tide", lessons: {} })));
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.evaluate(() => { for (const pad of wands) pad.raw = true; });
     await page.click("[data-mode=duel]");
     await page.click("#btn-connect-wand");
@@ -678,7 +679,7 @@ test("P2 can recalibrate from the wand settings without touching P1, and duels w
   try {
     await page.addInitScript(() => localStorage.setItem("folo_magic_profile_v3/guest", JSON.stringify({ version: 3, stage: 10,
       seed: "Passport-DF90", legacySeed: null, wandSkipped: false, house: "tide", lessons: {} })));
-    await page.goto(base + "magic/?lang=zh");
+    await visitAcademy(page, base + "magic/?lang=zh");
     await page.click("[data-mode=pvp]");
     await page.click("#btn-connect-wand");
     await page.waitForSelector("#btn-pvp-local:visible");

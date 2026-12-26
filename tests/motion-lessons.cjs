@@ -1,19 +1,21 @@
 /* Run on localhost only, without real controllers. Check the video, its layout
    with the launch controls, its steps, localization and the return to the same lobby. */
 const {chromium}=require("playwright");
+const {visitAcademy}=require("./magic-entry.cjs");
 const assert=require("node:assert/strict");
 const base=process.env.ARCADE_URL||"http://127.0.0.1:8916/";
 assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:["--enable-unsafe-swiftshader"]});
   try{
-    for(const [id,start] of [["race","go"],["badminton","play"],["fishing","start"],["magic","btn-connect-wand"]]){
+    for(const [id,start] of [["race","go"],["badminton","play"],["fishing","start"],["magic","academy-start"]]){
       for(const lang of ["zh","en"]){
         const p=await browser.newPage({viewport:{width:1280,height:760}});
         p.setDefaultTimeout(15000);
         const errors=[];
         p.on("pageerror",err=>errors.push(err.message));
-        await p.goto(base+(id==="race"?"":id+"/")+"?lang="+lang);
+        if(id==="magic")await visitAcademy(p,base+(id==="race"?"":id+"/")+"?lang="+lang);
+        else await p.goto(base+(id==="race"?"":id+"/")+"?lang="+lang);
         const t=p.locator("#watch-lesson");
         assert(await t.count(),id+" needs a lesson");
         assert.match(await t.innerText(),lang==="zh"?/观看教学视频/:/Watch tutorial/);
@@ -25,8 +27,17 @@ assert(["localhost","127.0.0.1"].includes(new URL(base).hostname));
           assert(a && b && a.x>=0 && a.x+a.width<=b.x+1 && Math.abs(a.y-b.y)<10 && b.x+b.width<width+2,JSON.stringify({id,lang,width,a,b}));
           if(process.env.LESSON_QA && lang==="zh")await p.screenshot({path:process.env.LESSON_QA+"/"+id+"-"+width+".jpg",fullPage:true});
         }
+        if(id==="magic"){
+          assert(await p.locator("#btn-connect-wand").isVisible(),"quick pairing stays available");
+          await p.click("#academy-start");
+          assert(await p.locator("#assembly").isVisible());
+          await p.keyboard.press("Escape");
+          await p.waitForSelector("#assembly",{state:"hidden"});
+        }
         await t.click();
         await p.waitForFunction(()=>document.querySelector("#lesson-movie").currentTime>.18);
+        if (id==="magic") assert.match(await p.innerText("#motion-lesson-title"),
+          lang==="en" ? /Folo Academy of Magic/ : /Folo 魔法学院/);
         const [seconds,file]=await p.evaluate(()=>{const v=document.querySelector("#lesson-movie");return [v.duration,v.currentSrc]});
         const url=new URL(file);
         assert(seconds>8&&seconds<20&&url.pathname.endsWith("/motion/hands/"+id+(lang==="en"?"-en":"")+".mp4"));
