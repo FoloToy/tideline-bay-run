@@ -79,6 +79,12 @@ def entry(runtime):
             if text.count(target) != 1:
                 raise ValueError("Unexpected pilot focus behavior")
             text = text.replace(target, "if (document.hasFocus() || navigator.userActivation?.isActive) " + target)
+            # MotionRuntime subscribes to the SDK itself. The older adapter also
+            # replays onExit as a request, causing a synchronous exit loop on v2.
+            loop = re.compile(r'^    if \(typeof api\.onExit === "function"\) \{\n.*?^    \}\n', re.M | re.S)
+            text, count = loop.subn("", text)
+            if count != 1:
+                raise ValueError("Unexpected host exit handler")
         if match[1] == "motion/lessons.js":
             steps = json.dumps(LESSON, ensure_ascii=False, separators=(",", ":"))
             text, count = re.subn(r"(?m)^    magic: \[\[.*\]\]$", "    magic: " + steps, text)

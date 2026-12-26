@@ -34,7 +34,7 @@ sh tools/lab/regress.sh magic shared
 旧包 SHA-256 为 `1a281e9be21c529c11d46810f504c83a91811680aca5c78ba1db8b98f7476e20`。同一环境内重建两次应得到相同 ZIP。更换编码器版本可能改变输出字节。请记录编码器版本，并以实际上传件为准。
 
 - 游戏窗口的来源是 opaque origin。入口内联脚本、样式和首屏资源，避免依赖被同源资源策略拦截的二次请求。两个教学视频由宿主按需提供。发布包无需玩家登录，也不请求固件、账号或设备链接。
-- `magic-package-browser.cjs` 直接从 ZIP 加载，禁用真实网络，模拟延后送达的存档。它覆盖中文鼠标、英文触屏、直接决斗、返回准备区与刷新。`magic-story-browser.cjs` 另测拆信、试杖、回访、键盘实战、两个模拟手柄、切换与掉线恢复。
+- `magic-package-browser.cjs` 直接从 ZIP 加载，禁用真实网络，模拟延后送达的存档。它覆盖中文鼠标、英文触屏、直接决斗、返回准备区与刷新。宿主关闭时只做清理，游戏主动退出时只向宿主发送一次请求。`magic-story-browser.cjs` 另测拆信、试杖、回访、键盘实战、两个模拟手柄、切换与掉线恢复。
 - 模型使用按属性差分和 Deflate。`meshes.js` 通过 `DecompressionStream` 还原原始字节。需要支持 WebGL 和此接口的现代浏览器。重新导出模型时，运行 `python3 tools/magic_mesh.py <Blender 导出目录> site/dist/magic`，再运行模型测试核对全部四组缓冲区的校验值。
 
 ## 交给官网审核
