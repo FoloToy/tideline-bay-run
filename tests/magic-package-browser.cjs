@@ -27,16 +27,26 @@ const policy = [
 function install({lang, profile}) {
   if (window === top) return;
   const env = {phase: "boot", lang, bigScreen: false};
-  const calls = new Set();
-  let snapshot = {};
+  const calls = new Set(), exits = new Set();
+  let snapshot = {}, requests = 0;
+  // The v2 host synchronously notifies listeners before it sends an exit
+  // request to the parent. Bound recursion here so regressions fail cleanly.
+  window.hostExit = () => {
+    env.phase = "exited";
+    for (const fn of exits) fn();
+    window.dispatchEvent(new CustomEvent("passport:exit"));
+  };
+  window.exitCount = () => requests;
   window.PassportGame = {
-    __bridgeV2: true, ready() {}, getEnv: () => ({...env}),
+    version: "2.0", __bridgeV2: true, ready() {}, getEnv: () => ({...env}),
+    onExit(fn) { exits.add(fn); return () => exits.delete(fn); },
+    exit() { if (++requests === 1) window.hostExit(); },
     store: {load: () => ({...snapshot}), save(data) { snapshot = {...data}; }},
     pads: {list: () => []},
     onEnter(fn) { calls.add(fn); return () => calls.delete(fn); }
   };
   document.addEventListener("DOMContentLoaded", () => setTimeout(() => {
-    env.phase = "enter";
+    env.phase = "active";
     snapshot = {...profile};
     for (const callback of calls) callback({env});
   }, 220));
@@ -88,13 +98,23 @@ async function check(browser, lang, width, height, touch) {
     assert(seed);
     await frame.waitForFunction(seed => JSON.stringify(PassportGame.store.load()).includes(seed), seed);
     const store = await frame.evaluate(() => PassportGame.store.load());
+    const shutdown = (frame, fromGame) => frame.evaluate(fromGame => {
+      let cleanups = 0;
+      MotionRuntime.manage({exit() { cleanups++; }});
+      if (fromGame) window.PassportZone.home();
+      else window.hostExit();
+      window.hostExit(); // Repeated host notifications must also be harmless.
+      return [window.exitCount(), cleanups, MotionRuntime.phase, MotionRuntime.pending];
+    }, fromGame);
+    assert.deepEqual(await shutdown(frame, false), [0, 1, "exited", 0], "host exit is one-way");
     await page.close();
     const next = await open(store);
     await next.frame.waitForSelector("#step-welcome");
     assert.equal(await next.frame.isVisible("#invitation"), false);
     assert.equal(await next.frame.evaluate(() => __magic.profile.seed), seed);
+    assert.deepEqual(await shutdown(next.frame, true), [1, 1, "exited", 0], "single game exit request");
     assert.deepEqual(issues, []);
-    console.log("PASS", manifest.version, lang, width, height, "opaque frame, duel, ready room, restore");
+    console.log("PASS", manifest.version, lang, width, height, "opaque frame, duel, ready room, restore, host and game exit");
   } catch (err) {
     if (issues.length) console.error(issues.slice(0, 4));
     throw err;
